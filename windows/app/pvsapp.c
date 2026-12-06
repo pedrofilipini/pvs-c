@@ -221,6 +221,9 @@ typedef struct {
     size_t  n_reg;
     char    reg_updated_at[48];
     char    reg_error[256];
+    /* eMMC life estimate (/sys/pvs/flashwear_type_b), read hourly */
+    int     fw_have, fw_level;
+    char    fw_raw[16], fw_since[48], fw_checked_at[48];
 } app_state;
 static app_state S;
 
@@ -305,6 +308,9 @@ static const char *SCHEMA =
     " PRIMARY KEY(serial_number, inverter_index)) WITHOUT ROWID;"
     /* small key/value store for the app's own bookkeeping (e.g. how far live_data is compacted) */
     "CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);"
+    /* the PVS's flash (eMMC) wear estimate: one row each time the level changes */
+    "CREATE TABLE IF NOT EXISTS flash_wear (id INTEGER PRIMARY KEY AUTOINCREMENT, received_at TEXT NOT NULL,"
+    " raw_value TEXT, level INTEGER);"
     /* monthly totals imported from SunStrong's data export (history_dir); 'month' is
      * local YYYY-MM, grid_kwh is net (negative = sent to the grid), NULL = no data */
     "CREATE TABLE IF NOT EXISTS monthly_history (month TEXT PRIMARY KEY, solar_kwh REAL, consumption_kwh REAL,"
@@ -641,11 +647,62 @@ static DWORD WINAPI poll_thread(LPVOID u)
     return 0;
 }
 
-/* every 60 s: legacy device list -> state + pvs_device_list + device_state_log */
+/* The PVS's eMMC reports its used life in 10 % steps (/sys/pvs/flashwear_type_b):
+ * 0x01 = 0-10 %, ..., 0x0A = 90-100 %, 0x0B = past its rated life, 0 = not
+ * reported. It moves maybe once a year, so it is read hourly and a row is stored
+ * only when the level changes. */
+static void check_flash_wear(void)
+{
+    char *raw = NULL, now[48], since[48] = "";
+    utc_now_iso(now, sizeof now);
+    pvs_err e = pvs_get_varserver_var(g_pvs, "/sys/pvs/flashwear_type_b", &raw);
+    char *end = raw;
+    long level = e ? -1 : strtol(raw, &end, 0);
+    if (e || end == raw) {
+        static int warned;
+        if (!warned) {
+            if (e) LOG_WARN("Flash wear not available: %s: %s", pvs_err_name(e), pvs_last_error());
+            else LOG_WARN("Flash wear not available: unexpected value '%s'", raw);
+            warned = 1;
+        }
+        free(raw);
+        return;
+    }
+    EnterCriticalSection(&g_dbw_lock);
+    long last = -2;
+    sqlite3_stmt *q = prep(g_dbw, "SELECT level, received_at FROM flash_wear ORDER BY id DESC LIMIT 1");
+    if (q) {
+        if (SQ.step(q) == SQLITE_ROW) {
+            last = (long)SQ.column_int64(q, 0);
+            const char *t = (const char *)SQ.column_text(q, 1);
+            snprintf(since, sizeof since, "%s", t ? t : "");
+        }
+        SQ.finalize(q);
+    }
+    if (last != level) {
+        sqlite3_stmt *st = prep(g_dbw, "INSERT INTO flash_wear(received_at,raw_value,level) VALUES(?,?,?)");
+        if (st) { bind_s(st, 1, now); bind_s(st, 2, raw); SQ.bind_int64(st, 3, level); step_done(st); }
+        snprintf(since, sizeof since, "%s", now);
+        LOG_INFO("PVS flash wear: %s (level %ld)", raw, level);
+    }
+    LeaveCriticalSection(&g_dbw_lock);
+    EnterCriticalSection(&g_state_lock);
+    S.fw_have = 1; S.fw_level = (int)level;
+    snprintf(S.fw_raw, sizeof S.fw_raw, "%s", raw);
+    snprintf(S.fw_since, sizeof S.fw_since, "%s", since);
+    snprintf(S.fw_checked_at, sizeof S.fw_checked_at, "%s", now);
+    LeaveCriticalSection(&g_state_lock);
+    free(raw);
+}
+
+/* every 60 s: legacy device list -> state + pvs_device_list + device_state_log;
+ * every hour: flash wear */
 static DWORD WINAPI devices_thread(LPVOID u)
 {
     (void)u;
+    time_t last_fw = 0;
     for (;;) {
+        if (!last_fw || time(NULL) - last_fw >= 3600) { last_fw = time(NULL); check_flash_wear(); }
         pvs_device_list l;
         pvs_err e = pvs_get_device_list(g_pvs, &l);
         char received[48];
@@ -1400,8 +1457,12 @@ static void api_state(sb *b)
         sb_puts(b, "{"); j_kv_s(b, "model", g->model, 1); j_kv_s(b, "pvs_type", g->pvs_type, 1);
         j_kv_s(b, "hardware_version", g->hardware_version, 1); j_kv_s(b, "software_version", g->software_version, 1);
         j_kv_n(b, "uptime_s", g->uptime_s, 1); j_kv_s(b, "mac", g->mac, 1);
-        sb_printf(b, "\"ram_usage_percent\":%lld,\"flash_usage_percent\":%lld,\"cpu_usage_percent\":%lld},",
+        sb_printf(b, "\"ram_usage_percent\":%lld,\"flash_usage_percent\":%lld,\"cpu_usage_percent\":%lld,",
                   g->ram_usage_percent, g->flash_usage_percent, g->cpu_usage_percent);
+        if (S.fw_have) {
+            sb_printf(b, "\"flash_wear\":{\"level\":%d,", S.fw_level); j_kv_s(b, "raw", S.fw_raw, 1);
+            j_kv_s(b, "since", S.fw_since, 1); j_kv_s(b, "checked_at", S.fw_checked_at, 0); sb_puts(b, "}},");
+        } else sb_puts(b, "\"flash_wear\":null},");
     } else sb_puts(b, "null,");
 
     sb_puts(b, "\"inverters\":[");

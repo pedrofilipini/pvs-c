@@ -1818,7 +1818,15 @@ function renderSystem() {
   const g = STATE.gateway, c = STATE.collector, f = STATE.pvs.features;
   const feats = ["GATEWAY", "INVERTERS", "METERING", "ESS", "TRANSFER_SWITCH"].filter((_, i) => f & (1 << i)).join(", ") || "–";
   const kv = o => Object.entries(o).map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join("");
-  $("kv-gw").innerHTML = kv(g ? { "Serial": STATE.pvs.serial, "Type": g.pvs_type, "Hardware": g.hardware_version, "Firmware": g.software_version, "System": g.model, "Uptime": fmt(g.uptime_s / 3600, 1) + " h", "CPU": g.cpu_usage_percent + " %", "RAM": g.ram_usage_percent + " %", "Flash": g.flash_usage_percent + " %", "MAC": g.mac, "Wi‑Fi hotspot": STATE.pvs.ssid, "Features": feats } : { "Status": "waiting for first poll" });
+  /* eMMC life estimate, in 10 % steps: 1 = 0-10 % used ... 10 = 90-100 %, 11 = past rated life */
+  const wear = w => {
+    if (!w) return "not read yet";
+    const l = w.level, since = w.since ? ` · since ${new Date(w.since).toLocaleDateString()}` : "";
+    if (l >= 1 && l <= 10) return `${(l - 1) * 10}–${l * 10} % of life used${since}`;
+    if (l >= 11) return `past its rated life (level ${l})${since}`;
+    return `not reported (${w.raw})`;
+  };
+  $("kv-gw").innerHTML = kv(g ? { "Serial": STATE.pvs.serial, "Type": g.pvs_type, "Hardware": g.hardware_version, "Firmware": g.software_version, "System": g.model, "Uptime": fmt(g.uptime_s / 3600, 1) + " h", "CPU": g.cpu_usage_percent + " %", "RAM": g.ram_usage_percent + " %", "Flash": g.flash_usage_percent + " % full", "Flash wear": wear(g.flash_wear), "MAC": g.mac, "Wi‑Fi hotspot": STATE.pvs.ssid, "Features": feats } : { "Status": "waiting for first poll" });
   $("kv-col").innerHTML = kv({ "Live stream": c.websocket, "Last device poll": c.updated_at ? new Date(c.updated_at).toLocaleTimeString() : "–", "Polls": c.polls, "Poll errors": c.poll_errors, "Live rows saved": c.live_rows, "Panel rows saved": c.inverter_rows, "Meter rows saved": c.meter_rows, "Last error": c.last_error || "none", "Library": c.library });
   const e = [...STATE.ess.map(x => `ESS ${x.serial_number}: ${x.op_mode}, ${fmt(x.soc_val, 0)} % charged, ${fmt(x.power_3ph_kw, 2)} kW`), ...STATE.transfer_switches.map(t => `Transfer switch ${t.serial_number}: ${t.mid_state}`)];
   $("ess").innerHTML = e.length ? e.map(x => `<div>${esc(x)}</div>`).join("") : `None installed (the PVS reports no ESS or transfer switch).`;

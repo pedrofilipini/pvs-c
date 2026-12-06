@@ -334,7 +334,8 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 | `live_data` | every WebSocket update (about 1 per second) | `pvs_timestamp`, `pv_p`, `pv_en`, `net_p`, `net_en`, `site_load_p`, `site_load_en` (same as `pvs_collector.py`) |
 | `inverter_data` | each new 5-minute panel reading | same columns as `pvs_collector.py` (`serial_number`, `power_3ph_kw`, `lifetime_energy_kwh`, `measurement_time`, …) |
 | `meter_data` | each new meter reading | every meter field |
-| `gateway_data` | every 5 minutes | uptime, CPU, RAM, flash, firmware |
+| `gateway_data` | every 5 minutes | uptime, CPU, RAM, flash space used (%), firmware |
+| `flash_wear` | read hourly, stored when the level changes | the PVS flash chip's own life estimate (`/sys/pvs/flashwear_type_b`): `raw_value` as sent (e.g. `0x03`) and `level`, in 10 % steps (1 = 0–10 % of rated life used … 10 = 90–100 %, 11 = past its rated life). Shown on the dashboard under System > PVS gateway |
 | `device_raw` | each new ESS or transfer-switch reading | all variables as JSON |
 | `panel_registry` | every poll | one row per serial ever seen: first and last seen, last index, lifetime kWh |
 | `panel_indexes` | each new panel reading | every PVS index position each serial has appeared at |
