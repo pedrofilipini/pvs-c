@@ -55,3 +55,36 @@ Where to add it:
 
 Possible later: when the PVS stops answering, look for it again on the local network (like
 the Windows **Find automatically**) and log the new address instead of failing silently.
+
+## Build the iPhone app
+
+Requested 2026-12-06. An iPhone version of the Android **Solar** app (`android/`), in a new
+`ios/` folder next to it, with the same screens and the same pvsapp endpoints (`/api/mobile/...`,
+described in [docs/APP.md](docs/APP.md#json-api)); nothing should need to change in pvsapp.
+
+What it needs:
+
+1. **Swift + SwiftUI**, its own phone-first screens like the Android app (Now, History with the
+   range picker, Panels with the roof map, one day, Settings with Auto/Day/Night), not a web view
+   of the dashboard. Same made-up test data as `android/app/src/test/.../Fixtures.kt` for tests
+   and screenshots; never the real site's data.
+2. **Finding pvsapp on the home network:** Bonjour browse for `_pvsapp._tcp` (`NWBrowser`).
+   iOS asks the user for *Local Network* access: needs `NSLocalNetworkUsageDescription` and
+   `NSBonjourServices` in `Info.plist`.
+3. **Plain HTTP to the collector:** App Transport Security blocks `http://` by default; allow it
+   with `NSAllowsLocalNetworking` (home addresses and `127.0.0.1`), not a blanket exception.
+4. **QR code and links:** register the `pvsc://` URL scheme (`connect` and `pair`, as on Android),
+   and update `web/phone.html`, which now tells iPhone users there's no app yet (iOS Safari
+   doesn't use `intent://` links: link to `pvsc://...` directly).
+5. **Remote access:** the same Go code as Android, built with
+   `gomobile bind -target=ios -o Remote.xcframework ./mobile` (userspace WireGuard, no VPN
+   permission or Network Extension). Keep the phone's private key in the **Keychain**, not in
+   `UserDefaults`, and leave it out of backups. Same rule as Android: try the home address
+   first, then the tunnel, and run the tunnel only while the app is on screen.
+6. **Tools and accounts:** a Mac with Xcode is required to build. Installing on an iPhone without
+   a paid Apple Developer account works only for 7 days at a time; sharing it (TestFlight, App
+   Store) needs the account ($99/year). Decide this before starting.
+
+When it's done: an `ios/README.md` like `android/README.md`, the iPhone section of
+`web/phone.html`, the main `README.md`, and remove "iPhone app" from "Not done yet" in
+`android/README.md` and from [docs/REMOTE.md](docs/REMOTE.md).
