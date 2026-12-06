@@ -1,0 +1,1876 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar – PVS dashboard</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f2ee; --surface-1: #fdfdfc; --surface-2: #f0efeb; --surface-3: #e8e7e2; --border: #e3e2dd;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7974;
+  --grid: #e9e8e3;
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a;
+  --seq-100: #cde2fb; --seq-200: #9ec5f4; --seq-300: #6da7ec; --seq-400: #3987e5; --seq-500: #256abf; --seq-600: #184f95; --seq-700: #0d366b;
+  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+  /* years coloured in the month-by-month chart: the categorical palette in its fixed order. Slots 1-3
+     pass the colour-blind checks for every pair; with more on, some pairs look alike (end labels and
+     the hover highlight tell them apart) */
+  --year-1: #257de0; --year-2: #f47230; --year-3: #00b894; --year-4: #f2a600;
+  --year-5: #ee7fac; --year-6: #008a17; --year-7: #6a4ce2; --year-8: #ec4647;
+  /* more / less than a year earlier */
+  --up: var(--good); --down: var(--serious);
+  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 4px 18px rgb(0 0 0 / .05);
+  --glow: radial-gradient(120% 140% at 0% 0%, rgb(42 120 214 / .10), transparent 60%);
+  --radius: 16px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e0e0d; --surface-1: #181817; --surface-2: #212120; --surface-3: #2a2a28; --border: #2b2b29;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --grid: #272725;
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+  --year-1: #338ced; --year-2: #e76624; --year-3: #00a888; --year-4: #d28e05;
+  --year-5: #e24d8b; --year-6: #0aac23; --year-7: #9887ef; --year-8: #eb6263;
+  --seq-100: #104281; --seq-200: #184f95; --seq-300: #1c5cab; --seq-400: #256abf; --seq-500: #2a78d6; --seq-600: #5598e7; --seq-700: #9ec5f4;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .25);
+  --glow: radial-gradient(120% 140% at 0% 0%, rgb(57 135 229 / .16), transparent 60%);
+}
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+body { margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+
+/* ---------- header & tabs ---------- */
+header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+.hbar { max-width: 1320px; margin: 0 auto; padding: 12px 28px; display: flex; align-items: center; gap: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo { width: 34px; height: 34px; flex: none; }
+.logo svg { width: 100%; height: 100%; display: block; }
+.brand h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+.brand .meta { color: var(--text-muted); font-size: 12px; }
+.tabs { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; margin: 0 auto; overflow-x: auto; }
+.tabs a { color: var(--text-secondary); text-decoration: none; padding: 6px 16px; border-radius: 9px; font-size: 13.5px; font-weight: 550; white-space: nowrap; position: relative; }
+.tabs a:hover { color: var(--text-primary); }
+.tabs a.on { background: var(--surface-1); color: var(--text-primary); box-shadow: var(--shadow); }
+.tabs a .badge { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--serious); margin-left: 6px; vertical-align: 2px; }
+.hright { display: flex; align-items: center; gap: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 5px 11px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.live { animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(12 163 12 / .5); } 70% { box-shadow: 0 0 0 7px rgb(12 163 12 / 0); } 100% { box-shadow: 0 0 0 0 rgb(12 163 12 / 0); } }
+.iconbtn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary); border-radius: 10px; width: 34px; height: 34px; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+.iconbtn:hover { color: var(--text-primary); }
+
+main { max-width: 1320px; margin: 0 auto; padding: 24px 28px 70px; }
+.view { display: none; gap: 20px; }
+.view.on { display: grid; animation: fade .25s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- cards ---------- */
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; min-width: 0; box-shadow: var(--shadow); }
+.card-h { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.card-h .t { margin-right: auto; flex: 1 1 280px; min-width: 0; }
+.card-h > .ctrls { flex: none; }
+.card h2 { font-size: 15.5px; margin: 0; font-weight: 650; letter-spacing: -.005em; }
+.card .sub { color: var(--text-muted); font-size: 12.5px; margin: 3px 0 0; max-width: 720px; }
+.row2 { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+/* cards side by side whose charts line up: the headers share one row height (subgrid) */
+.row2.pair { grid-template-rows: auto auto; }
+.row2.pair > .card { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+
+/* ---------- KPIs ---------- */
+.kpis { display: grid; gap: 16px; grid-template-columns: 1.15fr 1.15fr repeat(3, 1fr); grid-template-rows: auto auto; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 0; position: relative; overflow: hidden; }
+.kpi .label { color: var(--text-secondary); font-size: 12.5px; font-weight: 550; display: flex; align-items: center; gap: 7px; }
+.kpi .value { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; line-height: 1.15; }
+.kpi .value small { font-size: 14px; font-weight: 550; color: var(--text-secondary); margin-left: 3px; letter-spacing: 0; }
+.kpi .foot { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.kpi .spark { width: 100%; height: 38px; display: block; margin-top: auto; padding-top: 8px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.hero { grid-column: span 2; grid-row: span 2; background: var(--glow), var(--surface-1); padding: 20px 22px 14px; }
+.hero .hero-top { display: flex; gap: 18px; align-items: center; }
+.hero .value { font-size: 48px; }
+.hero .value small { font-size: 18px; }
+.gauge { width: 190px; flex: none; }
+.gauge text { font-variant-numeric: tabular-nums; }
+.hero .spark { height: 84px; }
+.hero .stats { display: flex; gap: 22px; margin-top: 10px; flex-wrap: wrap; }
+.hero .stats div { font-size: 12px; color: var(--text-muted); }
+.hero .stats b { display: block; font-size: 16px; color: var(--text-primary); font-weight: 650; }
+.pdots { display: grid; grid-template-columns: repeat(7, 12px); gap: 5px; margin-top: 10px; }
+.pdots i { width: 12px; height: 12px; border-radius: 4px; background: var(--good); }
+.pdots i.off { background: transparent; border: 1.5px dashed var(--serious); }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; }
+
+/* ---------- controls ---------- */
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.seg button { background: none; border: 0; padding: 4px 11px; color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; border-radius: 7px; }
+.seg button:hover { color: var(--text-primary); }
+.seg button[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: var(--shadow); }
+.ctrls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button.link { background: none; border: 0; color: var(--series-1); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.note { color: var(--text-muted); font-size: 12.5px; }
+.muted { color: var(--text-muted); }
+
+/* ---------- charts ---------- */
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart .empty { color: var(--text-muted); padding: 40px 0; text-align: center; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; font-size: 12.5px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); white-space: nowrap; z-index: 3; display: none; }
+.tip b { font-weight: 600; display: block; margin-bottom: 3px; }
+.tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.tip .r span:last-child { margin-left: 16px; font-weight: 600; }
+
+/* ---------- panels: roof + grid ---------- */
+.panels-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+.roof-stage { display: grid; place-items: center; padding: 18px 8px 8px; background: repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--grid) 55%, transparent) 14px 15px); border-radius: 12px; }
+.roof { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(100%, 580px); }
+.pv { position: relative; aspect-ratio: 1 / 1.05; border-radius: 10px; border: 0; cursor: pointer; padding: 10px 11px 6px; text-align: left; font: inherit; color: var(--fg); background: var(--bg-c); display: flex; flex-direction: column; overflow: hidden; transition: transform .12s ease, box-shadow .12s ease;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), 0 2px 6px rgb(0 0 0 / .15); }
+.pv::before { content: ""; position: absolute; inset: 0; background: linear-gradient(160deg, rgb(255 255 255 / .16), transparent 45%), repeating-linear-gradient(90deg, transparent 0 calc(33.3% - 1px), rgb(255 255 255 / .07) calc(33.3% - 1px) 33.3%); pointer-events: none; }
+.pv:hover, .pv:focus-visible { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--text-primary), 0 8px 18px rgb(0 0 0 / .25); outline: none; }
+.pv .v { font-size: clamp(16px, 2.3vw, 24px); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.pv .v small { font-size: .55em; font-weight: 600; opacity: .8; margin-left: 2px; }
+.pv .sn { font-size: 11px; opacity: .8; margin-top: 1px; }
+.pv .f { font-size: 11px; opacity: .75; margin-top: auto; }
+.pv svg { width: 100%; height: 26px; display: block; }
+.pv.silent { background: var(--surface-2); color: var(--text-secondary); box-shadow: inset 0 0 0 2px var(--serious); }
+.pv.silent::before { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--serious) 14%, transparent) 8px 10px); }
+.pv.silent .v { font-size: 15px; color: var(--text-primary); }
+.pv.empty { visibility: hidden; }
+.roof-cap { display: flex; justify-content: space-between; width: min(100%, 620px); margin-top: 10px; color: var(--text-muted); font-size: 11.5px; }
+
+.grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px 9px; cursor: pointer; background: var(--surface-1); text-align: left; font: inherit; color: inherit; transition: border-color .12s, transform .12s; }
+.tile:hover, .tile:focus-visible { border-color: var(--seq-400); transform: translateY(-1px); outline: none; }
+.tile .bar { height: 5px; border-radius: 3px; margin-bottom: 9px; }
+.tile .w { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+.tile .w small { font-size: 12px; color: var(--text-secondary); font-weight: 550; }
+.tile .sn { font-size: 11.5px; color: var(--text-muted); }
+.tile .facts { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+.tile svg { display: block; width: 100%; height: 28px; margin-top: 6px; }
+.tile.missing { border: 1.5px dashed var(--serious); background: transparent; }
+.tile.missing .w { font-size: 14px; color: var(--text-secondary); }
+
+.side h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin: 0 0 8px; font-weight: 650; }
+.side .blk + .blk { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.big { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.big small { font-size: 14px; color: var(--text-secondary); font-weight: 550; margin-left: 3px; }
+.scale .ramp { height: 10px; border-radius: 5px; margin: 6px 0 4px; }
+.scale .ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); }
+.plist { display: grid; gap: 4px; }
+.plist button { display: flex; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 5px 8px; margin: 0 -8px; border-radius: 7px; font: inherit; font-size: 13px; color: var(--text-primary); cursor: pointer; text-align: left; }
+.plist button:hover { background: var(--surface-2); }
+.plist button span:last-child { color: var(--text-secondary); font-weight: 600; }
+
+/* ---------- tables, misc ---------- */
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface-1); }
+td.num, th.num { text-align: right; }
+.scroll { overflow: auto; max-height: 520px; }
+input[type=search] { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); border-radius: 10px; padding: 7px 12px; font: inherit; min-width: 280px; }
+details > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-top: 12px; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 18px; }
+.kv div { font-size: 13.5px; font-weight: 550; } .kv div span { display: block; color: var(--text-muted); font-size: 11.5px; font-weight: 500; margin-bottom: 1px; }
+.banner { padding: 12px 16px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--warning); }
+#banner:empty { display: none; }
+
+/* ---------- dialog ---------- */
+dialog { border: 1px solid var(--border); border-radius: 20px; background: var(--surface-1); color: var(--text-primary); width: min(880px, 94vw); padding: 0; box-shadow: 0 30px 80px rgb(0 0 0 / .4); }
+dialog[open] { animation: pop .18s ease; }
+@keyframes pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+dialog::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(3px); }
+.dlg-h { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: var(--glow), var(--surface-1); border-bottom: 1px solid var(--border); }
+.dlg-h h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+.dlg-h .sub { color: var(--text-muted); font-size: 12.5px; }
+.dlg-b { padding: 18px 22px 22px; display: grid; gap: 18px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; padding: 3px 10px; border-radius: 99px; background: var(--surface-2); }
+.dlg-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.dlg-kpis div { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: 11.5px; color: var(--text-muted); }
+.dlg-kpis b { display: block; font-size: 20px; color: var(--text-primary); font-weight: 700; letter-spacing: -.01em; }
+
+/* ---------- FAQ ---------- */
+.faq { display: grid; gap: 12px; max-width: 980px; }
+.faq details { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.faq summary { list-style: none; cursor: pointer; padding: 16px 20px; font-size: 15px; font-weight: 650; color: var(--text-primary); margin: 0; display: flex; align-items: center; gap: 12px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; margin-left: auto; font-size: 20px; font-weight: 400; color: var(--text-muted); transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq .ans { padding: 0 20px 18px; color: var(--text-secondary); }
+.faq .ans p { margin: 0 0 8px; }
+.findings { display: grid; gap: 10px; }
+.finding { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; padding: 11px 13px; border-radius: 10px; background: var(--surface-2); color: var(--text-primary); }
+.finding .ic { font-size: 15px; line-height: 1.3; }
+.finding p { margin: 0; }
+.finding p + p { margin-top: 4px; color: var(--text-secondary); font-size: 13px; }
+.bigs { display: flex; gap: 28px; flex-wrap: wrap; align-items: baseline; margin-bottom: 6px; }
+
+/* ---------- last 7 days (rings) ---------- */
+.week { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }   /* 7 days + the week total */
+.wday { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px 6px 10px; text-align: center; min-width: 0; }
+.wday.today { border-color: var(--series-1); }
+.wday.wsum { background: var(--glow), var(--surface-1); }
+.wday .d { font-size: 12.5px; font-weight: 650; color: var(--text-primary); }
+.wday .n { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+.wday svg { width: 100%; max-width: 96px; aspect-ratio: 1; display: block; margin: 0 auto; }
+.wday .h { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.wday .g { font-size: 11.5px; color: var(--text-muted); }
+.wday .h + .h { margin-top: 1px; }
+.wday .h { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wday .h i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+@media (max-width: 760px) { .week { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---------- history ---------- */
+.hkpis { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpi .foot .up { color: var(--up); font-weight: 600; } .kpi .foot .down { color: var(--down); font-weight: 600; }
+/* Accessibility mode (colour-blind friendly): green/orange up/down fail for red-green colour
+   blindness, blue/orange pass (validated, light and dark); the year chart keeps to the 3 colours
+   that pass for every pair */
+:root[data-cvd="1"] { --up: #257de0; --down: #f47230; }
+:root[data-cvd="1"][data-theme="dark"] { --up: #338ced; --down: #e76624; }
+.iconbtn[aria-pressed="true"] { background: var(--series-1); border-color: transparent; color: #fff; }
+.ebar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.pager { display: inline-flex; align-items: center; gap: 6px; }
+.btn-sm { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; white-space: nowrap; }
+.btn-sm:hover { color: var(--text-primary); }
+.pager .iconbtn { width: 28px; height: 28px; font-size: 16px; }
+.pager .iconbtn:disabled { opacity: .35; cursor: default; }
+.pager span { min-width: 190px; text-align: center; font-size: 12.5px; font-weight: 550; color: var(--text-secondary); }
+.ychips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ychip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+.ychip:hover { color: var(--text-primary); }
+.ychip[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: var(--shadow); }
+.ychip i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--text-muted); opacity: .6; }
+.ychip[aria-pressed="true"] i { opacity: 1; }
+table.heat { font-size: 12.5px; }
+table.heat th, table.heat td { padding: 6px 4px; text-align: right; border-bottom: 0; }
+table.heat th:first-child, table.heat td:first-child { text-align: left; padding-right: 10px; font-weight: 600; color: var(--text-secondary); }
+table.heat td.c { border-radius: 6px; min-width: 52px; }
+table.heat td.na { color: var(--text-muted); }
+table.heat td.tot { font-weight: 650; padding-left: 14px; }
+table.heat tr + tr td { border-top: 3px solid var(--surface-1); }
+
+@media (max-width: 1100px) {
+  .kpis, .hkpis { grid-template-columns: repeat(2, 1fr); }
+  .hero { grid-row: auto; }
+  .panels-wrap { grid-template-columns: 1fr; }
+}
+/* ---------- phone helpers (hidden on wide screens) ---------- */
+header { transition: transform .25s ease; }
+header.away { transform: translateY(-100%); }
+.info { display: none; position: relative; place-items: center; width: 20px; height: 20px; margin-left: 8px; padding: 0; vertical-align: 2px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font: italic 650 12px/1 Georgia, "Times New Roman", serif; cursor: pointer; }
+.info::after { content: ""; position: absolute; inset: -11px; }   /* bigger tap area than the visible dot */
+.t.show-sub .info { background: var(--series-1); border-color: transparent; color: #fff; }
+.heat-narrow { display: none; }
+table.heat.narrow { font-size: 11.5px; }
+table.heat.narrow th, table.heat.narrow td { padding: 5px 1px; text-align: center; }
+table.heat.narrow th:first-child, table.heat.narrow td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); padding-right: 8px; }
+table.heat.narrow td.c { min-width: 0; }
+table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--border); padding-top: 8px; }
+
+@media (max-width: 760px) {
+  /* top bar: one row (logo, title, status, buttons) above full-width tabs; the PVS serial is on the System tab */
+  .hbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding: 8px 12px; }
+  .brand { min-width: 0; }
+  .brand > div:last-child { min-width: 0; }
+  .brand .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-sn { display: none; }
+  .logo { width: 30px; height: 30px; }
+  .brand h1 { font-size: 15px; }
+  .hright { gap: 6px; grid-row: 1; grid-column: 2; }
+  .tabs { grid-row: 2; grid-column: 1 / -1; width: 100%; margin: 0; }
+  .tabs a { flex: 1 1 auto; text-align: center; padding: 8px 4px; font-size: 13px; }
+  .tabs a .badge { margin-left: 3px; }
+  .iconbtn { width: 38px; height: 38px; }
+  .chip { padding: 7px 10px; }
+
+  main { padding: 14px 12px 60px; }
+  .view { gap: 14px; }
+  .row2 { gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 16px 14px; }
+  .card-h { margin-bottom: 10px; gap: 10px; }
+  .card-h .t { flex-basis: 100%; }
+  /* card explanations: behind the ⓘ next to the title */
+  .card .sub { display: none; }
+  .card .t.show-sub .sub { display: block; margin-top: 6px; }
+  .info { display: inline-grid; }
+
+  /* KPIs: tighter tiles; the gauge sits beside the big number */
+  .kpis, .hkpis { gap: 10px; }
+  .kpi { padding: 12px 13px 10px; }
+  .kpi .value { font-size: 24px; }
+  .kpi .value small { font-size: 12.5px; }
+  .hero { padding: 16px 14px 10px; }
+  .hero .hero-top { gap: 10px; align-items: flex-start; }
+  .hero .hero-top > div { flex: 1; min-width: 0; }
+  .hero .value { font-size: 40px; }
+  .hero .value small { font-size: 16px; }
+  .hero .stats { gap: 8px 16px; }
+  .hero .stats b { font-size: 15px; }
+  .hero .spark { height: 64px; }
+  .gauge { width: 116px; margin-top: 4px; }
+
+  /* bigger tap targets */
+  .seg button { padding: 7px 11px; }
+  .btn-sm { padding: 7px 11px; }
+  .ychip { padding: 5px 11px; }
+  .pager .iconbtn { width: 36px; height: 36px; }
+  .pager span { min-width: 0; }
+  .plist button { padding: 8px; }
+
+  /* power by panel: two small charts per row */
+  .grid-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 9px 10px 7px; }
+  .tile .w { font-size: 14px !important; }
+  .tile .facts { font-size: 11px; }
+
+  /* wide tables: one line per row, swipe sideways, first column stays put */
+  #tb-health th, #tb-health td, #tb-meters th, #tb-meters td { white-space: nowrap; }
+  #tb-health td:first-child, #tb-meters td:first-child { position: sticky; left: 0; background: var(--surface-1); }
+  #tb-raw td { word-break: break-all; font-size: 12px; }
+  #tb-raw code { font-size: 11.5px; }
+
+  /* every month: months down, years across */
+  .heat-wide { display: none; }
+  .heat-narrow { display: block; }
+
+  /* system: two columns of details */
+  .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .kv div { overflow-wrap: anywhere; }
+  input[type=search] { min-width: 0; width: 100%; }
+  .card-h > .ctrls:has(input[type=search]) { flex: 1 1 100%; }
+
+  .dlg-kpis { grid-template-columns: repeat(2, 1fr); }
+  .dlg-h, .dlg-b { padding-left: 16px; padding-right: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <div class="brand"><div class="logo"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="logo-clip"><rect width="100" height="100" rx="29"/></clipPath></defs><g clip-path="url(#logo-clip)"><rect width="100" height="49.2" fill="#da9c14"/><g stroke="#fff" stroke-linecap="round" stroke-width="6"><line x1="26.1" y1="44.9" x2="13.7" y2="42.3"/><line x1="34.7" y1="31.0" x2="26.7" y2="21.2"/><line x1="50" y1="25.6" x2="50" y2="12.9"/><line x1="65.3" y1="31.0" x2="73.3" y2="21.2"/><line x1="73.9" y1="44.9" x2="86.3" y2="42.3"/></g><path d="M30.5 49.2 A19.5 19.5 0 0 1 69.5 49.2 Z" fill="#fff"/><rect y="49.2" width="100" height="1.6" fill="#fff"/><rect y="50.8" width="100" height="49.2" fill="#1c2256"/></g></svg></div><div><h1>Solar</h1><div class="meta" id="hdr-meta">connecting…</div></div></div>
+    <nav class="tabs" id="tabs">
+      <a href="#overview" data-tab="overview">Overview</a>
+      <a href="#panels" data-tab="panels">Panels</a>
+      <a href="#history" data-tab="history">History</a>
+      <a href="#system" data-tab="system">System</a>
+      <a href="#faq" data-tab="faq" id="tab-faq">FAQ</a>
+    </nav>
+    <div class="hright">
+      <span class="chip" id="ws-chip"><span class="dot" style="background:var(--text-muted)"></span>–</span>
+      <button class="iconbtn" id="cvd-toggle" aria-pressed="false" title="Accessibility: colour-blind friendly colours" aria-label="Accessibility: colour-blind friendly colours"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button class="iconbtn" id="theme-toggle" title="Toggle night mode" aria-label="Toggle night mode">☾</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="banner" style="margin-bottom:20px"></div>
+
+  <!-- ===================== OVERVIEW ===================== -->
+  <section class="view" id="v-overview">
+    <div class="kpis">
+      <div class="kpi hero">
+        <div class="label"><span class="swatch" style="background:var(--series-1)"></span>Solar production now</div>
+        <div class="hero-top">
+          <div>
+            <div class="value" id="k-pv">–</div>
+            <div class="foot" id="k-pv-f">&nbsp;</div>
+            <div class="stats">
+              <div><b id="k-peak">–</b>peak today</div>
+              <div><b id="k-today">–</b>produced today</div>
+              <div><b id="k-cap">–</b>system size</div>
+            </div>
+          </div>
+          <svg class="gauge" id="gauge" viewBox="0 0 190 112"></svg>
+        </div>
+        <div id="k-pv-spark"></div>
+      </div>
+      <div class="kpi"><div class="label"><span class="swatch" style="background:var(--series-2)"></span>Home using</div><div class="value" id="k-load">–</div><div class="foot" id="k-load-f">&nbsp;</div><div id="k-load-spark"></div></div>
+      <div class="kpi"><div class="label"><span class="swatch" style="background:var(--series-3)"></span><span id="k-net-l">Grid</span></div><div class="value" id="k-net">–</div><div class="foot" id="k-net-f">&nbsp;</div><div id="k-net-spark"></div></div>
+      <div class="kpi"><div class="label">Panels online</div><div class="value" id="k-panels">–</div><div class="foot" id="k-panels-f">&nbsp;</div><div class="pdots" id="k-pdots"></div></div>
+      <div class="kpi"><div class="label">Home used today</div><div class="value" id="k-home-today">–</div><div class="foot" id="k-self">&nbsp;</div></div>
+      <div class="kpi"><div class="label">Net to grid today</div><div class="value" id="k-exp-today">–</div><div class="foot">solar minus home use</div></div>
+      <div class="kpi"><div class="label">Lifetime production</div><div class="value" id="k-life">–</div><div class="foot" id="k-life-f">production meter</div></div>
+    </div>
+
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Power flow</h2><p class="sub">Live readings from the PVS telemetry stream, averaged per point.</p></div>
+        <div class="ctrls"><div class="seg" id="rng-live"><button data-v="6">6 h</button><button data-v="24" aria-pressed="true">24 h</button><button data-v="72">3 d</button><button data-v="168">7 d</button><button data-v="720">30 d</button></div></div>
+      </div>
+      <div class="ctrls" style="margin-bottom:8px"><span class="legend" id="lg-live"></span><span class="note" id="live-note"></span></div>
+      <div class="chart" id="ch-live"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Last 7 days</h2><p class="sub">Outer ring: solar. Inner ring: home use. Middle: the difference. More on the <a href="#history" style="color:inherit">History</a> tab.</p></div>
+        <div class="ctrls"><span class="legend" id="lg-week"></span></div>
+      </div>
+      <div class="week" id="week"></div>
+    </section>
+
+    <section class="card" id="panels-card">
+      <div class="card-h">
+        <div class="t"><h2>Panels</h2><p class="sub" id="panels-sub">Each tile is one panel and its microinverter. Click one for its detail and history.</p></div>
+        <div class="ctrls">
+          <div class="seg" id="pm-metric"><button data-v="now" aria-pressed="true">Power now</button><button data-v="today">Energy today</button></div>
+          <div class="seg" id="pm-view"><button data-v="roof" aria-pressed="true">▦ Roof</button><button data-v="grid">☷ Grid</button></div>
+        </div>
+      </div>
+      <div class="panels-wrap">
+        <div id="pm-main"></div>
+        <aside class="side" id="pm-side"></aside>
+      </div>
+    </section>
+  </section>
+
+  <!-- ===================== PANELS ===================== -->
+  <section class="view" id="v-panels">
+    <div class="row2 pair">
+      <section class="card">
+        <div class="card-h"><div class="t"><h2>Energy today by panel</h2><p class="sub">Sum of each panel's 5‑minute reports since midnight, most first. Panels without data are at the bottom.</p></div><div class="ctrls"><button class="btn-sm" id="p-csv" title="Download each panel's energy per day as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div></div>
+        <div class="chart" id="ch-rank"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div class="t"><h2>Panel temperature now</h2><p class="sub">Microinverter heatsink temperature at the last report, in the same panel order as energy today, so each row is one panel.</p></div></div>
+        <div class="chart" id="ch-temp"></div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. Days with little sun are left out.</p></div>
+        <div class="ctrls"><span class="legend" id="lg-health"></span></div>
+      </div>
+      <div class="chart" id="ch-health"></div>
+      <div class="scroll" style="margin-top:14px"><table id="tb-health"></table></div>
+      <p class="note" id="health-note" style="margin-bottom:0"></p>
+    </section>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Power by panel</h2><p class="sub">Every panel's AC output on the same scale, from the 5‑minute inverter reports, in roof order. A panel that drops out or underperforms stands out.</p></div>
+        <div class="ctrls"><div class="seg" id="rng-pan"><button data-v="24" aria-pressed="true">24 h</button><button data-v="72">3 d</button><button data-v="168">7 d</button></div></div>
+      </div>
+      <div class="note" id="pan-note" style="margin-bottom:8px"></div>
+      <div class="grid-tiles" id="pan-multiples"></div>
+    </section>
+  </section>
+
+  <!-- ===================== HISTORY ===================== -->
+  <section class="view" id="v-history">
+    <div class="hkpis" id="h-kpis"></div>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2 id="e-title">Energy per year</h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from SunStrong's monthly export.</p></div>
+        <div class="ctrls"><button class="btn-sm" id="e-csv" title="Download every day of the chart as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><div class="seg" id="e-unit"><button data-v="day">Days</button><button data-v="month">Months</button><button data-v="year" aria-pressed="true">Years</button></div></div>
+      </div>
+      <div class="ebar">
+        <div class="pager" id="e-pager"><button class="iconbtn" id="e-prev" title="Earlier" aria-label="Earlier">‹</button><span id="e-range"></span><button class="iconbtn" id="e-next" title="Later" aria-label="Later">›</button></div>
+        <span class="legend" id="lg-day"></span>
+        <div class="seg" id="e-cmp" style="margin-left:auto"><button data-v="both" aria-pressed="true">Solar &amp; home</button><button data-v="solar">Solar vs last year</button><button data-v="home">Home vs last year</button></div>
+      </div>
+      <div class="chart" id="ch-day"></div>
+      <div id="e-chg" style="display:none;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
+        <div class="ctrls" style="margin-bottom:6px"><b style="font-size:13.5px" id="e-chg-t">Change vs. a year earlier</b><span class="note" id="e-chg-note"></span></div>
+        <div class="chart" id="ch-chg"></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Month by month</h2><p class="sub">One line per year, so each month can be compared with the same month in other years. Click a year or its line to colour it; point at one to pick it out.</p></div>
+        <div class="ctrls"><div class="seg" id="h-metric"><button data-v="solar" aria-pressed="true">Solar</button><button data-v="home">Home</button><button data-v="grid">Grid</button></div></div>
+      </div>
+      <div class="ychips" style="margin-bottom:10px" id="lg-yoy"></div>
+      <div class="chart" id="ch-yoy"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><div class="t"><h2>Every month</h2><p class="sub" id="h-tsub"></p></div><div class="ctrls"><button class="btn-sm" id="h-csv" title="Download every month (solar, home and grid) as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div></div>
+      <div class="scroll heat-wide"><table class="heat" id="tb-hist"></table></div>
+      <div class="scroll heat-narrow"><table class="heat narrow" id="tb-hist-m"></table></div>
+      <p class="note" id="h-src" style="margin-bottom:0"></p>
+    </section>
+  </section>
+
+  <!-- ===================== SYSTEM ===================== -->
+  <section class="view" id="v-system">
+    <div class="row2">
+      <section class="card"><div class="card-h"><div class="t"><h2>PVS gateway</h2></div></div><div class="kv" id="kv-gw"></div></section>
+      <section class="card"><div class="card-h"><div class="t"><h2>Collector</h2></div></div><div class="kv" id="kv-col"></div>
+        <h2 style="margin:18px 0 6px;font-size:14px">Battery & transfer switch</h2><div id="ess" class="note"></div></section>
+    </div>
+    <section class="card">
+      <div class="card-h"><div class="t"><h2>Meters</h2><p class="sub">The PVS has a built-in production meter (serial ending in <b>p</b>) and a consumption meter (ending in <b>c</b>).</p></div></div>
+      <div class="scroll"><table id="tb-meters"></table></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><div class="t"><h2>All PVS variables</h2><p class="sub">Everything the PVS exposes under <code>/sys</code>, read live (cached 30 s). The Wi‑Fi password is hidden.</p></div>
+        <div class="ctrls"><input type="search" id="raw-q" placeholder="Filter, e.g. inverter/3 or msmtEps"><span class="note" id="raw-n"></span></div></div>
+      <div class="scroll"><table id="tb-raw"></table></div>
+    </section>
+  </section>
+
+  <!-- ===================== FAQ ===================== -->
+  <section class="view" id="v-faq">
+    <div class="faq">
+      <details open id="faq-missing">
+        <summary>Why aren't all the panels reporting?</summary>
+        <div class="ans"><p class="muted">Checks the PVS's device list, the full history in your database, and the independent production meter.</p><div class="findings" id="findings"><div class="muted">Analysing…</div></div></div>
+      </details>
+      <details id="faq-meter">
+        <summary>Does the production meter agree with the panels?</summary>
+        <div class="ans">
+          <p>If panels were producing without reporting, the production meter (which measures the whole solar circuit) would read more than the reporting panels add up to.</p>
+          <div class="ctrls" style="margin:10px 0"><span class="legend" id="lg-en"></span><span class="note" id="en-note"></span></div>
+          <div class="chart" id="ch-energy"></div>
+          <details><summary>Show as table</summary><div class="scroll"><table id="tb-energy"></table></div></details>
+        </div>
+      </details>
+      <details>
+        <summary>Is the roof map accurate?</summary>
+        <div class="ans"><p>The roof map is drawn from the roof layout you enter in the app's <b>Settings → Panels</b>: one row of panels per line, each panel given by the last digits of its microinverter serial number, and <code>-</code> for an empty spot. The arrangement (rows, and which panel sits next to which) follows that layout; the roof's orientation and angle are not drawn. A panel the PVS reports that isn't in the layout is shown under "Not placed". The panel map in the SunStrong app is a convenient source for the layout. Without a layout, the map shows the panels in serial order.</p></div>
+      </details>
+      <details>
+        <summary>What do the colours mean?</summary>
+        <div class="ans"><p>Panel tiles use one blue scale: the darker (in day mode) or brighter (in night mode) the tile, the more that panel is producing relative to the best panel right now. Grey, hatched tiles with an orange outline are panels the PVS knows about but that send no data. In charts, blue is solar, orange is the home, and green is the grid.</p></div>
+      </details>
+      <details>
+        <summary>How often does the data update?</summary>
+        <div class="ans"><p>Whole-system power (solar, home, grid) streams from the PVS about once a second and this page refreshes every 3 seconds. Each microinverter only reports every 5 minutes, so per-panel values lag a little behind. Daily energy refreshes every minute.</p></div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h">
+    <div><h2 id="dlg-t"></h2><div class="sub" id="dlg-s"></div></div>
+    <span class="pill" id="dlg-pill"></span>
+    <button class="iconbtn" style="margin-left:auto" onclick="dlg.close()" aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-b">
+    <div class="dlg-kpis" id="dlg-kpis"></div>
+    <div>
+      <div class="ctrls" style="margin-bottom:8px"><div class="seg" id="rng-dlg"><button data-v="24" aria-pressed="true">24 h</button><button data-v="168">7 d</button><button data-v="720">30 d</button></div><span class="note" id="dlg-note"></span></div>
+      <div class="chart" id="ch-dlg"></div>
+    </div>
+    <div class="kv" id="dlg-kv"></div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 2) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const kW = v => v == null ? "–" : (Math.abs(v) < 1 ? fmt(v * 1000, 0) + "<small>W</small>" : fmt(v, 2) + "<small>kW</small>");
+const ago = t => { if (!t) return "never"; const s = Date.now() / 1000 - t; if (s < 90) return Math.round(s) + " s ago"; if (s < 5400) return Math.round(s / 60) + " min ago"; if (s < 172800) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " days ago"; };
+const dt = t => new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const hm = t => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const api = p => fetch(p).then(r => r.json());
+const isoT = s => s ? Date.parse(s) / 1000 : null;
+const todayKey = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+const midnight = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t / 1000; };
+
+/* Roof layout, from `panel_layout` in pvsapp.ini: rows separated by "/", panels in a row by
+   spaces, each panel given by the last digits of its microinverter serial, "-" = no panel.
+   Example: "- 76 83 - / 56 11 55 72". Empty = no layout configured. */
+let ROOF = [], ROOF_SRC = null;
+function parseLayout(s) {
+  return String(s || "").split("/").map(r => r.trim().split(/[\s,]+/).filter(Boolean).map(t => t === "-" || t === "." ? null : t)).filter(r => r.length);
+}
+const roofPos = sn => { sn = String(sn); for (let r = 0; r < ROOF.length; r++) { const c = ROOF[r].findIndex(t => t && sn.endsWith(t)); if (c >= 0) return [r, c]; } return null; };
+const roofOrder = sn => { const p = roofPos(sn); return p ? p[0] * 10 + p[1] : 1000; };
+const posLabel = sn => { const p = roofPos(sn); return p ? `Row ${p[0] + 1}, position ${p[1] + 1}` : "Not on the roof map"; };
+const shortSn = sn => "…" + String(sn).slice(-4);
+
+let STATE = null, DIAG = null, PANEL_SERIES = {}, LIVE = null, LIVE24 = null, DAILY = null, TAB = "overview";
+let pmView = localStorage.getItem("pmView") || "roof", pmMetric = "now";
+
+/* ---------------- chart primitives ---------------- */
+let gid = 0;
+function niceTicks(a, b, n) { const step0 = (b - a) / n || 1, mag = Math.pow(10, Math.floor(Math.log10(step0))), f = step0 / mag; const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
+function nearest(pts, t) { let lo = 0, hi = pts.length - 1; if (hi < 0) return null; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; } return Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi]; }
+function gradDef(id, color, a = .32) { return `<linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${a}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>`; }
+
+/* Charts replace their content in one step and never empty the box first: an empty box
+   shortens the page for a moment, and near the bottom the browser then scrolls up. */
+function lineChart(el, { series, height = 280, yLabel = "kW", zeroLine = false, xDomain, yFmt = v => fmt(v, 2) }) {
+  const pts = series.flatMap(s => s.points).filter(p => p[1] != null);
+  if (!pts.length) { el.innerHTML = '<div class="empty">No data in this time range.</div>'; return; }
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 8, t: 12, b: 26 };
+  const xs = xDomain || [Math.min(...pts.map(p => p[0])), Math.max(...pts.map(p => p[0]))];
+  let y0 = Math.min(0, ...pts.map(p => p[1])), y1 = Math.max(0.001, ...pts.map(p => p[1]));
+  const pad = (y1 - y0) * 0.06; y1 += pad; if (y0 < 0) y0 -= pad;
+  const X = t => m.l + (t - xs[0]) / (xs[1] - xs[0] || 1) * (W - m.l - m.r);
+  const Y = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
+  let defs = "", g = "";
+  for (const v of niceTicks(y0, y1, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${yFmt(v)}</text>`;
+  if (zeroLine && y0 < 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".6"/>`;
+  const span = xs[1] - xs[0], nx = Math.max(2, Math.floor((W - m.l - m.r) / 110));
+  for (let i = 0; i <= nx; i++) {
+    const t = xs[0] + span * i / nx, d = new Date(t * 1000);
+    const lab = span > 3 * 86400 ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : hm(t) + (span > 86400 ? " " + d.toLocaleDateString(undefined, { weekday: "short" }) : "");
+    g += `<text x="${X(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === nx ? "end" : "middle"}" font-size="11" fill="var(--text-muted)">${lab}</text>`;
+  }
+  g += `<text x="0" y="${m.t - 2}" font-size="11" fill="var(--text-muted)">${yLabel}</text>`;
+  for (const s of series) {
+    let d = "", prev = null, segs = [], cur = null; const gap = s.gap || Infinity;
+    for (const p of s.points) {
+      if (p[1] == null) { prev = null; continue; }
+      const brk = prev == null || p[0] - prev > gap;
+      d += (brk ? "M" : "L") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1);
+      if (brk) { cur = []; segs.push(cur); } cur.push(p); prev = p[0];
+    }
+    if (s.area) {
+      const id = "lg" + (++gid); defs += gradDef(id, s.color, .34);
+      const base = Y(Math.max(0, y0));
+      const ad = segs.map(sg => "M" + X(sg[0][0]).toFixed(1) + "," + base + sg.map(p => "L" + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("") + "L" + X(sg.at(-1)[0]).toFixed(1) + "," + base + "Z").join("");
+      g += `<path d="${ad}" fill="url(#${id})"/>`;
+    }
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  g += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-dasharray="3 3" style="display:none"/>`;
+  for (const s of series) g += `<circle class="mk" r="4.5" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2" style="display:none"/>`;
+  g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><defs>${defs}</defs>${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip");
+  const xh = svg.querySelector(".xh"), mks = [...svg.querySelectorAll(".mk")];
+  svg.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const t = xs[0] + (px - m.l) / (W - m.l - m.r) * span;
+    let rows = "", any = false;
+    series.forEach((s, i) => {
+      const p = nearest(s.points, t), mk = mks[i];
+      if (!p || p[1] == null || Math.abs(p[0] - t) > span / 40) { mk.style.display = "none"; return; }
+      any = true; mk.style.display = ""; mk.setAttribute("cx", X(p[0])); mk.setAttribute("cy", Y(p[1]));
+      rows += `<div class="r"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${yFmt(p[1])} ${s.unit || yLabel}</span></div>`;
+    });
+    if (!any) { tip.style.display = "none"; xh.style.display = "none"; return; }
+    xh.style.display = ""; xh.setAttribute("x1", X(t)); xh.setAttribute("x2", X(t));
+    tip.innerHTML = `<b>${new Date(t * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</b>${rows}`;
+    tip.style.display = "block";
+    placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.style.display = "none"; mks.forEach(x => x.style.display = "none"); });
+}
+
+/* Tooltip next to the pointer, following it both ways: to the right of and below it,
+   flipped to the left / above when it would cross the chart's edge. It stays 16 px off the
+   pointer, so it never covers the bar or point being looked at. r = the chart's svg box. */
+function placeTip(tip, ev, r) {
+  const gap = 16, x = ev.clientX - r.left, y = ev.clientY - r.top, w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = x + gap;
+  if (left + w > r.width) left = x - gap - w;                 /* no room on the right: go left */
+  left = Math.max(0, Math.min(left, r.width - w));
+  let top = y + gap;
+  if (top + h > r.height && y - gap - h >= 0) top = y - gap - h;   /* no room below: go above */
+  else if (top + h > r.height) top = Math.max(0, r.height - h);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+
+/* grouped vertical bars */
+function barChart(el, { cats, series, height = 250, unit = "kWh", extra, label, title }) {
+  label = label || (c => new Date(c + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+  title = title || (c => new Date(c + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
+  if (!cats.length) { el.innerHTML = '<div class="empty">No daily data yet.</div>'; return; }
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 8, t: 12, b: 26 };
+  const vmax = Math.max(0.1, ...series.flatMap(s => s.values.filter(v => v != null))) * 1.08;
+  const bw = (W - m.l - m.r) / cats.length, inner = Math.max(3, Math.min(26, (bw - 8) / series.length - 2));
+  const Y = v => m.t + (1 - v / vmax) * (H - m.t - m.b);
+  let g = "";
+  for (const v of niceTicks(0, vmax, 4)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fmt(v, vmax < 5 ? 1 : 0)}</text>`;
+  g += `<text x="0" y="${m.t - 2}" font-size="11" fill="var(--text-muted)">${unit}</text>`;
+  const every = Math.ceil(cats.length / Math.max(1, Math.floor((W - m.l) / 64)));
+  cats.forEach((c, i) => {
+    g += `<rect class="hl" data-i="${i}" x="${m.l + i * bw + 1}" y="${m.t}" width="${Math.max(0, bw - 2)}" height="${H - m.t - m.b}" rx="6" fill="var(--surface-2)" opacity="0"/>`;
+    const x0 = m.l + i * bw + (bw - series.length * (inner + 2)) / 2;
+    series.forEach((s, k) => {
+      const v = s.values[i]; if (v == null || v <= 0) return;
+      const x = x0 + k * (inner + 2), y = Y(v), h = Y(0) - y, r = Math.min(4, inner / 2, h);
+      g += `<path d="M${x},${Y(0)} V${y + r} q0,-${r} ${r},-${r} H${x + inner - r} q${r},0 ${r},${r} V${Y(0)} Z" fill="${s.color}"/>`;
+    });
+    if (i % every === 0) g += `<text x="${m.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${label(c)}</text>`;
+    g += `<rect class="hit" data-i="${i}" x="${m.l + i * bw}" y="${m.t}" width="${bw}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg><div class="tip"></div>`;
+  const tip = el.querySelector(".tip"), svg = el.querySelector("svg"), hls = [...svg.querySelectorAll(".hl")];
+  svg.addEventListener("pointermove", ev => {
+    const hit = ev.target.closest(".hit"); if (!hit) return;
+    const i = +hit.dataset.i, r = svg.getBoundingClientRect();
+    hls.forEach((h, k) => h.setAttribute("opacity", k === i ? 1 : 0));
+    tip.innerHTML = `<b>${title(cats[i])}</b>` + series.map(s => `<div class="r"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fmt(s.values[i], 1)} ${unit}</span></div>`).join("") + (extra ? extra(i) : "");
+    tip.style.display = "block"; placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hls.forEach(h => h.setAttribute("opacity", 0)); });
+}
+
+/* horizontal bars, one series; rows = [{label, value, sn, note}] */
+function hBars(el, { rows, unit, color, d = 2, onClick }) {
+  if (!rows.length) { el.innerHTML = '<div class="empty">No data yet.</div>'; return; }
+  const W = Math.max(320, el.clientWidth || 500), rh = 24, H = rows.length * rh + 4, lw = 92, vw = 70;
+  const vmax = Math.max(1e-6, ...rows.map(r => r.value || 0));
+  let g = "";
+  rows.forEach((r, i) => {
+    const y = i * rh + 2, bwid = r.value ? Math.max(4, (r.value / vmax) * (W - lw - vw)) : 0;
+    g += `<g class="hb" data-i="${i}" style="cursor:${r.sn ? "pointer" : "default"}"><rect x="0" y="${y}" width="${W}" height="${rh}" fill="transparent"/>`;
+    g += `<text x="0" y="${y + 16}" font-size="12" fill="var(--text-secondary)">${esc(r.label)}</text>`;
+    if (bwid) g += `<rect x="${lw}" y="${y + 5}" width="${bwid}" height="${rh - 10}" rx="4" fill="${color}"/>`;
+    else g += `<line x1="${lw}" x2="${lw + 40}" y1="${y + rh / 2}" y2="${y + rh / 2}" stroke="var(--serious)" stroke-width="2" stroke-dasharray="3 3"/>`;
+    g += `<text x="${lw + (bwid || 40) + 8}" y="${y + 16}" font-size="12" font-weight="600" fill="var(--text-primary)">${r.value == null ? (r.note || "no data") : fmt(r.value, d) + " " + unit}</text></g>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg>`;
+  if (onClick) el.querySelectorAll(".hb").forEach(n => n.onclick = () => rows[+n.dataset.i].sn && onClick(rows[+n.dataset.i].sn));
+}
+
+function spark(pts, { color, h = 36, area = true, vmax, zero = false } = {}) {
+  if (!pts || pts.filter(p => p[1] != null).length < 2) return `<svg class="spark" viewBox="0 0 100 ${h}" preserveAspectRatio="none"></svg>`;
+  const v = pts.map(p => p[1]).filter(x => x != null), t0 = pts[0][0], t1 = pts.at(-1)[0];
+  const hi = vmax ?? Math.max(0.001, ...v), lo = Math.min(0, ...v);
+  const X = t => ((t - t0) / (t1 - t0 || 1) * 100).toFixed(2), Y = x => (h - 1.5 - (x - lo) / (hi - lo || 1) * (h - 3)).toFixed(2);
+  let d = ""; for (const p of pts) if (p[1] != null) d += (d ? "L" : "M") + X(p[0]) + "," + Y(p[1]);
+  const id = "sg" + (++gid);
+  const fill = area ? `<defs>${gradDef(id, color, .38)}</defs><path d="${d}L${X(t1)},${Y(lo)}L${X(t0)},${Y(lo)}Z" fill="url(#${id})"/>` : "";
+  const z = zero && lo < 0 ? `<line x1="0" x2="100" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : "";
+  return `<svg class="spark" viewBox="0 0 100 ${h}" preserveAspectRatio="none">${fill}${z}<path d="${d}" fill="none" stroke="${color}" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
+function gauge(frac) {
+  frac = Math.max(0, Math.min(1, frac || 0));
+  const cx = 95, cy = 98, r = 78, P = f => { const a = Math.PI * (1 - f); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
+  const [x0, y0] = P(0), [x1, y1] = P(1), [xv, yv] = P(frac);
+  let ticks = ""; for (let i = 0; i <= 4; i++) { const a = Math.PI * (1 - i / 4); ticks += `<line x1="${cx + (r - 15) * Math.cos(a)}" y1="${cy - (r - 15) * Math.sin(a)}" x2="${cx + (r - 20) * Math.cos(a)}" y2="${cy - (r - 20) * Math.sin(a)}" stroke="var(--text-muted)" stroke-opacity=".6"/>`; }
+  return `<defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="var(--seq-300)"/><stop offset="1" stop-color="var(--series-1)"/></linearGradient></defs>
+    <path d="M${x0},${y0} A${r},${r} 0 0 1 ${x1},${y1}" fill="none" stroke="var(--surface-3)" stroke-width="13" stroke-linecap="round"/>
+    ${frac > 0.005 ? `<path d="M${x0},${y0} A${r},${r} 0 0 1 ${xv.toFixed(2)},${yv.toFixed(2)}" fill="none" stroke="url(#gg)" stroke-width="13" stroke-linecap="round"/>` : ""}
+    ${ticks}
+    <text x="${cx}" y="${cy - 14}" text-anchor="middle" font-size="26" font-weight="700" fill="var(--text-primary)">${fmt(frac * 100, 0)}%</text>
+    <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="11" fill="var(--text-muted)">of capacity</text>`;
+}
+
+/* sequential colour + legible ink */
+const SEQ = ["--seq-200", "--seq-300", "--seq-400", "--seq-500", "--seq-600", "--seq-700"];
+function seqColor(frac) { return css(SEQ[Math.max(0, Math.min(SEQ.length - 1, Math.round((frac || 0) * (SEQ.length - 1))))]); }
+function inkOn(hex) {
+  const n = parseInt(hex.replace("#", ""), 16); if (isNaN(n)) return "#fff";
+  const L = [n >> 16 & 255, n >> 8 & 255, n & 255].map(c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+  return .2126 * L[0] + .7152 * L[1] + .0722 * L[2] > .32 ? "#0b0b0b" : "#ffffff";
+}
+
+/* ---------------- history (monthly) ---------------- */
+/* Months come from two sources: SunStrong's export (imported from `history_dir`) and this
+   app's own meter readings. For each month the more complete one (more solar) is used, so
+   the history keeps growing after the export goes stale. Grid is net: negative = sent out. */
+let MONTHLY = null, hMetric = "solar", hKey = "";
+let hSel = null, hSlot = {};                       /* coloured years (max 8) and their colour slot */
+const YEAR_SLOTS = ["--year-1", "--year-2", "--year-3", "--year-4", "--year-5", "--year-6", "--year-7", "--year-8"];
+const cvdOn = () => document.documentElement.dataset.cvd === "1";
+const maxYears = () => cvdOn() ? 3 : YEAR_SLOTS.length;   /* accessibility mode: only the 3 colours safe for every pair */
+const saveYears = () => { try { localStorage.setItem("hYears", JSON.stringify({ sel: hSel, slot: hSlot })); } catch {} };
+function toggleYear(y) {
+  if (hSel.includes(y)) {
+    hSel = hSel.filter(x => x !== y); delete hSlot[y];
+    try { localStorage.setItem("hYears", JSON.stringify({ sel: hSel, slot: hSlot })); } catch {}
+    return;
+  }
+  if (hSel.length >= maxYears()) { const old = hSel.shift(); delete hSlot[old]; }   /* replace the first picked */
+  const used = new Set(Object.values(hSlot));
+  hSlot[y] = YEAR_SLOTS.findIndex((_, i) => i < maxYears() && !used.has(i));
+  hSel.push(y);
+  try { localStorage.setItem("hYears", JSON.stringify({ sel: hSel, slot: hSlot })); } catch {}
+}
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 15).toLocaleDateString(undefined, { month: "short" }));
+const monthName = m => new Date(m + "-15T12:00").toLocaleDateString(undefined, { month: "short", year: "numeric" });
+async function loadMonthly() {
+  MONTHLY = await api("/api/energy/monthly"); hKey = "";
+  if (TAB === "history") renderHistory();
+  if (TAB === "history") renderDaily();
+  if (TAB === "overview") renderWeek();
+}
+function monthRows() {
+  const map = new Map();
+  for (const [m, solar, home, grid] of MONTHLY?.history || []) map.set(m, { m, solar, home, grid, src: "ssm" });
+  for (const [m, solar, home] of MONTHLY?.own || []) {
+    const cur = map.get(m);
+    if (!cur || cur.solar == null || (solar != null && solar > cur.solar + 0.05))
+      map.set(m, { m, solar, home, grid: solar != null && home != null ? home - solar : null, src: "own" });
+  }
+  return [...map.values()].sort((a, b) => a.m.localeCompare(b.m));
+}
+function yearRows(rows) {
+  const ys = new Map();
+  for (const r of rows) {
+    const y = r.m.slice(0, 4), o = ys.get(y) || { y, solar: 0, home: 0, grid: 0, ns: 0, nh: 0, months: Array(12).fill(null) };
+    o.months[+r.m.slice(5, 7) - 1] = r;
+    if (r.solar != null) { o.solar += r.solar; o.ns++; }
+    if (r.home != null) { o.home += r.home; o.grid += r.grid ?? 0; o.nh++; }
+    ys.set(y, o);
+  }
+  return [...ys.values()].sort((a, b) => a.y.localeCompare(b.y));
+}
+const hVal = (r, k) => r ? r[k] : null;
+const kWhOrMWh = v => Math.abs(v) >= 10000 ? fmt(v / 1000, 1) + "<small>MWh</small>" : fmt(v, 0) + "<small>kWh</small>";
+
+function renderHistory() {
+  if (!MONTHLY) return;
+  const key = [MONTHLY.history.length, MONTHLY.own.map(r => r[1]).join(), hMetric, $("ch-yoy").clientWidth, document.documentElement.dataset.theme].join("|");
+  if (key === hKey) return;                       // nothing changed since the last draw
+  hKey = key;
+  const rows = monthRows(), years = yearRows(rows);
+  if (rows.filter(r => r.solar != null).length < 2) {
+    $("h-kpis").innerHTML = "";
+    const msg = `<div class="empty">Not enough months yet. To show your full history, download the monthly data from SunStrong (one CSV file per year) into a folder and set <b>Monthly history</b> to that folder in the app's Settings (Advanced tab).</div>`;
+    $("ch-yoy").innerHTML = msg; $("tb-hist").innerHTML = ""; $("tb-hist-m").innerHTML = ""; $("h-src").textContent = ""; $("h-tsub").textContent = "";
+    return;
+  }
+  const now = new Date(), thisY = String(now.getFullYear()), curM = now.getMonth();
+  const withSolar = rows.filter(r => r.solar != null);
+
+  /* KPIs */
+  const total = withSolar.reduce((a, r) => a + r.solar, 0);
+  const full = years.filter(y => y.ns === 12);
+  const best = full.length ? full.reduce((a, b) => b.solar > a.solar ? b : a) : null;
+  const bestM = withSolar.reduce((a, b) => b.solar > a.solar ? b : a);
+  const ty = years.find(y => y.y === thisY), ly = years.find(y => +y.y === +thisY - 1);
+  let ytd = null, cmp = "";
+  if (ty) {
+    let a = 0, b = 0, ok = true;
+    /* compare completed months only, so a few days of this month aren't set against a whole month */
+    for (let i = 0; i < curM; i++) { const x = hVal(ty.months[i], "solar"), z = ly ? hVal(ly.months[i], "solar") : null; if (x == null || z == null) ok = false; else { a += x; b += z; } }
+    ytd = ty.months.reduce((t, r) => t + (hVal(r, "solar") ?? 0), 0);
+    if (ly && ok && curM > 0 && b > 0) cmp = `${a >= b ? "+" : "−"}${fmt(Math.abs(a / b - 1) * 100, 0)}% vs. ${MONTHS[0]}–${MONTHS[curM - 1]} ${ly.y}`;
+  }
+  const kpi = (label, value, foot) => `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div><div class="foot">${foot}</div></div>`;
+  /* last full month and last full year, each against the same period a year before */
+  const vsFoot = (a, b, what) => { const p = pctChange(a, b); return p == null ? `no data for ${what}` : `<span class="${p >= 0 ? "up" : "down"}">${signed(p)}%</span> vs. ${what} (${fmt(b, 0)} kWh)`; };
+  const byM = new Map(rows.map(r => [r.m, r])), pm = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+  const lmK = ymd(pm).slice(0, 7), lm = byM.get(lmK), lmPrev = byM.get(yearEarlier(lmK));
+  const lyr = years.find(y => +y.y === +thisY - 1), lyr2 = years.find(y => +y.y === +thisY - 2);
+  const yearNote = y => y && y.ns < 12 ? ` · ${y.ns} of 12 months` : "";
+  $("h-kpis").innerHTML =
+    kpi("Produced since " + monthName(withSolar[0].m), kWhOrMWh(total), `${withSolar.length} months with data`) +
+    kpi("This year so far", ytd != null ? kWhOrMWh(ytd) : "–", cmp || (thisY + ", up to today")) +
+    kpi("Last month · " + monthName(lmK), lm?.solar != null ? kWhOrMWh(lm.solar) : "–", lm?.solar != null ? vsFoot(lm.solar, lmPrev?.solar, monthName(yearEarlier(lmK))) : "no data") +
+    kpi("Last year · " + (+thisY - 1), lyr?.ns ? kWhOrMWh(lyr.solar) : "–", lyr?.ns ? vsFoot(lyr.solar, lyr2?.ns ? lyr2.solar : null, String(+thisY - 2)) + yearNote(lyr) : "no data") +
+    kpi("Best full year", best ? best.y : "–", best ? fmt(best.solar, 0) + " kWh of solar" : "needs a year with all 12 months") +
+    kpi("Best month", monthName(bestM.m), fmt(bestM.solar, 0) + " kWh of solar");
+
+  const cS = css("--series-1"), cH = css("--series-2"), cG = css("--series-3");
+
+  /* month by month, one line per year */
+  const k = hMetric, unitLbl = { solar: "Solar", home: "Home", grid: "Net from grid" }[k];
+  const ys = years.filter(y => y.months.some(r => hVal(r, k) != null));
+  /* up to 3 years in colour (this year and last year to start), the rest as grey context;
+     each selected year keeps its colour slot until it is deselected */
+  const avail = ys.map(y => y.y);
+  if (!hSel) {                                     /* the years picked last time, else this year and last year */
+    try { const v = JSON.parse(localStorage.getItem("hYears") || "null"); if (v && Array.isArray(v.sel)) { hSel = v.sel.filter(y => avail.includes(y)).slice(0, YEAR_SLOTS.length); hSel.forEach(y => hSlot[y] = v.slot?.[y]); } } catch {}
+    if (!hSel || hSel.some(y => !(hSlot[y] >= 0 && hSlot[y] < YEAR_SLOTS.length)) || new Set(hSel.map(y => hSlot[y])).size !== hSel.length) {
+      hSlot = {}; hSel = [thisY, String(+thisY - 1)].filter(y => avail.includes(y)); hSel.forEach((y, i) => hSlot[y] = i);
+    }
+  }
+  /* switching to accessibility mode: keep the 3 newest of the coloured years, in the 3 safe colours */
+  if (hSel.length > maxYears() || hSel.some(y => hSlot[y] >= maxYears())) {
+    hSel = [...hSel].sort().slice(-maxYears()); const old = hSlot; hSlot = {};
+    const keep = hSel.filter(y => old[y] < maxYears()); keep.forEach(y => hSlot[y] = old[y]);
+    hSel.filter(y => !keep.includes(y)).forEach(y => { const used = new Set(Object.values(hSlot)); hSlot[y] = [0, 1, 2].find(i => !used.has(i)); });
+    saveYears();
+  }
+  const yColor = y => hSel.includes(y) ? css(YEAR_SLOTS[hSlot[y]]) : css("--text-muted");
+  const lines = ys.map(y => ({
+    /* the current month is still running: leave it out of the lines (the table shows it) */
+    name: y.y, values: y.months.map((r, i) => y.y === thisY && i === curM ? null : hVal(r, k)),
+    color: yColor(y.y), selected: hSel.includes(y.y),
+    width: hSel.includes(y.y) ? 2.5 : 1.2, opacity: hSel.includes(y.y) ? 1 : .35,
+  }));
+  $("lg-yoy").innerHTML = ys.map(y => {
+    const on = hSel.includes(y.y), c = on ? yColor(y.y) : "transparent";
+    return `<button class="ychip" data-y="${y.y}" aria-pressed="${on}"><i style="background:${c};border-color:${on ? c : "var(--text-muted)"}"></i>${y.y}</button>`;
+  }).join("") + `<span class="note" style="margin-left:6px">up to ${maxYears()} in colour ·</span><button class="link" id="ys-all">All</button><button class="link" id="ys-reset">Reset</button>`;
+  /* All = the most recent years that fit; Reset = this year and last year. Colours go newest first. */
+  const setYears = list => { hSel = []; hSlot = {}; list.forEach((y, i) => { hSel.push(y); hSlot[y] = i; }); saveYears(); hKey = ""; renderHistory(); };
+  $("ys-all").onclick = () => setYears([...avail].reverse().slice(0, maxYears()));
+  $("ys-reset").onclick = () => setYears([thisY, String(+thisY - 1)].filter(y => avail.includes(y)));
+  $("lg-yoy").querySelectorAll(".ychip").forEach(b => {
+    b.onclick = () => { toggleYear(b.dataset.y); hKey = ""; renderHistory(); };
+    b.onmouseenter = () => $("ch-yoy")._highlight?.(b.dataset.y);
+    b.onmouseleave = () => $("ch-yoy")._highlight?.(null);
+  });
+  monthLines($("ch-yoy"), { lines, unit: "kWh", zero: k === "grid", onPick: y => { toggleYear(y); hKey = ""; renderHistory(); } });
+
+  /* every month */
+  const vals = rows.map(r => hVal(r, k)).filter(v => v != null), vmax = Math.max(1, ...vals.map(Math.abs));
+  const cell = (y, i) => {
+    const r = y.months[i], v = hVal(r, k), future = y.y === thisY && i > curM;
+    if (v == null) return `<td class="na">${future ? "" : "–"}</td>`;
+    if (k === "grid") return `<td class="c" style="color:${v < 0 ? "var(--up)" : "var(--text-primary)"}" title="${r.src === "own" ? "measured by this app" : "SunStrong export"}">${fmt(v, 0)}</td>`;
+    const bg = seqColor(v / vmax);
+    return `<td class="c" style="background:${bg};color:${inkOn(bg)}" title="${monthName(r.m)}: ${fmt(v, 1)} kWh (${r.src === "own" ? "measured by this app" : "SunStrong export"})">${fmt(v, 0)}</td>`;
+  };
+  const ytot = y => { const tot = k === "solar" ? (y.ns ? y.solar : null) : k === "home" ? (y.nh ? y.home : null) : (y.nh ? y.grid : null); return tot == null ? "–" : fmt(tot, 0); };
+  const newest = [...years].reverse();
+  /* wide screens: one row per year, months across */
+  let t = `<tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join("")}<th class="tot">Year</th></tr>`;
+  for (const y of newest) t += `<tr><td>${y.y}</td>${MONTHS.map((_, i) => cell(y, i)).join("")}<td class="tot">${ytot(y)}</td></tr>`;
+  $("tb-hist").innerHTML = t;
+  /* phones: the same table turned on its side (one row per month, newest year first), so it fits the width */
+  let tm = `<tr><th></th>${newest.map(y => `<th>${y.y}</th>`).join("")}</tr>`;
+  MONTHS.forEach((m, i) => { tm += `<tr><td>${m}</td>${newest.map(y => cell(y, i)).join("")}</tr>`; });
+  tm += `<tr class="ytot"><td>Year</td>${newest.map(y => `<td>${ytot(y)}</td>`).join("")}</tr>`;
+  $("tb-hist-m").innerHTML = tm;
+  $("h-tsub").textContent = `${unitLbl} per month, in kWh. "–" means no data for that month; ${MONTHS[curM]} ${thisY} is so far.` + (k === "grid" ? ` Negative (${cvdOn() ? "blue" : "green"}) = more sent to the grid than taken.` : "");
+  const lastSsm = MONTHLY.history.length ? MONTHLY.history.at(-1)[0] : null, nOwn = rows.filter(r => r.src === "own").length;
+  $("h-src").textContent = (lastSsm ? `Monthly totals from SunStrong's data export (${MONTHLY.history.length} months, up to ${monthName(lastSsm)})` : "No SunStrong export imported")
+    + (nOwn ? `; ${nOwn} month${nOwn > 1 ? "s" : ""} measured by this app's meters, used where they are more complete.` : ".");
+}
+
+/* bars above/below zero: % change per period. One series is coloured by sign (green up,
+   orange down); several series (e.g. solar and home) are grouped and coloured by series. */
+function changeChart(el, { cats, series, values, label = c => c, title = c => c, extra, height = 170, empty }) {
+  series = series || [{ name: "Change", values }];
+  const bySign = series.length === 1, up = css("--up"), down = css("--down");
+  const vals = series.flatMap(s => s.values).filter(v => v != null);
+  if (!vals.length) { el.innerHTML = `<div class="empty" style="height:${height}px;display:grid;place-content:center">${empty || "No periods with data a year earlier in this range."}</div>`; return; }
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 48, r: 8, t: 10, b: 24 };
+  const lim = Math.max(10, ...vals.map(Math.abs)) * 1.1;
+  const Y = v => m.t + (1 - (v + lim) / (2 * lim)) * (H - m.t - m.b), bw = (W - m.l - m.r) / cats.length;
+  const inner = Math.max(3, Math.min(26, (bw - 8) / series.length - 2));
+  let g = "";
+  for (const v of niceTicks(-lim, lim, 4)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${v > 0 ? "+" : ""}${fmt(v, 0)}%</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".7"/>`;
+  const every = Math.ceil(cats.length / Math.max(1, Math.floor((W - m.l) / 64)));
+  cats.forEach((c, i) => {
+    g += `<rect class="hl" x="${m.l + i * bw + 1}" y="${m.t}" width="${Math.max(0, bw - 2)}" height="${H - m.t - m.b}" rx="6" fill="var(--surface-2)" opacity="0"/>`;
+    const x0 = m.l + i * bw + (bw - series.length * (inner + 2)) / 2;
+    series.forEach((s, k) => {
+      const v = s.values[i]; if (v == null) return;
+      const y0 = Y(0), y1 = Y(v), x = x0 + k * (inner + 2);
+      g += `<rect x="${x}" y="${Math.min(y0, y1)}" width="${inner}" height="${Math.max(1, Math.abs(y1 - y0))}" rx="${Math.min(3, inner / 2)}" fill="${bySign ? (v >= 0 ? up : down) : s.color}"/>`;
+    });
+    if (i % every === 0) g += `<text x="${m.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${label(c)}</text>`;
+    g += `<rect class="hit" data-i="${i}" x="${m.l + i * bw}" y="${m.t}" width="${bw}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), hls = [...svg.querySelectorAll(".hl")];
+  const pct = v => `<span style="color:${v >= 0 ? up : down}">${v >= 0 ? "+" : "−"}${fmt(Math.abs(v), 1)}%</span>`;
+  svg.addEventListener("pointermove", ev => {
+    const hit = ev.target.closest(".hit"); if (!hit) return;
+    const i = +hit.dataset.i, r = svg.getBoundingClientRect();
+    hls.forEach((h, k) => h.setAttribute("opacity", k === i ? 1 : 0));
+    const rowsH = series.map(s => `<div class="r"><span>${bySign ? "Change" : `<span class="swatch" style="background:${s.color}"></span> ${s.name}`}</span>${s.values[i] == null ? '<span class="muted">–</span>' : pct(s.values[i])}</div>`).join("");
+    tip.innerHTML = `<b>${title(cats[i])}</b>` + rowsH + (extra ? extra(i) : "");
+    tip.style.display = "block"; placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hls.forEach(h => h.setAttribute("opacity", 0)); });
+}
+
+/* lines over Jan..Dec, one per year; hover shows every year for that month */
+function monthLines(el, { lines, unit, height = 300, zero, onPick }) {
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 48, r: 46, t: 12, b: 26 };
+  const all = lines.flatMap(l => l.values).filter(v => v != null);
+  let y0 = Math.min(0, ...all), y1 = Math.max(1, ...all); const pad = (y1 - y0) * .06; y1 += pad; if (y0 < 0) y0 -= pad;
+  const X = i => m.l + (i + .5) / 12 * (W - m.l - m.r), Y = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
+  let g = "";
+  for (const v of niceTicks(y0, y1, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fmt(v, 0)}</text>`;
+  if (zero && y0 < 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".6"/>`;
+  g += `<text x="0" y="${m.t - 2}" font-size="11" fill="var(--text-muted)">${unit}</text>`;
+  const narrowX = (W - m.l - m.r) / 12 < 28;   /* phones: "J F M …" instead of names that run together */
+  MONTHS.forEach((n, i) => g += `<rect class="hl" x="${m.l + i / 12 * (W - m.l - m.r)}" y="${m.t}" width="${(W - m.l - m.r) / 12}" height="${H - m.t - m.b}" fill="var(--surface-2)" opacity="0"/><text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${narrowX ? n[0] : n}</text>`);
+  /* grey years first, coloured ones on top */
+  for (const l of [...lines].sort((a, b) => a.width - b.width)) {
+    let d = "", pen = false;
+    l.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); pen = true; });
+    g += `<g class="yl" data-y="${l.name}" data-w="${l.width}" data-o="${l.opacity}" data-c="${l.color}"><path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width}" stroke-opacity="${l.opacity}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    l.values.forEach((v, i) => { if (v != null && (l.values[i - 1] == null && l.values[i + 1] == null)) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="2.5" fill="${l.color}" fill-opacity="${l.opacity}"/>`; });
+    g += `</g>`;
+  }
+  /* direct labels at the end of the coloured lines, nudged apart so they never overlap */
+  const labs = lines.filter(l => l.selected).map(l => { const i = l.values.findLastIndex(v => v != null); return i < 0 ? null : { name: l.name, col: i, x: X(i) + 7, y0: Y(l.values[i]), y: Y(l.values[i]) }; }).filter(Boolean);
+  /* labels ending in the same month that would overlap are spread evenly around the
+     average height of their lines, so each stays as close to its line as possible */
+  const GAP = 13;
+  for (const col of new Set(labs.map(b => b.col))) {
+    let cl = labs.filter(b => b.col === col).sort((a, b) => a.y0 - b.y0).map(b => ({ items: [b], top: b.y0 }));
+    for (let merged = true; merged;) {
+      merged = false;
+      for (let i = 0; i + 1 < cl.length; i++) {
+        const a = cl[i], c = cl[i + 1];
+        if (c.top - (a.top + (a.items.length - 1) * GAP) < GAP) {
+          const items = a.items.concat(c.items), mean = items.reduce((t, x) => t + x.y0, 0) / items.length;
+          cl.splice(i, 2, { items, top: mean - (items.length - 1) * GAP / 2 });
+          merged = true; break;
+        }
+      }
+    }
+    for (const c of cl) {
+      const top = Math.max(m.t + 4, Math.min(c.top, H - m.b - 4 - (c.items.length - 1) * GAP));   /* stay inside the plot */
+      c.items.forEach((b, k) => b.y = top + k * GAP);
+    }
+  }
+  for (const b of labs) g += `<text class="ylab" data-y="${b.name}" x="${b.x}" y="${b.y + 4}" font-size="11" font-weight="650" fill="var(--text-secondary)">${b.name}</text>`;
+  g += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), hls = [...svg.querySelectorAll(".hl")], groups = [...svg.querySelectorAll(".yl")];
+
+  /* pick out one year (or none): thicker, the others faded; grey years show in the text colour */
+  let current = null;
+  const highlight = y => {
+    if (y === current) return;
+    current = y;
+    for (const gEl of groups) {
+      const p = gEl.querySelector("path"), me = gEl.dataset.y === y;
+      const w = +gEl.dataset.w, o = +gEl.dataset.o, c = gEl.dataset.c;
+      const color = y && me && o < 1 ? css("--text-primary") : c;
+      p.setAttribute("stroke", color);
+      p.setAttribute("stroke-width", y && me ? w + 1.5 : w);
+      p.setAttribute("stroke-opacity", y == null ? o : me ? 1 : Math.min(o, .18));
+      gEl.querySelectorAll("circle").forEach(ci => { ci.setAttribute("fill", color); ci.setAttribute("fill-opacity", y == null ? o : me ? 1 : .18); });
+      if (y && me) svg.insertBefore(gEl, svg.querySelector(".ylab") || svg.querySelector(".hit"));   /* on top */
+    }
+    if (y == null) for (const gEl of groups) svg.insertBefore(gEl, svg.querySelector(".ylab") || svg.querySelector(".hit"));   /* original order */
+    svg.querySelectorAll(".ylab").forEach(t => t.setAttribute("fill-opacity", y == null || t.dataset.y === y ? 1 : .35));
+    document.querySelectorAll(".ychip").forEach(c => c.style.outline = y && c.dataset.y === y ? "2px solid var(--text-muted)" : "");
+  };
+  el._highlight = highlight;
+
+  /* month under the pointer, and the line nearest to it in that month if it is close */
+  const at = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
+    const i = Math.max(0, Math.min(11, Math.floor((px - m.l) / (W - m.l - m.r) * 12)));
+    let near = null, best = 22;
+    for (const l of lines) { const v = l.values[i]; if (v != null && Math.abs(Y(v) - py) < best) { best = Math.abs(Y(v) - py); near = l.name; } }
+    return { r, i, near };
+  };
+  svg.addEventListener("pointermove", ev => {
+    const { r, i, near } = at(ev);
+    hls.forEach((h, k) => h.setAttribute("opacity", k === i ? 1 : 0));
+    highlight(near);
+    svg.style.cursor = near && onPick ? "pointer" : "";
+    const order = [...lines].filter(l => l.values[i] != null).sort((a, b) => (b.selected - a.selected) || b.name.localeCompare(a.name));
+    const rows = order.map(l => `<div class="r" style="${l.name === near ? "font-weight:700" : l.selected ? "" : "opacity:.7"}"><span><span class="swatch" style="background:${l.selected ? l.color : "transparent"};border:1.5px solid ${l.selected ? l.color : css("--text-muted")}"></span> ${l.name}</span><span>${fmt(l.values[i], 1)} ${unit}</span></div>`).join("");
+    tip.innerHTML = `<b>${new Date(2000, i, 15).toLocaleDateString(undefined, { month: "long" })}</b>${rows || '<div class="muted">no data</div>'}`;
+    tip.style.display = "block"; placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hls.forEach(h => h.setAttribute("opacity", 0)); highlight(null); });
+  /* clicking a line does the same as clicking its year chip (the line near the pointer, as on hover) */
+  if (onPick) svg.addEventListener("click", ev => { const { near } = at(ev); if (near) onPick(near); });   /* also works for a tap, with no hover first */
+}
+
+/* ---------------- CSV downloads ---------------- */
+/* Standard CSV: comma-separated, "." decimals, UTF-8 with a byte-order mark (so Excel reads
+   it as UTF-8), kWh with 3 decimals, empty cell = no data. Built in the page from the data it
+   already shows. */
+function downloadCsv(name, header, rows) {
+  const cell = v => v == null || (typeof v === "number" && isNaN(v)) ? ""
+    : typeof v === "number" ? String(+v.toFixed(3))
+    : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const text = "\ufeff" + [header, ...rows].map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const csvDate = () => ymd(new Date());
+const SRC = { own: "measured by pvsapp", ssm: "SunStrong export" };
+
+/* every day / month / year of the energy chart (the whole range, not just the page shown) */
+function csvEnergy(unit) {
+  const now = new Date(), curK = unit === "day" ? ymd(now) : unit === "month" ? ymd(now).slice(0, 7) : String(now.getFullYear());
+  const rows = energyPeriods(unit).list.map(r => {
+    const grid = r.grid ?? (r.solar != null && r.home != null ? r.home - r.solar : null);
+    const note = r.k === curK ? "so far" : "";
+    return unit === "year"
+      ? [r.k, r.solar, r.home, grid, r.months ?? 0, note]
+      : [r.k, r.solar, r.home, grid, r.solar == null && r.home == null ? "" : SRC[r.src] || "", note];
+  });
+  const head = unit === "year"
+    ? ["year", "solar_kwh", "home_kwh", "net_grid_kwh", "months_with_data", "note"]
+    : [unit, "solar_kwh", "home_kwh", "net_grid_kwh", "source", "note"];
+  downloadCsv(`solar-energy-${unit === "day" ? "daily" : unit === "month" ? "monthly" : "yearly"}-${csvDate()}.csv`, head, rows);
+}
+
+/* each panel's energy per day (the days the dashboard keeps, from the 5-minute inverter reports) */
+function csvPanels() {
+  const pos = sn => { const p = roofPos(sn); return p ? `R${p[0] + 1}-${p[1] + 1}` : ""; };
+  const rows = (DAILY?.panels || []).map(([d, sn, kwh]) => [d, String(sn), pos(sn), kwh])
+    .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  downloadCsv(`solar-panels-daily-${csvDate()}.csv`, ["day", "serial", "roof_position", "kwh"], rows);
+}
+
+/* ---------------- panels tab: health over time ---------------- */
+/* Relative output: each day, every panel's energy divided by the median panel's. Steady
+   differences (shade, orientation) stay flat; a panel whose share keeps falling is losing
+   output. Status: Silent (no data), Low (< 85% of the median recently), Watch (fell by 5+
+   points since the start of the window, or < 92%), else OK. */
+let HEALTH = null, HEALTH_AT = 0;
+async function loadHealth() {
+  if (HEALTH && Date.now() - HEALTH_AT < 600000) return renderHealth();
+  HEALTH = await api("/api/panels/health"); HEALTH_AT = Date.now();
+  if (TAB === "panels") renderHealth();
+}
+const median = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+function renderHealth() {
+  if (!HEALTH || !STATE) return;
+  const byDay = new Map();
+  for (const [d, sn, kwh] of HEALTH.rows) { if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(String(sn), kwh); }
+  const today = todayKey();
+  /* usable days: enough panels reporting, real sun, and not today (still running) */
+  const days = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
+    .filter(x => x.m.size >= 6 && x.med != null && x.med >= 0.3);
+  const panels = allPanels(), pct = {};
+  for (const p of panels) pct[p.sn] = days.map(x => x.m.has(p.sn) ? 100 * x.m.get(p.sn) / x.med : null);
+
+  /* lifetime since installation, relative to the median panel */
+  const life = sn => STATE.registered_inverters?.find(r => r.serial_number === sn)?.lifetime_kwh ?? STATE.inverters?.find(v => v.serial_number === sn)?.lte_kwh ?? null;
+  const lifeMed = median(panels.map(p => life(p.sn)));
+  const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  const rows = panels.map(p => {
+    const v = pct[p.sn], recent = avg(v.slice(-7)), early = avg(v.slice(0, 7)), lt = life(p.sn);
+    const drift = recent != null && early != null && days.length >= 10 ? recent - early : null;
+    const status = !p.inv ? "silent" : recent == null ? "unknown" : recent < 85 ? "low" : (drift != null && drift <= -5) || recent < 92 ? "watch" : "ok";
+    return { p, recent, drift, lt, ltPct: lt != null && lifeMed ? 100 * lt / lifeMed : null, status };
+  });
+  const order = { silent: 0, low: 1, watch: 2, unknown: 3, ok: 4 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || (a.recent ?? 999) - (b.recent ?? 999));
+
+  /* chart: one line per panel; panels that need attention in colour, the rest grey */
+  const muted = css("--text-muted"), warn = css("--serious");
+  const series = rows.filter(r => r.p.inv).map(r => ({
+    name: shortSn(r.p.sn) + (roofPos(r.p.sn) ? " R" + (roofPos(r.p.sn)[0] + 1) + "·" + (roofPos(r.p.sn)[1] + 1) : ""),
+    color: r.status === "low" || r.status === "watch" ? warn : muted, unit: "%",
+    values: pct[r.p.sn], flagged: r.status === "low" || r.status === "watch",
+  }));
+  const flagged = rows.filter(r => r.status === "low" || r.status === "watch").length;
+  $("lg-health").innerHTML = `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${muted}" stroke-width="2"/></svg>OK</span>` + (flagged ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${warn}" stroke-width="2"/></svg>needs a look</span>` : "");
+  if (days.length < 2) $("ch-health").innerHTML = '<div class="empty" style="height:240px;display:grid;place-content:center">Not enough sunny days with panel reports yet.</div>';
+  else healthChart($("ch-health"), { days: days.map(x => x.d), series });
+
+  /* table */
+  const badge = st => ({
+    ok: `<span class="status" style="color:var(--text-secondary)"><span style="color:var(--good)">✓</span> OK</span>`,
+    watch: `<span class="status"><span style="color:var(--warning)">▲</span> Watch</span>`,
+    low: `<span class="status"><span style="color:var(--serious)">▲</span> Low</span>`,
+    silent: `<span class="status"><span style="color:var(--serious)">✕</span> Silent</span>`,
+    unknown: `<span class="muted">–</span>`,
+  }[st]);
+  const pctTxt = v => v == null ? "–" : fmt(v, 0) + "%";
+  $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs median</th><th>Status</th></tr>` +
+    rows.map(r => `<tr style="cursor:pointer" data-sn="${esc(r.p.sn)}"><td>${shortSn(r.p.sn)}</td><td>${posLabel(r.p.sn)}</td>
+      <td class="num">${pctTxt(r.recent)}</td>
+      <td class="num">${r.drift == null ? "–" : (r.drift >= 0 ? "+" : "−") + fmt(Math.abs(r.drift), 1) + " pts"}</td>
+      <td class="num">${r.lt == null ? "–" : fmt(r.lt, 0) + " kWh"}</td><td class="num">${pctTxt(r.ltPct)}</td><td>${badge(r.status)}</td></tr>`).join("");
+  $("tb-health").querySelectorAll("tr[data-sn]").forEach(tr => tr.onclick = () => openPanel(tr.dataset.sn));
+  const first = days[0]?.d, last = days.at(-1)?.d;
+  $("health-note").textContent = days.length
+    ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports (${first} to ${last}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Change" compares it with the first 7 (shown once there are 10 or more days). Lifetime is each microinverter's total since installation. Click a row for that panel's details.`
+    : "";
+}
+
+/* Lines over the days with data, spaced evenly (gaps marked with a divider), on a scale
+   zoomed to the values, with a dashed 100% (median) line. Hover lists every panel that day. */
+function healthChart(el, { days, series, height = 240 }) {
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 10, t: 12, b: 26 };
+  const all = series.flatMap(s => s.values).filter(v => v != null);
+  const lo = Math.min(90, Math.floor((Math.min(...all) - 3) / 5) * 5), hi = Math.max(110, Math.ceil((Math.max(...all) + 3) / 5) * 5);
+  const n = days.length, X = i => m.l + (n === 1 ? 0.5 : i / (n - 1)) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  let g = "";
+  for (const v of niceTicks(lo, hi, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fmt(v, 0)}%</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(100)}" y2="${Y(100)}" stroke="var(--text-muted)" stroke-dasharray="4 4"/>`;
+  const dd = d => new Date(d + "T12:00");
+  /* dividers where days are missing, and date labels */
+  const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - m.l) / 70))));
+  days.forEach((d, i) => {
+    if (i > 0 && (dd(d) - dd(days[i - 1])) / 86400000 > 1.5) {
+      const x = (X(i) + X(i - 1)) / 2, gapDays = Math.round((dd(d) - dd(days[i - 1])) / 86400000) - 1;
+      g += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-opacity=".5" stroke-dasharray="2 3"/><text x="${x}" y="${m.t + 10}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${gapDays} d gap</text>`;
+    }
+    if (i % every === 0 || i === n - 1) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${dd(d).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text>`;
+  });
+  /* grey lines first, flagged ones on top; segments break at gaps */
+  for (const s of [...series].sort((a, b) => a.flagged - b.flagged)) {
+    let d = "", prev = null;
+    s.values.forEach((v, i) => {
+      if (v == null) { prev = null; return; }
+      const brk = prev == null || (dd(days[i]) - dd(days[prev])) / 86400000 > 1.5;
+      d += (brk ? "M" : "L") + X(i).toFixed(1) + "," + Y(v).toFixed(1); prev = i;
+    });
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.flagged ? 2.5 : 1.4}" stroke-opacity="${s.flagged ? 1 : .6}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="${s.flagged ? 2.6 : 1.8}" fill="${s.color}" fill-opacity="${s.flagged ? 1 : .6}"/>`; });
+  }
+  g += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-dasharray="3 3" style="display:none"/>`;
+  g += `<rect x="${m.l - 6}" y="${m.t}" width="${W - m.l - m.r + 12}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = svg.querySelector(".xh");
+  svg.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((px - m.l) / (W - m.l - m.r) * (n - 1))));
+    xh.style.display = ""; xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i));
+    const rows = series.filter(s => s.values[i] != null).sort((a, b) => b.values[i] - a.values[i])
+      .map(s => `<div class="r" style="${s.flagged ? "font-weight:700" : ""}"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fmt(s.values[i], 0)}%</span></div>`).join("");
+    tip.innerHTML = `<b>${dd(days[i]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b>${rows}`;
+    tip.style.display = "block"; placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
+}
+
+/* ---------------- tabs ---------------- */
+function showTab(t) {
+  if (!["overview", "panels", "history", "system", "faq"].includes(t)) t = "overview";
+  TAB = t;
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + t));
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === t));
+  renderTab();
+}
+function renderTab() {
+  if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); }
+  else if (TAB === "panels") { renderRank(); renderTemps(); renderMultiples(); loadHealth().catch(console.error); }
+  else if (TAB === "history") { if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); } }
+  else if (TAB === "system") { renderMeters(); renderSystem(); renderRaw(); }
+  else if (TAB === "faq") { renderMeterVsPanels(); }
+}
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+/* ---------------- state ---------------- */
+function allPanels() {
+  const m = new Map();
+  for (const r of STATE?.registered_inverters || []) m.set(r.serial_number, { sn: r.serial_number, reg: r });
+  for (const v of STATE?.inverters || []) { const o = m.get(v.serial_number) || { sn: v.serial_number }; o.inv = v; m.set(v.serial_number, o); }
+  return [...m.values()].sort((a, b) => roofOrder(a.sn) - roofOrder(b.sn) || a.sn.localeCompare(b.sn));
+}
+function panelToday() {
+  const out = {}, k = todayKey();
+  for (const [d, sn, kwh] of DAILY?.panels || []) if (d === k) out[sn] = kwh;
+  return out;
+}
+function capacityKw() {
+  const m = (STATE?.registered_inverters?.[0]?.panel || "").match(/-(\d{3})-/);
+  const w = m ? +m[1] : 345, n = Math.max(STATE?.config.expected_panels || 0, (STATE?.registered_inverters || []).length);
+  return n * w / 1000;
+}
+
+async function loadState() {
+  try { STATE = await api("/api/state"); } catch { $("hdr-meta").textContent = "dashboard server not reachable"; return; }
+  const s = STATE, ws = s.collector.websocket;
+  if (s.config.panel_layout !== ROOF_SRC) { ROOF_SRC = s.config.panel_layout; ROOF = parseLayout(ROOF_SRC); }
+  // "updated" = clock time of the newest live reading (it ticks with every refresh);
+  // if the stream has gone quiet, its age instead. The device-poll time is on the System tab.
+  const liveT = s.live && s.live.time ? Math.min(s.live.time, Date.now() / 1000) : null;
+  const upd = liveT ? liveT : s.collector.updated_at ? isoT(s.collector.updated_at) : null;
+  const updTxt = !upd ? "–" : Date.now() / 1000 - upd > 30 ? `last data ${ago(upd)}`
+    : `updated ${new Date(upd * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  $("hdr-meta").innerHTML = `<span class="hdr-sn">PVS ${esc(s.pvs.serial || "…")} · </span>${updTxt}`;
+  const col = ws === "connected" ? "var(--good)" : ws === "connecting" ? "var(--warning)" : "var(--critical)";
+  $("ws-chip").innerHTML = `<span class="dot ${ws === "connected" ? "live" : ""}" style="background:${col}"></span>${ws === "connected" ? "Live" : esc(ws)}`;
+  const silent = allPanels().filter(p => !p.inv).length;
+  $("tab-faq").innerHTML = "FAQ" + (silent ? '<span class="badge" title="Some panels are not reporting"></span>' : "");
+  const err = s.collector.last_error;
+  $("banner").innerHTML = !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
+  if (TAB === "overview") { renderKpis(); renderPanelMap(); }
+  if (TAB === "panels") { renderTemps(); if (HEALTH && !$("tb-health").innerHTML) renderHealth(); }   /* health data may arrive before the panel list */
+  if (TAB === "system") { renderMeters(); renderSystem(); }
+  if ($("dlg").open && dlgSn) renderDlgInfo(dlgSn);
+  if (!window._regSeen && s.registered_inverters?.length && DIAG) { window._regSeen = 1; loadDiag(); }
+}
+
+/* ---------------- overview: KPIs ---------------- */
+function renderKpis() {
+  const s = STATE; if (!s) return;
+  const live = s.live, cap = capacityKw();
+  if (live) {
+    $("k-pv").innerHTML = kW(live.pv_p);
+    $("k-pv-f").textContent = live.pv_p > 0.01 ? `${fmt((live.pv_p || 0) / ((live.site_load_p || 0.001)), 1)}× what the home is using` : "not producing right now";
+    $("gauge").innerHTML = gauge((live.pv_p || 0) / cap);
+    $("k-cap").textContent = fmt(cap, 2) + " kW";
+    $("k-load").innerHTML = kW(live.site_load_p);
+    const net = live.net_p ?? 0;
+    $("k-net").innerHTML = kW(Math.abs(net));
+    $("k-net-l").textContent = net < -0.005 ? "Exporting to grid" : net > 0.005 ? "Importing from grid" : "Grid";
+    $("k-net-f").innerHTML = net < -0.005 ? "↗ surplus solar going out" : net > 0.005 ? "↙ home drawing from the grid" : "balanced";
+    $("k-life").innerHTML = live.pv_en >= 1000 ? fmt(live.pv_en / 1000, 2) + "<small>MWh</small>" : fmt(live.pv_en, 0) + "<small>kWh</small>";
+  }
+  const ps = allPanels(), on = ps.filter(p => p.inv).length, exp = Math.max(s.config.expected_panels, ps.length);
+  $("k-panels").innerHTML = `${on}<small>of ${exp}</small>`;
+  $("k-panels-f").innerHTML = on < exp ? `<span class="status" style="color:var(--text-secondary)"><span style="color:var(--serious)">▲</span>${exp - on} not reporting · <a href="#faq" style="color:inherit">why?</a></span>` : "all reporting";
+  $("k-pdots").innerHTML = ps.map(p => `<i class="${p.inv ? "" : "off"}" title="${esc(p.sn)}"></i>`).join("") + Array(Math.max(0, exp - ps.length)).fill('<i class="off"></i>').join("");
+  // sparks + today stats from 24 h of live data
+  const rows = LIVE24?.rows || [];
+  $("k-pv-spark").innerHTML = spark(rows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60 });
+  $("k-load-spark").innerHTML = spark(rows.map(r => [r[0], r[3]]), { color: css("--series-2") });
+  $("k-net-spark").innerHTML = spark(rows.map(r => [r[0], r[2]]), { color: css("--series-3"), area: false, zero: true });
+  const m0 = midnight(), today = rows.filter(r => r[0] >= m0 && r[1] != null);
+  if (today.length) { const pk = today.reduce((a, b) => b[1] > a[1] ? b : a); $("k-peak").innerHTML = `${fmt(pk[1], 2)} kW <span style="font-size:12px;color:var(--text-muted);font-weight:500">at ${hm(pk[0])}</span>`; }
+  const mt = (DAILY?.meter || []).find(r => r[0] === todayKey());
+  if (mt) {
+    $("k-today").textContent = fmt(mt[1], 1) + " kWh";
+    $("k-home-today").innerHTML = fmt(mt[2], 1) + "<small>kWh</small>";
+    $("k-self").textContent = mt[2] > 0 ? `solar made ${fmt(mt[1] / mt[2], 1)}× that` : " ";
+    const ex = mt[1] - mt[2];
+    $("k-exp-today").innerHTML = (ex >= 0 ? "+" : "−") + fmt(Math.abs(ex), 1) + "<small>kWh</small>";
+  }
+}
+
+/* ---------------- overview: power chart ---------------- */
+let liveH = 24, liveEnd = null;
+async function loadLive() {
+  const d = await api(`/api/history/live?hours=${liveH}` + (liveEnd ? `&end=${liveEnd}` : ""));
+  LIVE = d;
+  if (liveH === 24 && !liveEnd) LIVE24 = d;
+  else if (!LIVE24 || Date.now() / 1000 - LIVE24.end > 60) LIVE24 = await api("/api/history/live?hours=24");
+  if (TAB === "overview") { renderLive(); renderKpis(); }
+}
+function renderLive() {
+  const d = LIVE; if (!d) return;
+  const pv = [], net = [], load = [];
+  for (const [t, a, b, c] of d.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
+  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.bucket * 6, area: true }, { name: "Home", color: css("--series-2"), points: load, gap: d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 }];
+  $("lg-live").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
+  lineChart($("ch-live"), { series: ser, zeroLine: true, xDomain: [d.start, d.end] });
+  const note = $("live-note");
+  if (d.rows.length < 30 && d.prev_latest) note.innerHTML = `${d.rows.length ? "Little" : "No"} data in this window. Earlier history ends ${dt(d.prev_latest)}. <button class="link" id="jump">Show that period</button>`;
+  else note.innerHTML = liveEnd ? `Showing period ending ${dt(liveEnd)}. <button class="link" id="nowbtn">Back to now</button>` : "";
+  $("jump") && ($("jump").onclick = () => { liveEnd = d.prev_latest + 60; loadLive(); });
+  $("nowbtn") && ($("nowbtn").onclick = () => { liveEnd = null; loadLive(); });
+}
+
+/* ---------------- overview: panel map ---------------- */
+function panelMetric(p, today) {
+  if (pmMetric === "today") return today[p.sn] ?? (p.inv ? 0 : null);
+  return p.inv ? p.inv.last_report_kw * 1000 : null;
+}
+const metricTxt = v => v == null ? "–" : pmMetric === "today" ? fmt(v, 2) + "<small>kWh</small>" : fmt(v, 0) + "<small>W</small>";
+
+function renderPanelMap() {
+  if (!STATE) return;
+  const ps = allPanels(), today = panelToday();
+  const vals = ps.map(p => panelMetric(p, today)).filter(v => v != null);
+  const vmax = Math.max(pmMetric === "today" ? 0.05 : 30, ...vals);
+  const tile = p => {
+    const v = panelMetric(p, today), pos = posLabel(p.sn);
+    if (!p.inv) return `<button class="pv silent" data-sn="${esc(p.sn)}" title="${esc(p.sn)} · ${pos}"><div class="v"><span style="color:var(--serious)">▲</span> No data</div><div class="sn">${shortSn(p.sn)}</div><div class="f">${p.reg ? esc(p.reg.state) : "silent"}</div></button>`;
+    const bg = seqColor(v / vmax), fg = inkOn(bg);
+    return `<button class="pv" data-sn="${esc(p.sn)}" style="--bg-c:${bg};--fg:${fg}" title="${esc(p.sn)} · ${pos}">
+      <div class="v">${metricTxt(v)}</div><div class="sn">${shortSn(p.sn)}</div>
+      <div class="f">${pmMetric === "today" ? fmt(p.inv.last_report_kw * 1000, 0) + " W now" : fmt(today[p.sn], 2) + " kWh today"} · ${fmt(p.inv.last_report_temperature_c, 0)}°C</div>
+      ${spark(PANEL_SERIES[p.sn], { color: fg, h: 26, vmax: Math.max(...Object.values(PANEL_SERIES).flat().map(x => x[1]), 0.05) })}</button>`;
+  };
+  let h = "";
+  if (pmView === "roof" && ROOF.length) {
+    const cols = Math.max(...ROOF.map(r => r.length));
+    let cells = "";
+    for (const row of ROOF) for (let c = 0; c < cols; c++) {
+      const t = row[c], p = t && ps.find(x => x.sn.endsWith(t));
+      cells += p ? tile(p) : `<div class="pv empty"></div>`;
+    }
+    const unplaced = ps.filter(p => !roofPos(p.sn));
+    h = `<div class="roof-stage"><div class="roof" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cells}</div>
+      <div class="roof-cap"><span>Your roof layout (Settings → Panels in the app) · orientation not to scale</span><span>${ps.length - unplaced.length} of ${ps.length} placed</span></div></div>`;
+    if (unplaced.length) h += `<div style="margin-top:14px"><div class="note" style="margin-bottom:6px">Not placed on the map</div><div class="roof" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${unplaced.map(tile).join("")}</div></div>`;
+  } else if (pmView === "roof") {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(ps.length)));
+    h = `<div class="roof-stage"><div class="roof" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${ps.map(tile).join("")}</div>
+      <div class="roof-cap"><span>No roof layout set: panels are shown in serial order. Enter your roof in the app's Settings → Panels.</span></div></div>`;
+  } else {
+    h = `<div class="grid-tiles">` + ps.map(p => {
+      const v = panelMetric(p, today);
+      if (!p.inv) return `<button class="tile missing" data-sn="${esc(p.sn)}"><div class="bar" style="background:transparent"></div><div class="w"><span class="status"><span style="color:var(--serious)">▲</span> No data</span></div><div class="sn">${esc(p.sn)}</div><div class="facts">Registered in the PVS (${esc(p.reg?.panel)}) but ${p.reg?.has_data ? "last data " + ago(p.reg.data_time) : "no data since the PVS last started"}.</div></button>`;
+      return `<button class="tile" data-sn="${esc(p.sn)}"><div class="bar" style="background:${seqColor(v / vmax)}"></div>
+        <div class="w">${metricTxt(v)}</div><div class="sn">${esc(p.sn)} · ${roofPos(p.sn) ? "R" + (roofPos(p.sn)[0] + 1) + "·" + (roofPos(p.sn)[1] + 1) : "unplaced"}</div>
+        <div class="facts">${fmt(p.inv.lte_kwh, 0)} kWh life · ${fmt(p.inv.last_report_temperature_c, 0)} °C · ${ago(p.inv.last_report_date)}</div>
+        ${spark(PANEL_SERIES[p.sn], { color: css("--series-1"), h: 28 })}</button>`;
+    }).join("");
+    for (let i = ps.length; i < STATE.config.expected_panels; i++) h += `<div class="tile missing"><div class="bar" style="background:transparent"></div><div class="w"><span class="status"><span style="color:var(--serious)">▲</span> Not registered</span></div><div class="sn">expected panel ${i + 1}</div><div class="facts">The PVS has no inverter for this slot.</div></div>`;
+    h += `</div>`;
+  }
+  $("pm-main").innerHTML = h;
+  $("pm-main").querySelectorAll("button[data-sn]").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
+
+  // side summary
+  const rep = ps.filter(p => p.inv), silent = ps.filter(p => !p.inv);
+  const ranked = rep.map(p => [p, panelMetric(p, today)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const total = ranked.reduce((a, b) => a + b[1], 0), avg = total / (ranked.length || 1);
+  const unitTxt = v => pmMetric === "today" ? fmt(v, 2) + " kWh" : fmt(v, 0) + " W";
+  const li = ([p, v]) => `<button data-sn="${esc(p.sn)}"><span>${shortSn(p.sn)} <span class="muted" style="font-weight:400">· ${roofPos(p.sn) ? "R" + (roofPos(p.sn)[0] + 1) : "–"}</span></span><span>${unitTxt(v)}</span></button>`;
+  const spread = ranked.length > 1 && ranked[0][1] > 0 ? (1 - ranked.at(-1)[1] / ranked[0][1]) * 100 : null;
+  $("pm-side").innerHTML = `
+    <div class="blk"><h3>${pmMetric === "today" ? "Panels today" : "Panels now"}</h3>
+      <div class="big">${pmMetric === "today" ? fmt(total, 2) + "<small>kWh</small>" : (total >= 1000 ? fmt(total / 1000, 2) + "<small>kW</small>" : fmt(total, 0) + "<small>W</small>")}</div>
+      <div class="note">${ranked.length} reporting · avg ${unitTxt(avg)} per panel${spread != null ? ` · ${fmt(spread, 0)} % spread best→worst` : ""}</div>
+      <div class="scale"><div class="ramp" style="background:linear-gradient(90deg, ${SEQ.map(css).join(",")})"></div><div class="ends"><span>0</span><span>${unitTxt(vmax)}</span></div></div></div>
+    <div class="blk"><h3>Strongest</h3><div class="plist">${ranked.slice(0, 3).map(li).join("") || '<span class="note">–</span>'}</div></div>
+    <div class="blk"><h3>Weakest</h3><div class="plist">${ranked.slice(-3).reverse().map(li).join("") || '<span class="note">–</span>'}</div></div>
+    ${silent.length ? `<div class="blk"><h3 style="color:var(--serious)">▲ Not reporting</h3><div class="plist">${silent.map(p => `<button data-sn="${esc(p.sn)}"><span>${shortSn(p.sn)}</span><span>${roofPos(p.sn) ? "Row " + (roofPos(p.sn)[0] + 1) + ", #" + (roofPos(p.sn)[1] + 1) : "unplaced"}</span></button>`).join("")}</div><div class="note" style="margin-top:6px"><a href="#faq" style="color:inherit">Why? See the FAQ</a></div></div>` : ""}`;
+  $("pm-side").querySelectorAll("button[data-sn]").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
+}
+
+/* ---------------- overview: last 7 days as rings ---------------- */
+function ring(r, frac, color, width) {
+  const c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac || 0));
+  const track = `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="${width}"/>`;
+  if (frac == null) return `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--text-muted)" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="3 4"/>`;
+  return track + (f > 0.004 ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"
+    stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>` : "");
+}
+function renderWeek() {
+  const el = $("week"); if (!el) return;
+  const map = new Map();
+  for (const r of (MONTHLY?.own_days || DAILY?.meter || [])) map.set(r[0], { solar: r[1], home: r[2] });
+  /* today from the same data as the top tiles (Produced / Home used / Net to grid today),
+     so the two always show the same numbers */
+  const mt = (DAILY?.meter || []).find(r => r[0] === todayKey());
+  if (mt) map.set(mt[0], { solar: mt[1], home: mt[2] });
+  const days = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); const k = ymd(d); days.push({ k, d, ...(map.get(k) || { solar: null, home: null }) }); }
+  const top = Math.max(0.1, ...days.flatMap(x => [x.solar, x.home]).filter(v => v != null));
+  const cS = css("--series-1"), cH = css("--series-2");
+  $("lg-week").innerHTML = `<span><span class="swatch" style="background:${cS}"></span>Solar (outer)</span><span><span class="swatch" style="background:${cH}"></span>Home (inner)</span>`;
+  el.innerHTML = days.map((x, i) => {
+    const today = i === 6, none = x.solar == null && x.home == null;
+    const net = x.solar != null && x.home != null ? x.solar - x.home : null;
+    const tip = none ? "no data" : `Solar ${fmt(x.solar, 1)} kWh · Home ${fmt(x.home, 1)} kWh${net != null ? ` · Net ${net >= 0 ? "+" : "−"}${fmt(Math.abs(net), 1)} kWh to grid` : ""}${today ? " (so far)" : ""}`;
+    return `<div class="wday${today ? " today" : ""}" title="${tip}">
+      <div class="d">${today ? "Today" : x.d.toLocaleDateString(undefined, { weekday: "short" })}</div>
+      <div class="n">${x.d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}${today ? " · so far" : ""}</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true">${ring(42, x.solar == null ? null : x.solar / top, cS, 9)}${ring(29, x.home == null ? null : x.home / top, cH, 9)}
+        ${none ? `<text x="50" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">no data</text>` : netCenter(net, 50, 64)}</svg>
+      ${dayLines(x.solar, x.home, cS, cH)}</div>`;
+  }).join("") + weekTotal(days, cS, cH);
+}
+/* the 8th tile: the 7 days added up. Not a ring: the rings are scaled to the week's best day,
+   and a total doesn't fit that scale, so it shows the numbers and two bars (solar vs home). */
+function weekTotal(days, cS, cH) {
+  const have = days.filter(x => x.solar != null || x.home != null);
+  const sum = k => days.reduce((a, x) => a + (x[k] ?? 0), 0);
+  const both = days.filter(x => x.solar != null && x.home != null);
+  const solar = sum("solar"), home = sum("home"), net = both.reduce((a, x) => a + x.solar - x.home, 0);
+  const m = Math.max(solar, home, 0.1), w = v => Math.max(v > 0 ? 3 : 0, 84 * v / m).toFixed(1);
+  const n =have.length === 7 ? "total" : `${have.length} of 7 days`;
+  const tip = !have.length ? "no data" : `Last 7 days including today so far: Solar ${fmt(solar, 1)} kWh (${fmt(solar / have.length, 1)} a day) · Home ${fmt(home, 1)} kWh`;
+  return `<div class="wday wsum" title="${tip}">
+      <div class="d">7 days</div>
+      <div class="n">${n}</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true">${!have.length ? `<text x="50" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">no data</text>` : `
+        ${both.length ? netCenter(net, 38, 51, 21) : ""}
+        <rect x="8" y="64" width="84" height="8" rx="4" fill="var(--surface-3)"/><rect x="8" y="64" width="${w(solar)}" height="8" rx="4" fill="${cS}"/>
+        <rect x="8" y="78" width="84" height="8" rx="4" fill="var(--surface-3)"/><rect x="8" y="78" width="${w(home)}" height="8" rx="4" fill="${cH}"/>`}</svg>
+      ${have.length ? dayLines(solar, home, cS, cH) : `<div class="h">&nbsp;</div><div class="h">&nbsp;</div>`}</div>`;
+}
+/* centre of a tile: the net, solar - home, signed like the "Net to grid today" tile:
+   + = more made than used (sent to the grid), − = more used than made (bought); coloured
+   like the bigger ring (blue = solar, orange = home) */
+function netCenter(net, y, y2, size = 17) {
+  if (net == null) return "";
+  const v = Math.abs(net), sign = v < 0.05 ? "" : net > 0 ? "+" : "−";
+  const col = !sign ? "var(--text-primary)" : css(net > 0 ? "--series-1" : "--series-2");
+  return `<text x="50" y="${y}" text-anchor="middle" font-size="${size}" font-weight="700" fill="${col}">${sign}${fmt(v, v >= 100 ? 0 : 1)}</text>
+        <text x="50" y="${y2}" text-anchor="middle" font-size="9.5" fill="var(--text-muted)">kWh</text>`;
+}
+/* bottom of a tile: solar and home, each with the colour of its ring */
+function dayLines(solar, home, cS, cH) {
+  const line = (v, c, w) => `<div class="h" title="${w} ${v == null ? "no data" : fmt(v, 1) + " kWh"}"><i style="background:${c}"></i>${v == null ? "–" : `${w} ${fmt(v, 1)}`}</div>`;
+  return line(solar, cS, "Solar") + line(home, cH, "Home");
+}
+
+/* ---------------- overview: daily energy ---------------- */
+async function loadEnergy() {
+  DAILY = await api("/api/energy/daily?days=120");
+  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); }
+  if (TAB === "history" && eUnit === "day") renderDaily();
+  if (TAB === "panels") renderRank();
+  if (TAB === "faq") renderMeterVsPanels();
+}
+/* Energy per day, month or year, from the stored totals (energy_daily / energy_monthly)
+   plus SunStrong's monthly history for months before this app ran. Days and months are
+   shown 30 / 24 at a time with ‹ › to page back through all of them; calendar periods
+   without data stay as gaps. "vs last year" puts each period next to the same period
+   one year earlier. */
+let eUnit = "year", eCmp = "both", ePage = 0;
+const E_WIN = { day: 30, month: 24 };
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const yearEarlier = k => String(+k.slice(0, 4) - 1) + k.slice(4);
+const rgba = (hex, a) => { const n = parseInt(String(hex).replace("#", ""), 16); return isNaN(n) ? hex : `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+const pctChange = (a, b) => a == null || b == null || !b ? null : (a / b - 1) * 100;
+const signed = (v, d = 0) => (v >= 0 ? "+" : "−") + fmt(Math.abs(v), d);
+
+/* every period from the first with data to now: [{k, solar, home, src, months}] */
+function energyPeriods(unit) {
+  const now = new Date(), map = new Map();
+  if (unit === "day") {
+    const days = MONTHLY?.own_days || (DAILY?.meter || []);
+    for (const r of days) map.set(r[0], { k: r[0], solar: r[1], home: r[2], src: "own" });
+  } else if (unit === "month") {
+    for (const r of monthRows()) map.set(r.m, { k: r.m, solar: r.solar, home: r.home, grid: r.grid, src: r.src });
+  } else {
+    for (const y of yearRows(monthRows())) map.set(y.y, { k: y.y, solar: y.ns ? y.solar : null, home: y.nh ? y.home : null, months: y.ns });
+  }
+  const keys = [...map.keys()].sort();
+  if (!keys.length) return { list: [], map };
+  const list = [], first = keys[0];
+  if (unit === "day") {
+    for (const d = new Date(first + "T12:00"), last = ymd(now); ymd(d) <= last; d.setDate(d.getDate() + 1)) list.push(ymd(d));
+  } else if (unit === "month") {
+    for (let y = +first.slice(0, 4), m = +first.slice(5, 7); y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth() + 1); m === 12 ? (y++, m = 1) : m++)
+      list.push(y + "-" + String(m).padStart(2, "0"));
+  } else {
+    for (let y = +first; y <= now.getFullYear(); y++) list.push(String(y));
+  }
+  return { list: list.map(k => map.get(k) || { k, solar: null, home: null }), map };
+}
+
+function renderDaily() {
+  if (eUnit !== "day" && !MONTHLY) { loadMonthly().catch(console.error); $("ch-day").innerHTML = '<div class="empty" style="height:250px">Loading…</div>'; return; }
+  const cS = css("--series-1"), cH = css("--series-2"), now = new Date();
+  const { list, map } = energyPeriods(eUnit);
+  const curK = eUnit === "day" ? ymd(now) : eUnit === "month" ? ymd(now).slice(0, 7) : String(now.getFullYear());
+
+  /* window of periods to show */
+  let rows = list, pages = 1;
+  if (E_WIN[eUnit]) {
+    const n = E_WIN[eUnit];
+    pages = Math.max(1, Math.ceil(list.length / n));
+    ePage = Math.max(0, Math.min(ePage, pages - 1));
+    const end = Math.min(list.length, Math.max(n, list.length - ePage * n));   /* the oldest page is full too */
+    rows = list.slice(Math.max(0, end - n), end);
+  }
+  $("e-pager").style.visibility = E_WIN[eUnit] ? "visible" : "hidden";
+  $("e-prev").disabled = ePage >= pages - 1;
+  $("e-next").disabled = ePage <= 0;
+  const fmtK = k => eUnit === "day" ? new Date(k + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : eUnit === "month" ? monthName(k) : k;
+  $("e-range").textContent = rows.length ? (rows.length > 1 ? fmtK(rows[0].k) + " – " + fmtK(rows.at(-1).k) : fmtK(rows[0].k)) : "";
+  $("e-title").textContent = { day: "Energy per day", month: "Energy per month", year: "Energy per year" }[eUnit];
+  $("e-csv").title = `Download every ${eUnit} of the chart as a CSV file`;
+
+  const cats = rows.map(r => r.k);
+  const opts = {};
+  if (eUnit === "month") { opts.label = c => new Date(c + "-15T12:00").toLocaleDateString(undefined, { month: "short", year: "2-digit" }); opts.title = monthName; }
+  if (eUnit === "year") opts.label = opts.title = c => c;
+  const note = i => {
+    const r = rows[i], bits = [];
+    if (r.k === curK) bits.push({ day: "so far today", month: "so far this month", year: "so far this year" }[eUnit]);
+    if (eUnit === "month" && r.solar != null) bits.push(r.src === "own" ? "measured by this app" : "SunStrong export");
+    if (eUnit === "year" && r.months != null) bits.push(`${r.months} month${r.months === 1 ? "" : "s"} with data`);
+    return bits.length ? `<div class="muted">${bits.join(" · ")}</div>` : "";
+  };
+
+  /* comparisons need data from a year earlier; days only exist since this app started */
+  const prevOf = (r, key) => map.get(yearEarlier(r.k))?.[key] ?? null;
+  if (eCmp !== "both" && !list.some(r => prevOf(r, "solar") != null || prevOf(r, "home") != null)) {
+    const first = list.length ? fmtK(list[0].k) : "–";
+    const firstNext = list.length ? fmtK(String(+list[0].k.slice(0, 4) + 1) + list[0].k.slice(4)) : "–";   /* a year after the first */
+    $("lg-day").innerHTML = "";
+    $("e-chg").style.display = "none";
+    $("ch-day").innerHTML = `<div class="empty" style="height:250px;display:grid;place-content:center;gap:10px">
+      <div>Comparing ${eUnit === "day" ? "days" : "these periods"} needs data from a year earlier.${eUnit === "day" ? ` This app has stored days since ${first}, so daily comparisons start on ${firstNext}.` : ""}</div>
+      ${eUnit === "day" ? '<div>Months and years include SunStrong\'s history and can be compared now. <button class="link" id="e-to-month">Compare months</button></div>' : ""}</div>`;
+    const b = $("e-to-month");
+    if (b) b.onclick = () => { eUnit = "month"; ePage = 0; seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); }, "month"); renderDaily(); };
+    return;
+  }
+
+  let ser;
+  if (eCmp === "both") {
+    ser = [{ name: "Solar produced", color: cS, values: rows.map(r => r.solar) }, { name: "Home used", color: cH, values: rows.map(r => r.home) }];
+    opts.extra = i => (rows[i].solar != null && rows[i].home != null ? `<div class="r"><span>Net to grid</span><span>${fmt(rows[i].solar - rows[i].home, 1)} kWh</span></div>` : "") + note(i);
+  } else {
+    const key = eCmp, c = key === "solar" ? cS : cH, what = key === "solar" ? "Solar" : "Home";
+    const prev = rows.map(r => map.get(yearEarlier(r.k))?.[key] ?? null), cur = rows.map(r => r[key]);
+    ser = [{ name: what + ", a year earlier", color: rgba(c, .38), values: prev }, { name: what, color: c, values: cur }];
+    opts.extra = i => {
+      const p = pctChange(cur[i], prev[i]);
+      const ch = p == null ? (prev[i] == null ? '<div class="muted">no data a year earlier</div>' : "")
+        : `<div class="r"><span>Change</span><span style="color:${p >= 0 ? "var(--up)" : "var(--down)"}">${signed(p)}% (${signed(cur[i] - prev[i], 1)} kWh)</span></div>`;
+      return ch + note(i) + (rows[i].k === curK && prev[i] != null ? '<div class="muted">compared with the whole period a year earlier</div>' : "");
+    };
+  }
+  $("lg-day").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
+  barChart($("ch-day"), { cats, series: ser, ...opts });
+
+  /* change vs. a year earlier, under the bars in every mode (the period in progress is left out):
+     Solar & home = both changes side by side; "vs last year" = that one, green up / orange down */
+  $("e-chg").style.display = "";
+  const chg = key => rows.map(r => r.k === curK ? null : pctChange(r[key], prevOf(r, key)));
+  const both = eCmp === "both";
+  const chgSeries = both ? [{ name: "Solar", color: cS, values: chg("solar") }, { name: "Home use", color: cH, values: chg("home") }]
+                         : [{ name: eCmp === "solar" ? "Solar" : "Home use", values: chg(eCmp) }];
+  $("e-chg-t").innerHTML = both
+    ? `Change vs. a year earlier <span class="legend" style="display:inline-flex;margin-left:10px;font-weight:400"><span><span class="swatch" style="background:${cS}"></span>Solar</span><span><span class="swatch" style="background:${cH}"></span>Home use</span></span>`
+    : `${eCmp === "solar" ? "Solar" : "Home use"}: change vs. a year earlier`;
+  $("e-chg-note").textContent = { day: "Each day against the same date a year before.", month: "Each month against the same month a year before.", year: "Each year against the year before (years with missing months compare only what has data)." }[eUnit] + " The period in progress is left out.";
+  const firstK = list.length ? list[0].k : null;
+  changeChart($("ch-chg"), {
+    cats, series: chgSeries, label: opts.label, title: opts.title,
+    empty: eUnit === "day" && firstK ? `Daily comparisons start on ${fmtK(String(+firstK.slice(0, 4) + 1) + firstK.slice(4))}, a year after this app's first stored day. <button class="link" id="e-to-month2">Compare months</button>` : null,
+    extra: i => {
+      const r = rows[i], keys = both ? ["solar", "home"] : [eCmp];
+      return keys.map(k => r[k] != null && prevOf(r, k) != null ? `<div class="r"><span>${k === "solar" ? "Solar" : "Home"}</span><span>${fmt(r[k], 0)} vs. ${fmt(prevOf(r, k), 0)} kWh</span></div>` : "").join("");
+    },
+  });
+  const b2 = $("e-to-month2");
+  if (b2) b2.onclick = () => { eUnit = "month"; ePage = 0; seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); }, "month"); renderDaily(); };
+}
+
+/* ---------------- panels tab ---------------- */
+/* both Panels-tab bar charts list the panels in this order (energy today, most first; panels
+   without data last), so each row is the same panel in both and the rows line up */
+function panelRows(valueOf) {
+  const today = panelToday();
+  return allPanels()
+    .map(p => ({ p, e: p.inv ? (today[p.sn] ?? 0) : null }))
+    .sort((a, b) => (b.e ?? -1) - (a.e ?? -1) || roofOrder(a.p.sn) - roofOrder(b.p.sn))
+    .map(({ p, e }) => ({ sn: p.sn, label: shortSn(p.sn) + (roofPos(p.sn) ? "  R" + (roofPos(p.sn)[0] + 1) + "·" + (roofPos(p.sn)[1] + 1) : ""), value: p.inv ? valueOf(p, e) : null }));
+}
+function renderRank() {
+  if (!STATE) return;
+  hBars($("ch-rank"), { rows: panelRows((p, e) => e), unit: "kWh", color: css("--series-1"), onClick: openPanel });
+}
+function renderTemps() {
+  if (!STATE) return;
+  const rows = panelRows(p => p.inv.last_report_temperature_c);
+  hBars($("ch-temp"), { rows, unit: "°C", d: 0, color: css("--series-2"), onClick: openPanel });
+}
+let panH = 24, panEnd = null, PANDATA = null;
+async function loadPanelSeries() {
+  const d = await api(`/api/history/panels?hours=${panH}` + (panEnd ? `&end=${panEnd}` : ""));
+  PANDATA = d; PANEL_SERIES = {};
+  for (const [sn, t, kw] of d.rows) (PANEL_SERIES[sn] ||= []).push([t, kw]);
+  if (TAB === "panels") renderMultiples();
+  if (TAB === "overview") renderPanelMap();
+}
+function renderMultiples() {
+  const d = PANDATA; if (!d) return;
+  const perPanel = d.rows.length / 12;
+  if (!panEnd && perPanel < 6 && d.prev_latest) {
+    $("pan-note").innerHTML = `Few reports in this window. Earlier history ends ${dt(isoT(d.prev_latest))}. <button class="link" id="pjump">Show that period</button>`;
+    $("pjump").onclick = () => { panEnd = Math.round(isoT(d.prev_latest) + 60); loadPanelSeries(); };
+  } else if (panEnd) {
+    $("pan-note").innerHTML = `Showing period ending ${dt(panEnd)}. <button class="link" id="pnow">Back to now</button>`;
+    $("pnow").onclick = () => { panEnd = null; loadPanelSeries(); };
+  } else $("pan-note").textContent = "";
+  const sns = Object.keys(PANEL_SERIES).sort((a, b) => roofOrder(a) - roofOrder(b));
+  const vmax = Math.max(0.05, ...d.rows.map(r => r[2] || 0));
+  $("pan-multiples").innerHTML = sns.map(sn => {
+    const pts = PANEL_SERIES[sn], peak = Math.max(...pts.map(p => p[1]));
+    return `<button class="tile" data-sn="${esc(sn)}"><div class="w" style="font-size:15px">${shortSn(sn)} <small>${roofPos(sn) ? "Row " + (roofPos(sn)[0] + 1) + " · #" + (roofPos(sn)[1] + 1) : ""}</small></div><div class="facts">peak ${fmt(peak * 1000, 0)} W · ${pts.length} reports</div>${spark(pts, { color: css("--series-1"), vmax, h: 40 }).replace('class="spark"', 'style="height:44px"')}</button>`;
+  }).join("") || '<div class="muted">No panel reports stored yet.</div>';
+  $("pan-multiples").querySelectorAll("button.tile").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
+}
+
+/* ---------------- dialog ---------------- */
+let dlgSn = null, dlgH = 24;
+function renderDlgInfo(sn) {
+  const p = allPanels().find(x => x.sn === sn) || { sn }, v = p.inv, reg = DIAG?.registry.find(r => r[0] === sn), today = panelToday();
+  $("dlg-t").textContent = "Panel " + shortSn(sn);
+  $("dlg-s").textContent = `${sn} · ${posLabel(sn)}`;
+  $("dlg-pill").innerHTML = v ? `<span class="dot" style="background:var(--good)"></span>Reporting` : `<span style="color:var(--serious)">▲</span> No data`;
+  $("dlg-kpis").innerHTML = v
+    ? `<div><b>${fmt(v.last_report_kw * 1000, 0)} W</b>AC power now</div><div><b>${fmt(today[sn], 2)} kWh</b>today</div><div><b>${fmt(v.last_report_temperature_c, 0)} °C</b>heatsink</div><div><b>${fmt(v.lte_kwh / 1000, 2)} MWh</b>lifetime</div>`
+    : `<div style="grid-column:span 4"><b style="font-size:15px">This panel is registered in the PVS but sends no measurements.</b>State: ${esc(p.reg?.state || "unknown")} · ${p.reg?.has_data ? "last data " + ago(p.reg.data_time) : "no data since the PVS last started"}. See the FAQ for what that means.</div>`;
+  const kv = v ? { "AC voltage": fmt(v.last_report_voltage_v, 1) + " V", "AC current": fmt(v.last_report_current_a, 3) + " A", "Frequency": fmt(v.last_report_frequency_hz, 2) + " Hz",
+    "DC (panel) voltage": fmt(v.last_mppt_voltage_v, 2) + " V", "DC (panel) current": fmt(v.last_mppt_current_a, 3) + " A", "DC (panel) power": fmt(v.last_mppt_power_kw * 1000, 1) + " W",
+    "Inverter efficiency": v.last_mppt_power_kw > 0.01 ? fmt(v.last_report_kw / v.last_mppt_power_kw * 100, 1) + " %" : "–", "Model": v.model, "Last report": dt(v.last_report_date) + " (" + ago(v.last_report_date) + ")", "PVS index now": v.index }
+    : { "Panel": p.reg?.panel || "–", "Firmware": p.reg?.sw_version || "–", "PVS state": p.reg?.state || "–" };
+  if (reg) Object.assign(kv, { "First seen": new Date(reg[2]).toLocaleDateString(), "Last seen": new Date(reg[3]).toLocaleString(), "Index positions used": reg[6] });
+  $("dlg-kv").innerHTML = Object.entries(kv).map(([k, x]) => `<div><span>${k}</span>${esc(x)}</div>`).join("");
+}
+function openPanel(sn) { dlgSn = sn; renderDlgInfo(sn); $("dlg").showModal(); loadDlg(); }
+async function loadDlg() {
+  const el = $("ch-dlg"); el.innerHTML = '<div class="empty">Loading…</div>';
+  let d = await api(`/api/history/panels?hours=${dlgH}&serial=${encodeURIComponent(dlgSn)}` + (panEnd ? `&end=${panEnd}` : "")), note = panEnd ? "Period ending " + dt(panEnd) : "";
+  if (d.rows.length < 6 && d.prev_latest) { const end = Math.round(isoT(d.prev_latest) + 60); d = await api(`/api/history/panels?hours=${dlgH}&end=${end}&serial=${encodeURIComponent(dlgSn)}`); note = "Little recent data; showing the stored period ending " + dt(end); }
+  $("dlg-note").textContent = note;
+  lineChart(el, { series: [{ name: "AC output", color: css("--series-1"), points: d.rows.map(r => [r[1], r[2] * 1000]), unit: "W", gap: 1800, area: true }], yLabel: "W", height: 240, yFmt: v => fmt(v, 0) });
+}
+
+/* ---------------- system tab ---------------- */
+function renderMeters() {
+  const ms = STATE?.meters || [];
+  if (!ms.length) { $("tb-meters").innerHTML = "<tr><td class='muted'>No meters reported.</td></tr>"; return; }
+  const rows = [["Type", m => m.model.endsWith("p") ? "Production (solar)" : m.model.endsWith("c") ? "Consumption (site)" : "Meter"],
+    ["Serial", m => m.serial_number], ["Model", m => m.model], ["Last report", m => dt(m.last_report_date) + " (" + ago(m.last_report_date) + ")"],
+    ["Power (kW)", m => fmt(m.power_3ph_kw, 3)], ["Leg 1 / Leg 2 power (kW)", m => fmt(m.p1_kw, 3) + " / " + fmt(m.p2_kw, 3)],
+    ["Reactive (kvar)", m => fmt(m.q3phsum_kvar, 3)], ["Apparent (kVA)", m => fmt(m.s3phsum_kva, 3)], ["Power factor", m => fmt(m.tot_pf_ratio, 3)],
+    ["Frequency (Hz)", m => fmt(m.freq_hz, 3)], ["Voltage L1–L2 (V)", m => fmt(m.v12_v, 1)], ["Voltage L1–N / L2–N (V)", m => fmt(m.v1n_v, 1) + " / " + fmt(m.v2n_v, 1)],
+    ["Current L1 / L2 (A)", m => fmt(m.i1_a, 2) + " / " + fmt(m.i2_a, 2)], ["Net lifetime (kWh)", m => fmt(m.net_lte_kwh, 2)],
+    ["Imported lifetime (kWh)", m => fmt(m.pos_lte_kwh, 2)], ["Exported lifetime (kWh)", m => fmt(m.neg_lte_kwh, 2)], ["CT scale factor", m => fmt(m.ct_scale_factor, 0)]];
+  $("tb-meters").innerHTML = `<tr><th></th>${ms.map(m => `<th class="num">${esc(m.serial_number)}</th>`).join("")}</tr>` + rows.map(([l, f]) => `<tr><td>${l}</td>${ms.map(m => `<td class="num">${esc(f(m))}</td>`).join("")}</tr>`).join("");
+}
+function renderSystem() {
+  if (!STATE) return;
+  const g = STATE.gateway, c = STATE.collector, f = STATE.pvs.features;
+  const feats = ["GATEWAY", "INVERTERS", "METERING", "ESS", "TRANSFER_SWITCH"].filter((_, i) => f & (1 << i)).join(", ") || "–";
+  const kv = o => Object.entries(o).map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join("");
+  $("kv-gw").innerHTML = kv(g ? { "Serial": STATE.pvs.serial, "Type": g.pvs_type, "Hardware": g.hardware_version, "Firmware": g.software_version, "System": g.model, "Uptime": fmt(g.uptime_s / 3600, 1) + " h", "CPU": g.cpu_usage_percent + " %", "RAM": g.ram_usage_percent + " %", "Flash": g.flash_usage_percent + " %", "MAC": g.mac, "Wi‑Fi hotspot": STATE.pvs.ssid, "Features": feats } : { "Status": "waiting for first poll" });
+  $("kv-col").innerHTML = kv({ "Live stream": c.websocket, "Last device poll": c.updated_at ? new Date(c.updated_at).toLocaleTimeString() : "–", "Polls": c.polls, "Poll errors": c.poll_errors, "Live rows saved": c.live_rows, "Panel rows saved": c.inverter_rows, "Meter rows saved": c.meter_rows, "Last error": c.last_error || "none", "Library": c.library });
+  const e = [...STATE.ess.map(x => `ESS ${x.serial_number}: ${x.op_mode}, ${fmt(x.soc_val, 0)} % charged, ${fmt(x.power_3ph_kw, 2)} kW`), ...STATE.transfer_switches.map(t => `Transfer switch ${t.serial_number}: ${t.mid_state}`)];
+  $("ess").innerHTML = e.length ? e.map(x => `<div>${esc(x)}</div>`).join("") : `None installed (the PVS reports no ESS or transfer switch).`;
+}
+let RAW = [];
+async function loadRaw() {
+  try { const d = await api("/api/vars"); RAW = d.vars || []; if (d.error) $("raw-n").textContent = "PVS error: " + d.error; } catch { RAW = []; }
+  if (TAB === "system") renderRaw();
+}
+function renderRaw() {
+  const q = $("raw-q").value.toLowerCase();
+  const rows = RAW.filter(([n, v]) => !q || n.toLowerCase().includes(q) || String(v).toLowerCase().includes(q));
+  $("raw-n").textContent = `${rows.length} of ${RAW.length} variables`;
+  $("tb-raw").innerHTML = `<tr><th>Variable</th><th>Value</th></tr>` + rows.map(([n, v]) => `<tr><td><code>${esc(n)}</code></td><td>${esc(v)}</td></tr>`).join("");
+}
+$("raw-q").addEventListener("input", renderRaw);
+
+/* ---------------- FAQ ---------------- */
+function renderMeterVsPanels() {
+  if (!DAILY || !$("faq-meter").open) return;
+  const meter = Object.fromEntries(DAILY.meter.map(r => [r[0], r[1]]));
+  const panels = {}, cnt = {};
+  for (const [d, , k] of DAILY.panels) { panels[d] = (panels[d] || 0) + (k || 0); cnt[d] = (cnt[d] || 0) + 1; }
+  const days = [...new Set([...Object.keys(meter), ...Object.keys(panels)])].sort();
+  const ser = [{ name: "Production meter", color: css("--series-1"), values: days.map(d => meter[d] ?? null) }, { name: "Sum of reporting panels", color: css("--series-2"), values: days.map(d => panels[d] ?? null) }];
+  $("lg-en").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
+  barChart($("ch-energy"), { cats: days, series: ser, extra: i => ser[0].values[i] && ser[1].values[i] ? `<div class="r"><span>meter ÷ panels</span><span>${fmt(ser[0].values[i] / ser[1].values[i], 3)}</span></div>` : "" });
+  $("en-note").textContent = days.length ? `${days.length} days with data` : "";
+  $("tb-energy").innerHTML = `<tr><th>Day</th><th class="num">Meter kWh</th><th class="num">Panels kWh</th><th class="num">Panels reporting</th><th class="num">Meter ÷ panels</th></tr>` +
+    days.slice().reverse().map(d => `<tr><td>${d}</td><td class="num">${fmt(meter[d], 2)}</td><td class="num">${fmt(panels[d], 2)}</td><td class="num">${cnt[d] ?? "–"}</td><td class="num">${meter[d] && panels[d] ? fmt(meter[d] / panels[d], 3) : "–"}</td></tr>`).join("");
+}
+$("faq-meter").addEventListener("toggle", renderMeterVsPanels);
+
+async function loadDiag() {
+  DIAG = await api("/api/diagnostics");
+  const d = DIAG, now = d.reporting_now || 0, ever = d.distinct_serials_ever;
+  const exp = Math.max(d.expected_panels || 0, (STATE?.registered_inverters || []).length, ever); /* 0 = from the device list */
+  const n = now || ever;
+  const invD = d.inverters_kwh_now - d.inverters_kwh_start, metD = d.meter_kwh_now - d.meter_kwh_start;
+  const ratio = invD > 0 && metD > 0 ? metD / invD : null;
+  const lte = d.registry.map(r => r[5]).filter(x => x != null);
+  const avgL = lte.reduce((a, b) => a + b, 0) / (lte.length || 1), minL = Math.min(...lte), maxL = Math.max(...lte);
+  const idxMax = Math.max(0, ...d.registry.map(r => r[6] || 0));
+  const F = (ic, color, a, b) => `<div class="finding"><span class="ic" style="color:${color}">${ic}</span><div><p>${a}</p>${b ? `<p>${b}</p>` : ""}</div></div>`;
+  let h = `<div class="bigs">
+    <div class="big">${now || "–"}<small>reporting now</small></div>
+    <div class="big">${ever}<small>different panels ever seen</small></div>
+    <div class="big">${exp}<small>expected</small></div></div>`;
+  const regs = STATE?.registered_inverters || [];
+  const silentRegs = regs.filter(r => !d.registry.some(x => x[0] === r.serial_number) || !r.has_data);
+  if (regs.length && !silentRegs.length) {
+    h += F("✓", "var(--good)", `<b>All ${regs.length} microinverters registered in the PVS are sending data.</b>`,
+      `This comes from the PVS's full device list (<code>/cgi-bin/dl_cgi/devices/list</code>), which also lists inverters that never report.`);
+  } else if (regs.length) {
+    h += F("▲", "var(--serious)", `<b>The PVS has ${regs.length} microinverters registered, but ${silentRegs.length} ${silentRegs.length === 1 ? "is" : "are"} sending no data:</b> ${silentRegs.map(r => `<code>${esc(r.serial_number)}</code> (${posLabel(r.serial_number).toLowerCase()})`).join(", ") || "none"}.`,
+      `These come from the PVS's full device list (<code>/cgi-bin/dl_cgi/devices/list</code>). pypvs, and the old collector built on it, only read <code>/sys/devices/inverter/…</code>, which lists an inverter only after it has sent a measurement, so these were invisible there. The PVS has no measurement from them since it last started, and they don't appear anywhere in your stored history (from ${d.history_start ? new Date(d.history_start).toLocaleDateString() : "–"}).`);
+  } else {
+    h += F("●", "var(--text-secondary)", `<b>The PVS telemetry lists ${n} microinverters</b>, and in all your stored history only ${ever} different serial numbers appeared.`, `Waiting for the full device list…`);
+  }
+  if (ratio != null) {
+    const est = n * ratio, good = Math.abs(ratio - 1) < 0.04;
+    h += F(good ? "✓" : "▲", good ? "var(--good)" : "var(--serious)",
+      `<b>The production meter agrees with the ${n} panels${good ? "" : " only partly"}.</b> Since ${new Date(d.history_start).toLocaleDateString()} the meter on the solar circuit measured <b>${fmt(metD, 1)} kWh</b>; the ${n} panels reported <b>${fmt(invD, 1)} kWh</b> (ratio ${fmt(ratio, 3)}).`,
+      good && exp <= n ? `So every panel's reported production is accounted for by the meter.`
+      : good ? `If ${exp} panels were producing, the meter would read about ${fmt(exp / n * 100 - 100, 0)} % more (≈ ${fmt(invD * exp / n, 0)} kWh). It doesn't, so the silent panels are not just failing to communicate: they produce no power at all (energy works out to ${fmt(est, 1)} panels). That points to failed microinverters, or those modules being disconnected or tripped off.`
+        : `The meter sees about ${fmt(est - n, 1)} panel(s) worth of energy more than the reporting panels. That points to panels producing without talking to the PVS.`);
+  }
+  if (lte.length) h += F("●", "var(--text-secondary)", `<b>All ${lte.length} known panels have similar lifetime production</b> (${fmt(minL, 0)}–${fmt(maxL, 0)} kWh, average ${fmt(avgL, 0)}), so they have all been in service since the system was commissioned. None was added or replaced later.`);
+  try {
+    const dv = await api("/api/devices"), dl = dv.datalogger || [];
+    const pairs = [];
+    for (let i = 0; i + 1 < dl.length; i++) if (dl[i][2] > dl[i + 1][2]) pairs.push([dl[i + 1], dl[i]]);
+    const day = pairs.find(([, b]) => b[7] > 0);
+    const okPairs = pairs.filter(([a, b]) => b[3] >= a[3]);
+    if (okPairs.length) {
+      const [a, b] = okPairs.find(([, b]) => b[7] > 0) || okPairs[0], dErr = b[3] - a[3], dH = (b[2] - a[2]) / 3600;
+      h += F("●", "var(--text-secondary)", `<b>The PVS's communication-error counter rose by ${dErr} in ${fmt(dH, 1)} h</b> (${fmt(dErr / dH, 0)} per hour) while ${b[7]} inverter(s) were <i>working</i>.`,
+        b[7] > 0 ? `If errors keep accumulating in daylight while the others work, the PVS is still polling the silent inverters and getting no answer, which points to a dead microinverter rather than a lost registration.`
+            : `These samples are from the night, when every AC module is off; the daylight figure (logged automatically) is the meaningful one.`);
+    } else {
+      h += F("●", "var(--text-secondary)", `<b>Watching the PVS's communication-error counter.</b>`, `The PVS refreshes it periodically; once there are samples from daylight, this shows whether it keeps failing to reach the silent inverters.`);
+    }
+  } catch (e) { console.error(e); }
+  if (idxMax > 1) h += F("ℹ", "var(--series-1)", `<b>The PVS reshuffles its inverter numbering.</b> The same panel appeared at up to ${idxMax} different index positions in your history, which is why the old collector's <code>inverter_index</code> column jumps around. This app identifies panels by serial number instead.`);
+  if (silentRegs.length) h += F("→", "var(--text-secondary)", `<b>What to do next</b>`,
+    `1. Check the device list below during a sunny day: working panels switch to <i>working</i>; a panel that stays <i>error</i> with no data has a fault (this app logs every state change). &nbsp;2. Contact SunStrong support or a SunPower-certified installer with the serial number${silentRegs.length > 1 ? "s" : ""} ${silentRegs.map(r => esc(r.serial_number)).join(", ")}: they are SunPower ${esc(regs[0]?.panel || "AC")} modules, so the fix is usually replacing the microinverter or module under warranty. &nbsp;3. Positions on the roof map (Overview → Panels): ${silentRegs.map(r => posLabel(r.serial_number).toLowerCase()).join("; ")}.`);
+  if (regs.length) h += `<details><summary>Device list from the PVS (${regs.length} inverters)</summary><div class="scroll"><table><tr><th>Serial</th><th>Position</th><th>Panel</th><th>State</th><th>Last data</th><th class="num">Lifetime kWh</th><th>Firmware</th></tr>${regs.slice().sort((a, b) => (a.has_data - b.has_data) || roofOrder(a.serial_number) - roofOrder(b.serial_number)).map(r => `<tr><td>${r.has_data ? "" : '<span style="color:var(--serious)">▲</span> '}${esc(r.serial_number)}</td><td>${posLabel(r.serial_number)}</td><td>${esc(r.panel)}</td><td>${esc(r.state)}</td><td>${r.has_data ? dt(r.data_time) : "<b>none since PVS start</b>"}</td><td class="num">${fmt(r.lifetime_kwh, 1)}</td><td>${esc(r.sw_version)}</td></tr>`).join("")}</table></div><p class="muted" style="font-size:12.5px">At night every microinverter reports <i>error</i> because it has no sun; compare states in daylight.</p></details>`;
+  h += `<details><summary>Every panel serial the PVS has ever reported (${d.registry.length})</summary><div class="scroll"><table><tr><th>Serial</th><th>Model</th><th>First seen</th><th>Last seen</th><th class="num">Lifetime kWh</th><th class="num">Index positions</th></tr>${d.registry.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${new Date(r[2]).toLocaleString()}</td><td>${new Date(r[3]).toLocaleString()}</td><td class="num">${fmt(r[5], 1)}</td><td class="num">${r[6]}</td></tr>`).join("")}</table></div></details>`;
+  $("findings").innerHTML = h;
+}
+
+/* ---------------- controls ---------------- */
+function seg(id, cb, initial) {
+  const bs = $(id).querySelectorAll("button");
+  if (initial != null) bs.forEach(x => x.setAttribute("aria-pressed", x.dataset.v === String(initial)));
+  bs.forEach(b => b.onclick = () => { bs.forEach(x => x.setAttribute("aria-pressed", x === b)); cb(b.dataset.v); });
+}
+seg("rng-live", v => { liveH = +v; loadLive(); });
+seg("rng-pan", v => { panH = +v; loadPanelSeries(); });
+seg("rng-dlg", v => { dlgH = +v; loadDlg(); });
+seg("pm-view", v => { pmView = v; try { localStorage.setItem("pmView", v); } catch {} renderPanelMap(); }, pmView);
+seg("pm-metric", v => { pmMetric = v; renderPanelMap(); });
+seg("h-metric", v => { hMetric = v; renderHistory(); });
+seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); });
+seg("e-cmp", v => { eCmp = v; renderDaily(); });
+$("e-csv").onclick = () => { if (eUnit !== "day" && !MONTHLY) return; csvEnergy(eUnit); };
+$("h-csv").onclick = () => MONTHLY && csvEnergy("month");
+$("p-csv").onclick = () => DAILY && csvPanels();
+$("e-prev").onclick = () => { ePage++; renderDaily(); };
+$("e-next").onclick = () => { ePage = Math.max(0, ePage - 1); renderDaily(); };
+/* redraw on width changes only: phone browsers fire resize when their address bar slides in and out while scrolling */
+let rT, rW = innerWidth; addEventListener("resize", () => { if (innerWidth === rW) return; rW = innerWidth; clearTimeout(rT); rT = setTimeout(() => { renderTab(); if ($("dlg").open) loadDlg(); }, 200); });
+
+/* ---------------- phones ---------------- */
+const phone = matchMedia("(max-width: 760px)");
+/* card explanations: on phones each card's text hides behind an ⓘ button next to its title */
+document.querySelectorAll(".card-h .t").forEach(t => {
+  const h = t.querySelector("h2"), sub = t.querySelector(".sub"); if (!h || !sub) return;
+  const b = document.createElement("button");
+  b.className = "info"; b.type = "button"; b.textContent = "i"; b.title = "What is this?"; b.setAttribute("aria-label", "Explain " + h.textContent);
+  b.setAttribute("aria-expanded", "false");
+  b.onclick = () => { const on = t.classList.toggle("show-sub"); b.setAttribute("aria-expanded", on); };
+  h.append(b);
+});
+/* top bar: on phones it slides away while scrolling down and comes back on any scroll up */
+let lastY = scrollY;
+addEventListener("scroll", () => {
+  const y = scrollY, hdr = document.querySelector("header");
+  if (!phone.matches || y < 80) { hdr.classList.remove("away"); lastY = y; return; }
+  if (Math.abs(y - lastY) < 8) return;   /* ignore jitter; small moves add up until they count */
+  hdr.classList.toggle("away", y > lastY);
+  lastY = y;
+}, { passive: true });
+
+/* ---------------- accessibility: colour-blind friendly colours ---------------- */
+function applyCvd(on) {
+  if (on) document.documentElement.dataset.cvd = "1"; else delete document.documentElement.dataset.cvd;
+  $("cvd-toggle").setAttribute("aria-pressed", on);
+  try { localStorage.setItem("cvd", on ? "1" : "0"); } catch {}
+}
+(() => { let v; try { v = localStorage.getItem("cvd"); } catch {} applyCvd(v === "1"); })();
+$("cvd-toggle").addEventListener("click", () => { applyCvd(!cvdOn()); hKey = ""; renderTab(); if ($("dlg").open) loadDlg(); });
+
+/* ---------------- theme (night mode, default dark) ---------------- */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("theme", t); } catch {}
+  $("theme-toggle").textContent = t === "dark" ? "☀" : "☾";
+}
+(() => { let saved; try { saved = localStorage.getItem("theme"); } catch {} applyTheme(saved === "light" || saved === "dark" ? saved : "dark"); })();
+$("theme-toggle").addEventListener("click", () => { applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); hKey = ""; renderTab(); if ($("dlg").open) { renderDlgInfo(dlgSn); loadDlg(); } });
+
+(async () => {
+  showTab(location.hash.slice(1) || "overview");
+  await loadState();
+  await Promise.all([loadLive(), loadEnergy(), loadPanelSeries()].map(p => p.catch(console.error)));
+  loadDiag().catch(console.error); loadRaw();
+  setInterval(loadState, 3000);
+  setInterval(() => { if (!liveEnd) loadLive().catch(console.error); }, 30000);
+  setInterval(() => loadEnergy().catch(console.error), 60000);
+  loadMonthly().catch(console.error);
+  setInterval(() => loadMonthly().catch(console.error), 120000);
+  setInterval(() => { loadPanelSeries().catch(console.error); loadDiag().catch(console.error); if ($("dlg").open) loadDlg(); }, 300000);
+})();
+</script>
+</body>
+</html>

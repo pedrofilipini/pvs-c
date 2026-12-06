@@ -1,0 +1,86 @@
+# Minimal Linux version of pvsapp (headless collector + web dashboard).
+#
+#   make                 build into ./build: pvsapp, pvs-cli, test_unit, web/
+#   make test            build and run the offline unit tests
+#   sudo make install    install to /opt/pvsapp and set up the systemd service
+#   sudo make uninstall  remove the program and the service (keeps the database)
+#
+# Needs: gcc, make, libcurl and SQLite development files
+#   sudo apt install build-essential libcurl4-openssl-dev libsqlite3-dev
+# See README.md in this folder.
+
+CC      ?= gcc
+CFLAGS  ?= -O2 -g
+# -Wno-format-truncation: snprintf is used on purpose to cut over-long text to its buffer
+CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -D_GNU_SOURCE -I../include -I../src -pthread
+LDLIBS   = -lcurl -lm -pthread
+
+B        = build
+PREFIX  ?= /opt/pvsapp
+DATADIR ?= /var/lib/pvsapp
+
+# the shared library (../src) plus the Linux network transport
+LIBSRC   = ../src/compat.c ../src/util.c ../src/json.c ../src/fcgi.c ../src/models.c \
+           ../src/updaters.c ../src/pvs.c ../src/websocket.c ../src/devices.c http_curl.c
+LIBOBJ   = $(patsubst %.c,$(B)/%.o,$(notdir $(LIBSRC)))
+HEADERS  = ../include/pvs.h ../src/pvs_internal.h ../src/compat.h httpd.h
+
+vpath %.c ../src .
+
+all: $(B)/pvsapp $(B)/pvs-cli $(B)/test_unit web
+
+$(B):
+	mkdir -p $(B)
+
+$(B)/%.o: %.c $(HEADERS) | $(B)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(B)/libpvs.a: $(LIBOBJ)
+	ar rcs $@ $^
+
+$(B)/pvsapp: pvsapp.c httpd.c $(B)/libpvs.a $(HEADERS)
+	$(CC) $(CFLAGS) pvsapp.c httpd.c $(B)/libpvs.a -lsqlite3 $(LDLIBS) -o $@
+
+$(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a
+	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
+
+$(B)/test_unit: ../tests/test_unit.c $(B)/libpvs.a
+	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
+
+# the dashboard is shared with the Windows version (../web)
+web: | $(B)
+	mkdir -p $(B)/web
+	cp ../web/* $(B)/web/
+
+test: $(B)/test_unit
+	./$(B)/test_unit
+
+# Program in $(PREFIX), database in $(DATADIR), run by the system user "pvsapp".
+# An existing $(PREFIX)/pvsapp.ini is never overwritten.
+install: all
+	id -u pvsapp >/dev/null 2>&1 || useradd --system --no-create-home --home-dir $(DATADIR) --shell /usr/sbin/nologin pvsapp
+	install -d $(PREFIX) $(PREFIX)/web
+	install -m 755 $(B)/pvsapp $(B)/pvs-cli $(PREFIX)/
+	install -m 644 $(B)/web/* $(PREFIX)/web/
+	install -m 644 pvsapp.ini.example README.md $(PREFIX)/
+	test -f $(PREFIX)/pvsapp.ini || install -m 640 -g pvsapp pvsapp.ini.example $(PREFIX)/pvsapp.ini
+	install -m 644 pvsapp.service /etc/systemd/system/pvsapp.service
+	systemctl daemon-reload
+	@echo
+	@echo "Installed in $(PREFIX). Next:"
+	@echo "  1. set host (and http_bind) in $(PREFIX)/pvsapp.ini"
+	@echo "  2. sudo systemctl enable --now pvsapp"
+	@echo "  3. journalctl -u pvsapp -f        (follow the log)"
+
+uninstall:
+	-systemctl disable --now pvsapp
+	rm -f /etc/systemd/system/pvsapp.service
+	systemctl daemon-reload
+	rm -rf $(PREFIX)/web
+	rm -f $(PREFIX)/pvsapp $(PREFIX)/pvs-cli $(PREFIX)/pvsapp.ini.example $(PREFIX)/README.md
+	@echo "Kept: $(PREFIX)/pvsapp.ini (your settings) and $(DATADIR) (your database)."
+
+clean:
+	rm -rf $(B)
+
+.PHONY: all web test install uninstall clean

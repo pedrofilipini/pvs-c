@@ -1,0 +1,271 @@
+# pvsapp for macOS: the minimal version for a Mac
+
+This folder is the **minimal, headless version** of pvsapp for a Mac. It runs **in the background**,
+started by macOS itself at every boot. It has no window and no menu-bar icon, and you manage it from
+**Terminal**. Use it on a Mac that stays on, for example a Mac mini, on the same network as your PVS.
+
+It does the job pvsapp exists for: it **collects your solar data around the clock** and **serves the
+dashboard**. You open the dashboard in a browser on the Mac itself, or on your phone or another
+computer on the same network.
+
+> **Not tested on a real Mac yet.** This version was written alongside the Linux version and shares
+> almost all of its code, but it has not been built or run on macOS. If something fails, the
+> messages from `make` or the log (`/usr/local/var/pvsapp/pvsapp.log`) show where.
+
+> Looking for the app with a window, tray icon and Settings window? That is the
+> [Windows version](../windows/README.md). For a Raspberry Pi or another Linux machine, use the
+> [Linux version](../linux/README.md). All three collect the same data into the same database format
+> and show the same dashboard.
+
+## Which version should I use?
+
+| | **Windows version** (`windows/`) | **Minimal Linux version** (`linux/`) | **Minimal macOS version** (this folder) |
+|---|---|---|---|
+| Runs on | Your Windows 10/11 PC | A Linux server or Raspberry Pi | A Mac that stays on |
+| You manage it | With the mouse: window, tray icon, Settings | Over SSH: one config file, `systemctl` | In Terminal: one config file, `launchctl` |
+| Starts | When you open it (or at login) | By itself at every boot | By itself at every boot, before anyone logs in |
+| Dashboard | http://localhost:8080/ | http://*server*:8080/ | http://localhost:8080/ on the Mac, http://*mac*:8080/ from other devices |
+
+## What is the same, and what was left out
+
+**The same as the other versions:** the collector (live power about once per second, every panel
+and meter, the PVS device list, data-logger counters), the database (same tables, same format, so a
+database can be copied between versions), the compaction of old live data, the daily, monthly and
+yearly energy totals, the JSON API and the dashboard itself (the same `web/` files).
+
+**Left out**, as in the Linux version:
+
+| Windows feature | On the minimal macOS version |
+|---|---|
+| Window and tray icon | None. Check the status in Terminal, or open the dashboard. |
+| Settings window, "Find automatically" | Edit `/usr/local/pvsapp/pvsapp.ini`, then restart. Find the PVS's address in your router's device list. |
+| Log file with 5 MB rotation | Kept: the log is `/usr/local/var/pvsapp/pvsapp.log`. At 5 MB it becomes `pvsapp.log.1`, replacing the previous one. |
+| Crash dumps, "previous run did not stop cleanly" warning | launchd **restarts it** 10 s after it stops with an error. |
+| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. Import it once with the Windows version, then copy that database (see [Moving an existing database](#moving-an-existing-database)). |
+
+## Requirements
+
+* A Mac with Apple silicon (M1 and later) or Intel, written for macOS 11 (Big Sur) or newer.
+* The PVS on the **same network** as the Mac.
+* Apple's **Command Line Tools**: the compiler and `make`. libcurl and SQLite are part of macOS, so
+  nothing else is needed.
+* The Mac **must not sleep**: a sleeping Mac collects nothing. See [Keeping the Mac awake](#keeping-the-mac-awake).
+
+## Install
+
+**1. Copy the source code to the Mac.** These six folders of `pvs-c` are needed, in one folder,
+for example `~/pvs-c`:
+
+```
+include  src  examples  tests  web  macos
+```
+
+Any way of copying works: a USB stick, AirDrop, a shared folder. The `windows`, `linux` and `docs`
+folders aren't needed.
+
+**2. Install the Command Line Tools** (once). In Terminal:
+
+```bash
+xcode-select --install
+```
+
+and click **Install** in the window that opens. If it says they are already installed, go on.
+
+**3. Build and run the tests:**
+
+```bash
+cd ~/pvs-c/macos
+make
+make test
+```
+
+`make test` should end with `PASS: 53/53 checks passed`.
+
+**4. Install:**
+
+```bash
+sudo make install
+```
+
+This copies the program to `/usr/local/pvsapp` and installs the launchd service, which will run as
+**your** user. It does **not** start anything yet. `sudo` asks for your Mac password.
+
+**5. Set your PVS's address.** Open the configuration:
+
+```bash
+nano /usr/local/pvsapp/pvsapp.ini
+```
+
+and fill in `host =` with the PVS's IP address, for example `host = 192.168.1.50`. Everything else
+can stay as it is: the password is worked out automatically, and the dashboard is open to your
+network (`http_bind = 0.0.0.0`). Save with **Ctrl+O**, **Enter**, then exit with **Ctrl+X**.
+
+**6. Start it, now and at every boot:**
+
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.pvsapp.collector.plist
+```
+
+**7. Check that it works:**
+
+```bash
+tail -n 20 /usr/local/var/pvsapp/pvsapp.log
+```
+
+You should see `Dashboard: http://...` and, within a minute, `Poll #1`. Then open
+**http://localhost:8080/** in a browser on the Mac.
+
+## Keeping the Mac awake
+
+The collector only runs while the Mac is awake. Two settings, in Terminal:
+
+```bash
+sudo pmset -a sleep 0
+sudo pmset -a autorestart 1
+```
+
+* `sleep 0`: the Mac never sleeps by itself. The display still turns off as usual.
+* `autorestart 1`: after a power cut the Mac starts by itself, and pvsapp with it. This only works
+  on desktop Macs (Mac mini, iMac, Mac Studio, Mac Pro).
+
+The same settings are in **System Settings → Energy** (or **Energy Saver** on older macOS):
+"Prevent automatic sleeping when the display is off" and "Start up automatically after a power
+failure". A MacBook with its lid closed sleeps anyway, unless it is plugged in with an external
+display.
+
+## Everyday commands
+
+| To | Run |
+|---|---|
+| See if it's running | `sudo launchctl print system/com.pvsapp.collector \| grep state` (should say `state = running`) |
+| Follow the log live (Ctrl+C to leave) | `tail -f /usr/local/var/pvsapp/pvsapp.log` |
+| Restart (after changing the configuration) | `sudo launchctl kickstart -k system/com.pvsapp.collector` |
+| Stop it (until the next boot) | `sudo launchctl bootout system/com.pvsapp.collector` |
+| Stop it from starting at boot | `sudo launchctl disable system/com.pvsapp.collector`, then stop it as above |
+| Let it start at boot again | `sudo launchctl enable system/com.pvsapp.collector`, then step 6 of Install |
+| Read a PVS value by hand | `/usr/local/pvsapp/pvs-cli -h <pvs-ip> update` |
+
+Stopping is always clean: pending readings are saved first (`Stopping: final commit` in the log).
+
+## Where everything is
+
+| What | Where |
+|---|---|
+| Program, dashboard files, this README | `/usr/local/pvsapp/` |
+| Your settings | `/usr/local/pvsapp/pvsapp.ini` (readable only by you, because it can hold the PVS password) |
+| Database | `/usr/local/var/pvsapp/pvs_data.db` |
+| Log | `/usr/local/var/pvsapp/pvsapp.log` (and `pvsapp.log.1`, the previous 5 MB) |
+| Service definition | `/Library/LaunchDaemons/com.pvsapp.collector.plist` |
+
+## Configuration
+
+`/usr/local/pvsapp/pvsapp.ini` uses the same keys as the other versions. Every key is explained in
+[pvsapp.ini.example](pvsapp.ini.example). The ones you're most likely to change:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `host` | (empty, required) | IP address or hostname of your PVS |
+| `password` | (empty) | Empty = derived from the PVS serial number |
+| `http_bind` | `0.0.0.0` | `0.0.0.0` = dashboard open to your network; `127.0.0.1` = this Mac only |
+| `http_port` | `8080` | Dashboard port |
+| `expected_panels` | `0` | Number of panels on your roof (0 = the number the PVS knows) |
+| `panel_layout` | (empty) | Roof map for the dashboard |
+| `compact_after_days` | `30` | Live data older than this keeps 2 readings per minute |
+
+After any change: `sudo launchctl kickstart -k system/com.pvsapp.collector`.
+
+The Windows-only keys `log_file` and `history_dir` are ignored, so you can reuse a `pvsapp.ini` from
+another version. If you do, change `database` to `/usr/local/var/pvsapp/pvs_data.db`.
+
+## Moving an existing database
+
+To keep your whole history, copy the database another version has been building.
+
+1. Stop the other collector, so every reading is saved: on Windows, right-click the tray icon and
+   choose **Stop and exit**; on Linux, `sudo systemctl stop pvsapp`.
+2. Copy `pvs_data.db` to the Mac, for example to your home folder. From a Linux machine, in
+   Terminal on the Mac: `scp user@pi.local:/var/lib/pvsapp/pvs_data.db ~/` (the file belongs to
+   the `pvsapp` user on Linux; copy it to your home folder there first with `sudo cp` if `scp` is
+   refused). If a file `pvs_data.db-wal` sits next to it, copy it too: it holds the newest readings.
+3. On the Mac, put it in place while pvsapp is stopped:
+
+   ```bash
+   sudo launchctl bootout system/com.pvsapp.collector
+   cp ~/pvs_data.db /usr/local/var/pvsapp/
+   cp ~/pvs_data.db-wal /usr/local/var/pvsapp/      # only if you copied it
+   sudo launchctl bootstrap system /Library/LaunchDaemons/com.pvsapp.collector.plist
+   ```
+
+4. Keep only one collector running. If two collect at once, each stores everything in its own
+   database, and the history splits.
+
+## Opening the dashboard
+
+On the Mac: **http://localhost:8080/**. From your phone or another computer on the same network:
+**http://*mac-name*.local:8080/**, or the Mac's IP address (System Settings → Network shows it).
+
+The dashboard has **no login**. Anyone on your network can see it, but it can't change anything.
+Don't forward port 8080 on your router to the internet. To keep it to the Mac only, set
+`http_bind = 127.0.0.1`.
+
+If the macOS **firewall** is on (System Settings → Network → Firewall), other devices may not get
+through. Allow pvsapp once:
+
+```bash
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add /usr/local/pvsapp/pvsapp
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /usr/local/pvsapp/pvsapp
+```
+
+Repeat this after installing a new version.
+
+## Updating to a new version
+
+Copy the new source code as in [Install](#install), step 1, then:
+
+```bash
+cd ~/pvs-c/macos
+make && make test
+sudo make install
+sudo launchctl kickstart -k system/com.pvsapp.collector
+```
+
+Your settings, database and log are kept.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `make` says `xcrun: error: invalid active developer path` | The Command Line Tools are missing: `xcode-select --install`. |
+| The log repeats a configuration error every 10 s | Exit code 2: often `host` is empty. Fix `pvsapp.ini`; it picks it up at the next retry. |
+| `pvsapp is already running` | Another pvsapp is already using the same database (exit code 3). |
+| `Cannot listen on 0.0.0.0:8080` | Another program uses port 8080: choose another `http_port`. AirPlay Receiver uses ports 5000 and 7000, not 8080. |
+| `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself. |
+| Started by hand from Terminal, it can't reach the PVS (`No route to host`) | macOS 15 and newer ask before an app may use the local network. Allow **Terminal** in System Settings → Privacy & Security → Local Network. The background service isn't affected. |
+| Dashboard works on the Mac but not from the phone | `http_bind` must be `0.0.0.0`; see the firewall note in [Opening the dashboard](#opening-the-dashboard). |
+| Gaps in the data | The Mac was asleep: see [Keeping the Mac awake](#keeping-the-mac-awake). |
+
+## Removing it
+
+```bash
+cd ~/pvs-c/macos
+sudo make uninstall
+```
+
+This removes the program and the service. Your settings (`/usr/local/pvsapp/pvsapp.ini`), database
+(`/usr/local/var/pvsapp`) and log are kept. Delete them by hand if you no longer need them.
+
+## For developers
+
+| File | Purpose |
+|---|---|
+| `pvsapp.c` | The collector, database, JSON API and `main`. A copy of `linux/pvsapp.c` with the macOS changes: the executable's folder from `_NSGetExecutablePath` (no `/proc`), and its own log rotation (`rotate_log_if_big`). **A change to the collector, the database or the API must be made in all three `pvsapp.c` files.** |
+| `http_curl.c` | Network transport for the shared library: HTTPS with libcurl, and a small WebSocket client for the PVS's live data. As on Linux, except `SO_NOSIGPIPE` and `FD_CLOEXEC` replace `MSG_NOSIGNAL` and `SOCK_CLOEXEC`, which macOS lacks. |
+| `httpd.c`, `httpd.h` | The dashboard's web server. As on Linux, except `accept` instead of `accept4`, with the same two socket options. |
+| `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/` with Apple's `cc`; `install` / `uninstall`. |
+| `com.pvsapp.collector.plist` | launchd service: starts at boot, runs as the installing user, restarts after an error, logs to `/usr/local/var/pvsapp/pvsapp.log`. |
+| `pvsapp.ini.example` | Configuration template with macOS paths. |
+
+The library (`../src`, `../include`), the dashboard (`../web`), `pvs-cli` and the unit tests are
+shared with the other versions. In the library, only `pvs_event_wait` in `src/compat.c` differs on
+macOS: it has no `pthread_condattr_setclock`, so it waits a relative time measured with the
+monotonic clock. How each Windows part was replaced: [docs/PORTING.md](../docs/PORTING.md).

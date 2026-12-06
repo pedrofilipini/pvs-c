@@ -1,0 +1,10 @@
+# build output (also holds your pvsapp.ini with your PVS password)
+build/
+
+# local configuration and data: never publish these
+pvsapp.ini
+*.db
+*.db-shm
+*.db-wal
+*.log
+pvs-cookie.txt

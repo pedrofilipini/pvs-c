@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd service for the minimal macOS version of pvsapp (macOS's systemd).
+  "sudo make install" copies it to /Library/LaunchDaemons/com.pvsapp.collector.plist,
+  putting your user name in place of __USER__.
+
+  It starts at boot, before anyone logs in, and runs as that user.
+
+    sudo launchctl bootstrap system /Library/LaunchDaemons/com.pvsapp.collector.plist   start now and at every boot
+    sudo launchctl print system/com.pvsapp.collector | grep state                    is it running?
+    tail -f /usr/local/var/pvsapp/pvsapp.log                                            follow the log
+    sudo launchctl kickstart -k system/com.pvsapp.collector                           restart, after editing pvsapp.ini
+    sudo launchctl bootout system/com.pvsapp.collector                                stop (until the next boot)
+    sudo launchctl disable system/com.pvsapp.collector                                don't start at boot any more
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pvsapp.collector</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/pvsapp/pvsapp</string>
+        <string>/usr/local/pvsapp/pvsapp.ini</string>
+    </array>
+
+    <key>UserName</key>
+    <string>__USER__</string>
+    <key>WorkingDirectory</key>
+    <string>/usr/local/var/pvsapp</string>
+
+    <!-- start at boot; restart when it stops with an error (not after a clean stop) -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <!-- wait at least 10 s between restarts. A configuration error (exit code 2)
+         is also retried every 10 s until fixed: check the log. -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <!-- the final commit on stop takes well under a second -->
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+
+    <!-- messages go to this file; pvsapp moves it to pvsapp.log.1 at 5 MB -->
+    <key>StandardOutPath</key>
+    <string>/usr/local/var/pvsapp/pvsapp.log</string>
+    <key>StandardErrorPath</key>
+    <string>/usr/local/var/pvsapp/pvsapp.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

@@ -1,0 +1,79 @@
+# pvsapp configuration - minimal macOS version
+#
+# "sudo make install" puts a copy of this file at /usr/local/pvsapp/pvsapp.ini.
+# Edit it there, then restart:  sudo launchctl kickstart -k system/com.pvsapp.collector
+#
+# Lines starting with # are comments. Put comments on their own line: text after
+# a value is read as part of the value. Relative paths are relative to the folder
+# that contains the pvsapp program. The same keys work in the Windows version's
+# pvsapp.ini; log_file and history_dir are Windows-only and are ignored here.
+
+# ---------------------------------------------------------------------------
+# PVS connection
+# ---------------------------------------------------------------------------
+
+# REQUIRED. IP address or hostname of your PVS on the local network.
+# Find it in your router's list of connected devices (it usually appears as
+# "SunPower" or with a MAC address starting 00:22:F2). Example: host = 192.168.1.50
+host =
+
+# Local API user. ssm_owner on all current PVS firmware.
+user = ssm_owner
+
+# Last 5 characters of the PVS serial number. Leave empty to have pvsapp read the
+# serial from the PVS and derive the password automatically.
+password =
+
+# ---------------------------------------------------------------------------
+# Storage
+# ---------------------------------------------------------------------------
+
+# SQLite database, created if it does not exist. /usr/local/var/pvsapp is created by
+# "make install" and belongs to the user the service runs as. Same format as the
+# Windows and Linux versions: a database can be copied between them.
+database = /usr/local/var/pvsapp/pvs_data.db
+
+# ---------------------------------------------------------------------------
+# Dashboard
+# ---------------------------------------------------------------------------
+
+# 0.0.0.0   = any device on your network can open the dashboard, for example
+#             your phone: http://<this Mac's address>:8080/
+# 127.0.0.1 = this machine only (reach it with an SSH tunnel:
+#             ssh -L 8080:localhost:8080 user@machine, then http://localhost:8080/)
+http_bind = 0.0.0.0
+http_port = 8080
+
+# Number of panels installed. 0 = use the number of microinverters registered
+# in the PVS. Set it if you believe some panels are missing from the PVS.
+expected_panels = 0
+
+# Roof map shown on the dashboard (optional).
+# Rows are separated by "/", panels within a row by spaces. Each panel is the
+# last digits of its microinverter serial number; use enough digits to be
+# unique (2 are usually enough). "-" marks a position with no panel.
+# Example for 14 panels in four rows, the first row having two panels:
+#   panel_layout = - 12 34 - / 21 43 65 87 / 18 29 30 47 / 52 63 74 96
+panel_layout =
+
+# ---------------------------------------------------------------------------
+# Timing
+# ---------------------------------------------------------------------------
+
+# Seconds between device polls. The PVS refreshes panel and meter readings
+# every 5 minutes; polling more often only catches new readings sooner.
+poll_interval = 10
+
+# Seconds between database commits. Larger values mean fewer writes to an SD
+# card; at most this many seconds of readings are lost on a power cut.
+commit_interval = 10
+
+# ---------------------------------------------------------------------------
+# Database size
+# ---------------------------------------------------------------------------
+
+# Live power is stored about once per second (~86,000 rows a day). Rows older
+# than this many days are reduced to the first and last reading of each minute,
+# with that minute's average power. Energy totals for any day or hour stay the
+# same; charts keep 1-minute detail. 0 = keep every reading forever.
+compact_after_days = 30

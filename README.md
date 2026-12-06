@@ -1,0 +1,193 @@
+# pvs-c
+
+Tools for reading a SunStrong (formerly SunPower) PVS5 or PVS6 gateway over its local
+API, written in C. There are three versions of the collector app:
+
+| Version | For | Folder |
+|---|---|---|
+| **Windows version** | Your Windows PC: a desktop app with a window, tray icon and Settings window. Collects while the PC is on. | [windows/](windows/README.md) |
+| **Minimal Linux version** | A **remote, always-on Linux machine without a screen** (a Raspberry Pi, a home server), managed over SSH. No window or tray: it runs as a systemd service, collects 24/7 and serves the dashboard to your PC and phone. | [linux/](linux/README.md) |
+| **Minimal macOS version** | A **Mac that stays on** (for example a Mac mini). No window or menu-bar icon: it runs in the background as a launchd service, collects 24/7 and serves the dashboard. Written but **not yet tested on a real Mac**. | [macos/](macos/README.md) |
+
+All three collect the same data into the same database format (a database can be copied between
+them) and serve the same dashboard. Everything else in this folder is shared by all three.
+
+| Component | Description | Documentation |
+|---|---|---|
+| **pvsapp** | Data collector and web dashboard. Stores live power, per-panel and meter readings in SQLite and serves a dashboard on your local network. | [docs/APP.md](docs/APP.md) (Windows), [linux/README.md](linux/README.md) (Linux), [macos/README.md](macos/README.md) (macOS) |
+| **pvs-cli** | Command-line tool: read any variable, list every device, stream live power. | [below](#pvs-cli) |
+| **libpvs** | C library: a port of SunStrong's [pypvs](https://github.com/SunStrong-Management/pypvs) 0.2.9 with the same API and behaviour, plus access to the PVS's full device list. | [docs/LIBRARY.md](docs/LIBRARY.md) |
+| **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
+| **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
+| **Remote access (design)** | Planned: the data on a phone from anywhere, without a VPN or paid service. | [docs/REMOTE.md](docs/REMOTE.md) |
+| **To do** | Open work, such as verifying the macOS version on a real Mac. | [TODO.md](TODO.md) |
+
+## Features
+
+* **No runtime to install.** On Windows, HTTPS and WebSocket use Windows' WinHTTP and the
+  database uses Windows' built-in `winsqlite3.dll`; the executables are statically linked. On
+  Linux and macOS, pvsapp uses the system's libcurl and SQLite (on macOS both come with the system).
+* **Live dashboard** with power flow, daily energy, per-panel output, a roof map of your
+  panels and every raw PVS variable.
+* **Full history.** Monthly totals exported by SunStrong (back to installation) are imported
+  (by the Windows version) and combined with pvsapp's own measurements on a History tab.
+* **Silent-panel detection.** pypvs only sees a microinverter after it has sent data, so a
+  failed microinverter is invisible to it. libpvs also reads the PVS's full device list, which
+  includes every commissioned inverter, and pvsapp cross-checks panel totals against the
+  production meter.
+* **Windows: easy setup.** Double-click, click *Find automatically*, then *Save*. It runs quietly
+  in the tray, with a window that shows solar power now, today's production, home use, grid and
+  panels at a glance.
+* **Linux: unattended.** Starts at boot, restarts itself if it ever stops, logs to the systemd
+  journal, and uses about 22 MB of memory on a Raspberry Pi. The macOS version works the same
+  way with launchd.
+* **Bounded database size.** Per-second live data older than 30 days is compacted to two
+  readings per minute, keeping energy totals exact.
+* **Compatible database.** pvsapp reads and extends databases written by the Python
+  `pvs_collector.py`, so existing history is kept.
+
+## Requirements
+
+* A PVS5 or PVS6 on the same network as the computer, with firmware that supports the local API
+  (`ssm_owner` login). You need its IP address. The password (the last 5 characters of its
+  serial number) is worked out automatically.
+* **Windows version:** Windows 10 or 11 (x64). To build: MinGW-w64 `gcc` on `PATH` (for example
+  from [WinLibs](https://winlibs.com/) or MSYS2).
+* **Linux version:** Linux with systemd. To build: `gcc`, `make`, libcurl and SQLite development
+  files (see [linux/README.md](linux/README.md)).
+* **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
+  (`xcode-select --install`); see [macos/README.md](macos/README.md).
+
+## Quick start
+
+**Windows:**
+
+1. Build:
+
+   ```powershell
+   .\windows\build.bat
+   ```
+
+2. Double-click `windows\build\pvsapp.exe`. The Settings window opens: click **Find
+   automatically** (or type your PVS's IP address), then **Save and restart**.
+
+3. Click **Open dashboard**, or open http://localhost:8080/.
+
+All settings, including the roof map, can be changed later from **Settings** in the app.
+They are stored in `pvsapp.ini` next to the exe (see
+[windows/app/pvsapp.ini.example](windows/app/pvsapp.ini.example) and [docs/APP.md](docs/APP.md#configuration)).
+
+**Linux (Raspberry Pi or server):** follow the step-by-step [linux/README.md](linux/README.md):
+copy the source over SSH, then `make`, `sudo make install`, set `host` in
+`/opt/pvsapp/pvsapp.ini`, and `sudo systemctl enable --now pvsapp`.
+
+**macOS:** follow [macos/README.md](macos/README.md): copy the source to the Mac, then `make`,
+`sudo make install`, set `host` in `/usr/local/pvsapp/pvsapp.ini`, and start the launchd service.
+
+## pvs-cli
+
+```
+pvs-cli [-v] -h <host> [-u user] [-p password] <command>
+
+  info              serial, Wi-Fi SSID, MAC          (no password needed)
+  features          which device types the PVS has
+  update            every device with every field, as tables
+  update-json       the same as JSON (pypvs field names)
+  var  <name>       one variable, e.g. /sys/info/uptime
+  vars <prefix>     all variables under a prefix, e.g. /sys/devices/inverter/
+  json <prefix>     the same as JSON
+  ws   [seconds]    stream live power from the WebSocket
+  devices           full PVS device list, including inverters that never report
+  devices-raw       the same with every field the PVS sends
+```
+
+`-v` enables debug logging (every request). If `-p` is omitted, the password is derived
+from the PVS serial number. The environment variables `PVS_HOST`, `PVS_USER` and
+`PVS_PASSWORD` can be used instead of the options, which keeps the password out of your
+command history:
+
+```powershell
+$env:PVS_HOST = "192.168.1.50"
+```
+```powershell
+.\windows\build\pvs-cli.exe update
+```
+
+On Linux, it is `linux/build/pvs-cli`, or `/opt/pvsapp/pvs-cli` once installed; on macOS,
+`macos/build/pvs-cli` or `/usr/local/pvsapp/pvs-cli`.
+
+## Project layout
+
+```
+include/pvs.h          public API, documented                         (shared)
+src/                   library implementation                         (shared)
+  fcgi.c                 login and /vars requests          (pypvs: pvs_fcgi.py)
+  pvs.c                  PVS object, firmware, probe       (pvs.py, firmware.py)
+  updaters.c             gateway/inverter/meter/ESS/TS     (updaters/*.py)
+  models.c               data models and live data         (models/*.py)
+  websocket.c            live telemetry client             (pvs_websocket.py)
+  devices.c              full device list via dl_cgi       (libpvs extension)
+  util.c                 errors, logging, Python-compatible number parsing
+  json.c                 JSON parser
+  compat.c, compat.h     locks, threads, events, sleep, time for Windows, Linux, macOS
+web/                   the dashboard (index.html, favicon.ico)        (shared)
+examples/pvs_cli.c     pvs-cli, also a usage example for the library  (shared)
+tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
+tests/parity.py        live comparison against pypvs
+tests/audit_raw.py     independent check of what pvsapp reports
+docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md
+
+windows/               WINDOWS VERSION (desktop app)          -> windows/README.md
+  http_win.c             network transport (WinHTTP: HTTPS and WebSocket)
+  app/                   pvsapp: collector, window, tray, Settings, web server, icons
+  build.bat              builds everything into windows\build\
+  tools/restart-pvsapp.ps1   stops the running pvsapp cleanly and starts the new build
+
+linux/                 MINIMAL LINUX VERSION (headless server) -> linux/README.md
+  http_curl.c            network transport (libcurl HTTPS + small WebSocket client)
+  pvsapp.c               collector, database, JSON API (no desktop parts)
+  httpd.c                web server
+  Makefile               make, make test, sudo make install / uninstall
+  pvsapp.service         systemd service
+  pvsapp.ini.example     configuration template with Linux defaults
+
+macos/                 MINIMAL MACOS VERSION (background)     -> macos/README.md
+  http_curl.c            network transport (as linux/, with macOS socket options)
+  pvsapp.c               collector, database, JSON API (no desktop parts)
+  httpd.c                web server
+  Makefile               make, make test, sudo make install / uninstall
+  com.pvsapp.collector.plist   launchd service
+  pvsapp.ini.example     configuration template with macOS paths
+```
+
+## Security notes
+
+* `pvsapp.ini` can contain your PVS password. Keep it out of version control (the included
+  `.gitignore` excludes it) and don't share it. On Linux it is readable only by root and the
+  service; on macOS only by the user the service runs as.
+* The PVS uses a self-signed certificate, so certificate checks are disabled for
+  connections to it, as in pypvs. Only point the tools at your own PVS on your own network.
+* The dashboard has no login. On Windows keep `http_bind = 127.0.0.1` unless you trust every
+  device on your network. The Linux and macOS versions open it to your network by default (`0.0.0.0`),
+  so your phone can reach it: never forward its port to the internet.
+
+## License
+
+Copyright (C) 2026 the pvs-c authors. This project is free software under the
+[GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later): you may use,
+copy, modify and share it, but any version you distribute, or run as a network service for
+others, must be released under the same license with its source code.
+
+The parts ported from pypvs are also covered by pypvs's MIT License; see Credits below.
+
+## Credits
+
+libpvs is a C port of [pypvs](https://github.com/SunStrong-Management/pypvs) by Aleksandar
+Mitev / SunStrong Management, used under the MIT License. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the license text and which files it covers.
+
+## Disclaimer
+
+This project is not affiliated with or endorsed by SunStrong Management or SunPower. It
+uses the PVS's documented local owner API (`ssm_owner`) in read-only fashion, except for
+enabling the live-telemetry WebSocket, which pypvs does as well.

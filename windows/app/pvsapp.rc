@@ -1,0 +1,33 @@
+/* Windows resources for pvsapp.exe: icon and version information.
+ * Compiled by build.bat with windres (paths are relative to app\). */
+#include <winver.h>
+
+1 ICON "icon/pvsapp.ico"
+/* grey variant: tray and window while the PVS is unreachable */
+2 ICON "icon/pvsapp_offline.ico"
+
+/* RT_MANIFEST: themed controls, DPI awareness */
+1 24 "pvsapp.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     0,2,9,0
+PRODUCTVERSION  0,2,9,0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "PVS solar collector and dashboard"
+      VALUE "ProductName", "pvsapp"
+      VALUE "FileVersion", "0.2.9"
+      VALUE "ProductVersion", "0.2.9"
+      VALUE "OriginalFilename", "pvsapp.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

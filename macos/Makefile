@@ -1,0 +1,93 @@
+# Minimal macOS version of pvsapp (headless collector + web dashboard).
+#
+#   make                 build into ./build: pvsapp, pvs-cli, test_unit, web/
+#   make test            build and run the offline unit tests
+#   sudo make install    install to /usr/local/pvsapp and set up the launchd service
+#   sudo make uninstall  remove the program and the service (keeps settings, database and log)
+#
+# Needs only Apple's Command Line Tools (compiler, make, and the libcurl and SQLite
+# that come with macOS):   xcode-select --install
+# See README.md in this folder.
+
+CC      ?= cc
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I../include -I../src -pthread
+LDLIBS   = -lcurl -lsqlite3 -lm -pthread
+
+B        = build
+PREFIX  ?= /usr/local/pvsapp
+DATADIR ?= /usr/local/var/pvsapp
+PLIST    = /Library/LaunchDaemons/com.pvsapp.collector.plist
+# the service runs as the user who typed "sudo make install"
+RUN_USER ?= $(SUDO_USER)
+
+# the shared library (../src) plus the macOS network transport
+LIBSRC   = ../src/compat.c ../src/util.c ../src/json.c ../src/fcgi.c ../src/models.c \
+           ../src/updaters.c ../src/pvs.c ../src/websocket.c ../src/devices.c http_curl.c
+LIBOBJ   = $(patsubst %.c,$(B)/%.o,$(notdir $(LIBSRC)))
+HEADERS  = ../include/pvs.h ../src/pvs_internal.h ../src/compat.h httpd.h
+
+vpath %.c ../src .
+
+all: $(B)/pvsapp $(B)/pvs-cli $(B)/test_unit web
+
+$(B):
+	mkdir -p $(B)
+
+$(B)/%.o: %.c $(HEADERS) | $(B)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(B)/libpvs.a: $(LIBOBJ)
+	ar rcs $@ $^
+
+$(B)/pvsapp: pvsapp.c httpd.c $(B)/libpvs.a $(HEADERS)
+	$(CC) $(CFLAGS) pvsapp.c httpd.c $(B)/libpvs.a $(LDLIBS) -o $@
+
+$(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a
+	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
+
+$(B)/test_unit: ../tests/test_unit.c $(B)/libpvs.a
+	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
+
+# the dashboard is shared with the other versions (../web)
+web: | $(B)
+	mkdir -p $(B)/web
+	cp ../web/* $(B)/web/
+
+test: $(B)/test_unit
+	./$(B)/test_unit
+
+# Program in $(PREFIX); database and log in $(DATADIR), owned by $(RUN_USER), who runs it.
+# An existing $(PREFIX)/pvsapp.ini is never overwritten.
+install: all
+	@if [ -z "$(RUN_USER)" ] || [ "$(RUN_USER)" = root ]; then \
+	  echo "Run it as: sudo make install   (from your own account; the service runs as you)"; \
+	  echo "or choose the user:  sudo make install RUN_USER=name"; exit 1; fi
+	install -d -m 755 $(PREFIX) $(PREFIX)/web
+	install -m 755 $(B)/pvsapp $(B)/pvs-cli $(PREFIX)/
+	install -m 644 $(B)/web/* $(PREFIX)/web/
+	install -m 644 pvsapp.ini.example README.md $(PREFIX)/
+	test -f $(PREFIX)/pvsapp.ini || install -m 600 -o $(RUN_USER) pvsapp.ini.example $(PREFIX)/pvsapp.ini
+	install -d -m 755 -o $(RUN_USER) $(DATADIR)
+	touch $(DATADIR)/pvsapp.log
+	chown $(RUN_USER) $(DATADIR)/pvsapp.log
+	sed 's|__USER__|$(RUN_USER)|' com.pvsapp.collector.plist > $(PLIST)
+	chown root:wheel $(PLIST)
+	chmod 644 $(PLIST)
+	@echo
+	@echo "Installed in $(PREFIX); the service will run as $(RUN_USER). Next:"
+	@echo "  1. set host (the PVS address) in $(PREFIX)/pvsapp.ini"
+	@echo "  2. sudo launchctl bootstrap system $(PLIST)"
+	@echo "  3. tail -f $(DATADIR)/pvsapp.log        (follow the log)"
+
+uninstall:
+	-launchctl bootout system/com.pvsapp.collector
+	rm -f $(PLIST)
+	rm -rf $(PREFIX)/web
+	rm -f $(PREFIX)/pvsapp $(PREFIX)/pvs-cli $(PREFIX)/pvsapp.ini.example $(PREFIX)/README.md
+	@echo "Kept: $(PREFIX)/pvsapp.ini (your settings) and $(DATADIR) (your database and log)."
+
+clean:
+	rm -rf $(B)
+
+.PHONY: all web test install uninstall clean

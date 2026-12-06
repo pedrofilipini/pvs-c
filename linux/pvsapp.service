@@ -1,0 +1,44 @@
+# systemd service for the minimal Linux version of pvsapp.
+# Installed by "sudo make install" to /etc/systemd/system/pvsapp.service.
+#
+#   sudo systemctl enable --now pvsapp     start now and at every boot
+#   systemctl status pvsapp                is it running?
+#   journalctl -u pvsapp -f                follow the log
+#   sudo systemctl restart pvsapp          after editing /opt/pvsapp/pvsapp.ini
+
+[Unit]
+Description=pvsapp - SunStrong PVS collector and dashboard (minimal Linux version)
+Documentation=file:///opt/pvsapp/README.md
+# A Raspberry Pi has no clock battery. time-sync.target only waits for the network
+# clock if systemd-time-wait-sync is enabled (see README.md, "Clock"); without it the
+# service starts at once, with the clock saved at the last shutdown until it syncs.
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+User=pvsapp
+Group=pvsapp
+ExecStart=/opt/pvsapp/pvsapp /opt/pvsapp/pvsapp.ini
+# /var/lib/pvsapp, owned by pvsapp, created by systemd: the database lives here
+StateDirectory=pvsapp
+WorkingDirectory=/var/lib/pvsapp
+Restart=on-failure
+RestartSec=10
+# 2 = configuration error, 3 = already running: restarting would not help
+RestartPreventExitStatus=2 3
+# the final commit on stop takes well under a second
+TimeoutStopSec=30
+
+# The collector only needs the network and its own folder
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
