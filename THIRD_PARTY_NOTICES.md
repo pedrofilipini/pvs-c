@@ -37,3 +37,19 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Remote access (Go): wireguard-go, gVisor, Go
+
+pvsapp builds that include remote access, and the Android app, contain code compiled from
+`remote/` together with these Go modules (versions in `remote/go.sum`):
+
+| Component | Used for | License |
+|---|---|---|
+| [wireguard-go](https://git.zx2c4.com/wireguard-go) (`golang.zx2c4.com/wireguard`), Copyright (C) 2017-2025 WireGuard LLC | WireGuard | MIT |
+| [gVisor](https://github.com/google/gvisor) (`gvisor.dev/gvisor`, netstack only), Copyright The gVisor Authors | TCP/IP stack inside the tunnel | Apache-2.0 |
+| [Go](https://go.dev) runtime and standard library, `golang.org/x/crypto`, `x/net`, `x/sys`, `x/time`, `x/mobile` (Android binding), Copyright The Go Authors | runtime, cryptography | BSD-3-Clause |
+| [google/btree](https://github.com/google/btree), Copyright Google Inc. | used by gVisor | Apache-2.0 |
+
+The full license texts are in each module's source (`LICENSE`), for example in the Go module
+cache after `go mod download` in `remote/`.
+

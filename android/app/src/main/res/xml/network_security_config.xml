@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pvsapp serves plain HTTP on the home network (and, with built-in WireGuard later,
+     on 127.0.0.1 inside the app), so cleartext must be allowed. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pvsapp sunrise (windows/app/icon/make_icon.py): a white sun and five rays rising over
+     the horizon. Sky and ground are the background (ic_launcher_background.xml); this layer
+     stays inside the 66dp safe zone of the 108dp adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M35.07,46.87 L24.27,45.72 A1.92,1.92 0 0,0 23.47,49.47 L33.80,52.82 Z M43.78,36.54 L36.11,28.86 A1.92,1.92 0 0,0 33.12,31.27 L39.05,40.37 Z M57.04,34.00 L55.92,23.20 A1.92,1.92 0 0,0 52.08,23.20 L50.96,34.00 Z M68.95,40.37 L74.88,31.27 A1.92,1.92 0 0,0 71.89,28.86 L64.22,36.54 Z M74.20,52.82 L84.53,49.47 A1.92,1.92 0 0,0 83.73,45.72 L72.93,46.87 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38.00,54 A16.00,16.00 0 0,1 70.00,54 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M0,53.2 L108,53.2 L108,54.8 L0,54.8 Z" />
+</vector>

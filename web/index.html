@@ -115,6 +115,15 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12.5px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .note { color: var(--text-muted); font-size: 12.5px; }
+.phone { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.phone .qr { flex: none; width: 168px; height: 168px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+.phone .qr svg { width: 100%; height: 100%; display: block; }
+.phone .how { flex: 1 1 280px; font-size: 13.5px; line-height: 1.55; }
+.phone .how p { margin: 0 0 8px; }
+.remote p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.55; }
+.remote .warnbox { border: 1px solid var(--border); border-left: 3px solid #d97706; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+.remote table { margin-top: 6px; }
+.remote .invite { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
 .muted { color: var(--text-muted); }
 
 /* ---------- charts ---------- */
@@ -505,6 +514,15 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       <section class="card"><div class="card-h"><div class="t"><h2>Collector</h2></div></div><div class="kv" id="kv-col"></div>
         <h2 style="margin:18px 0 6px;font-size:14px">Battery & transfer switch</h2><div id="ess" class="note"></div></section>
     </div>
+    <section class="card" id="phone-card">
+      <div class="card-h"><div class="t"><h2>Phone app</h2><p class="sub">Connect the Solar app on an Android phone to this collector.</p></div></div>
+      <div id="phone" class="phone"><span class="note">Loading…</span></div>
+    </section>
+    <section class="card" id="remote-card">
+      <div class="card-h"><div class="t"><h2>Away from home</h2><p class="sub">Let paired phones reach this collector over the internet, through an encrypted WireGuard tunnel built into pvsapp.</p></div>
+        <div class="ctrls" id="remote-ctrls"></div></div>
+      <div id="remote"><span class="note">Loading…</span></div>
+    </section>
     <section class="card">
       <div class="card-h"><div class="t"><h2>Meters</h2><p class="sub">The PVS has a built-in production meter (serial ending in <b>p</b>) and a consumption meter (ending in <b>c</b>).</p></div></div>
       <div class="scroll"><table id="tb-meters"></table></div>
@@ -564,6 +582,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
   </div>
 </dialog>
 
+<script src="qr.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -581,7 +600,7 @@ const midnight = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t 
 
 /* Roof layout, from `panel_layout` in pvsapp.ini: rows separated by "/", panels in a row by
    spaces, each panel given by the last digits of its microinverter serial, "-" = no panel.
-   Example: "- 76 83 - / 56 11 55 72". Empty = no layout configured. */
+   Example: "- 12 34 - / 21 43 65 87". Empty = no layout configured. */
 let ROOF = [], ROOF_SRC = null;
 function parseLayout(s) {
   return String(s || "").split("/").map(r => r.trim().split(/[\s,]+/).filter(Boolean).map(t => t === "-" || t === "." ? null : t)).filter(r => r.length);
@@ -1233,7 +1252,7 @@ function renderTab() {
   if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); }
   else if (TAB === "panels") { renderRank(); renderTemps(); renderMultiples(); loadHealth().catch(console.error); }
   else if (TAB === "history") { if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); } }
-  else if (TAB === "system") { renderMeters(); renderSystem(); renderRaw(); }
+  else if (TAB === "system") { renderMeters(); renderSystem(); renderRaw(); renderPhone(); renderRemote(); }
   else if (TAB === "faq") { renderMeterVsPanels(); }
 }
 addEventListener("hashchange", () => showTab(location.hash.slice(1)));
@@ -1700,6 +1719,99 @@ function renderMeters() {
     ["Current L1 / L2 (A)", m => fmt(m.i1_a, 2) + " / " + fmt(m.i2_a, 2)], ["Net lifetime (kWh)", m => fmt(m.net_lte_kwh, 2)],
     ["Imported lifetime (kWh)", m => fmt(m.pos_lte_kwh, 2)], ["Exported lifetime (kWh)", m => fmt(m.neg_lte_kwh, 2)], ["CT scale factor", m => fmt(m.ct_scale_factor, 0)]];
   $("tb-meters").innerHTML = `<tr><th></th>${ms.map(m => `<th class="num">${esc(m.serial_number)}</th>`).join("")}</tr>` + rows.map(([l, f]) => `<tr><td>${l}</td>${ms.map(m => `<td class="num">${esc(f(m))}</td>`).join("")}</tr>`).join("");
+}
+/* "Phone app" card: a QR code the phone's camera opens (phone.html), and the address to type */
+let PAIR = null;
+async function renderPhone() {
+  if (!PAIR) { try { PAIR = await api("/api/mobile/pair"); } catch (e) { $("phone").innerHTML = `<span class="note">Couldn't read this collector's address.</span>`; return; } }
+  const p = PAIR, host = a => a + (p.port === 80 ? "" : ":" + p.port);
+  if (p.local_only || !p.addresses.length) {
+    $("phone").innerHTML = `<div class="how"><p><b>Phones can't open this dashboard yet.</b> ${p.local_only
+      ? "It only answers on this computer. On Windows, tick <i>Let phones and other computers on my network open the dashboard</i> in Settings; on Linux and macOS set <code>http_bind = 0.0.0.0</code> in <code>pvsapp.ini</code>. Then restart pvsapp."
+      : "This computer doesn't seem to be on a network."}</p></div>`;
+    return;
+  }
+  const main = host(p.addresses[0]);
+  let qr = "";
+  try { qr = qrSvg(`http://${main}/phone.html`); } catch (e) { }
+  $("phone").innerHTML = `${qr ? `<div class="qr" title="http://${esc(main)}/phone.html">${qr}</div>` : ""}<div class="how">
+    <p><b>Scan this with the phone's camera</b> (on the home Wi‑Fi). It opens a page with a button that opens the app with this collector's address filled in.</p>
+    <p>Or just open the app: it finds this collector by itself on the home Wi‑Fi. Its address, to type if needed: <code>${esc(main)}</code>${p.addresses.length > 1 ? ` <span class="note">(also ${p.addresses.slice(1).map(a => `<code>${esc(host(a))}</code>`).join(", ")})</span>` : ""}</p>
+    <p class="note">Give this computer a fixed address in your router (a "DHCP reservation"), and the PVS too. Otherwise the router may give them new addresses after a restart and the app loses them.</p></div>`;
+}
+/* "Away from home" card: remote access (src/pvsapp_remote.inc) */
+let REMOTE = null, INVITE = null, INVITE_TIMER = null;
+const agoS = t => { if (!t) return "never"; const d = Date.now() / 1000 - t; return d < 90 ? "just now" : d < 5400 ? Math.round(d / 60) + " min ago" : d < 129600 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"; };
+const bytes = n => n < 1e6 ? (n / 1e3).toFixed(0) + " KB" : (n / 1e6).toFixed(1) + " MB";
+async function renderRemote(fresh) {
+  const box = $("remote");
+  box.className = "remote";
+  try { const r = await fetch("/api/remote/status"); REMOTE = await r.json(); if (!r.ok) throw new Error(REMOTE.error || r.status); }
+  catch (e) { box.innerHTML = `<p class="note">${esc(e.message || "Couldn't read the remote-access status.")}</p>`; $("remote-ctrls").innerHTML = ""; return; }
+  const R = REMOTE;
+  if (!R.built) { box.innerHTML = `<p>This copy of pvsapp was built without remote access (building it needs Go; see <code>remote/README.md</code>).</p>`; return; }
+  if (!R.enabled || !R.running) {
+    $("remote-ctrls").innerHTML = "";
+    box.innerHTML = (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
+      `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP; set <code>remote_upnp = 0</code> to forward it by hand instead).</p>
+      <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard is read-only. Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
+    return;
+  }
+  const t = R.tunnel || {}, u = t.upnp, peers = {};
+  for (const p of t.peers || []) peers[p.public_key] = p;
+  let router;
+  if (!R.upnp_setting) router = `Forward UDP port <b>${R.port}</b> on your router to this computer (UPnP is off).`;
+  else if (!u || !u.at) router = "Asking the router to forward the port…";
+  else if (u.mapped) router = `The router forwards UDP port <b>${R.port}</b> here (UPnP, renewed every 20 minutes).`;
+  else router = `<b>The router did not forward the port:</b> ${esc(u.error || "no answer")}. Forward UDP port <b>${R.port}</b> to ${esc(u.local_ip || "this computer")} by hand, or turn on UPnP in the router.`;
+  let addr = R.endpoints.length ? `Phones reach home at <code>${R.endpoints.map(esc).join("</code>, <code>")}</code>.` : "";
+  let warn = "";
+  if (R.not_public) warn = `<p class="warnbox"><b>Phones can't reach this home from outside.</b> The router's internet address (${esc(u?.external_ip)}) is not a public one: your internet provider shares it with other customers (CGNAT), or there is a second router in front of this one. Ask the provider for a public IPv4 address, or put the router in front into bridge mode.</p>`;
+  else if (!R.endpoints.length) warn = `<p class="warnbox"><b>The home's internet address is not known.</b> ${R.upnp_setting ? "The router didn't report it." : ""} Set <code>remote_address</code> in <code>pvsapp.ini</code> to your public IP address or a dynamic-DNS name.</p>`;
+  else if (!R.address_setting) addr += ` <span class="note">If your provider changes that address, phones learn the new one the next time they are on the home Wi‑Fi or connected; a dynamic-DNS name in <code>remote_address</code> avoids even that.</span>`;
+  const phones = R.phones.length ? `<div class="scroll"><table><tr><th>Phone</th><th>Paired</th><th>Last contact</th><th class="num">Traffic</th><th></th></tr>${R.phones.map(([pub, ip, name, at]) => {
+      const p = peers[pub] || {};
+      return `<tr><td>${esc(name)} <span class="note">${esc(ip)}</span></td><td>${esc(dt(isoT(at)))}</td><td>${agoS(p.last_handshake)}${p.endpoint ? ` <span class="note">from ${esc(p.endpoint.replace(/:\d+$/, ""))}</span>` : ""}</td><td class="num">${p.rx_bytes || p.tx_bytes ? bytes((p.rx_bytes || 0) + (p.tx_bytes || 0)) : "–"}</td><td><button class="btn-sm" data-rm="${esc(pub)}" data-name="${esc(name)}">Remove</button></td></tr>`;
+    }).join("")}</table></div>` : `<p class="note">No phones paired yet.</p>`;
+  $("remote-ctrls").innerHTML = `<button class="btn-sm" id="remote-add">Add a phone</button>`;
+  box.innerHTML = `${warn}<p><b>On.</b> ${router} ${addr}</p><div id="remote-invite"></div>${phones}`;
+  $("remote-add").onclick = remoteInvite;
+  box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove "${b.dataset.name}"? That phone can no longer connect from outside the home (it can be paired again).`)) return;
+    await fetch(`/api/remote/remove?token=${encodeURIComponent(R.token)}&pub=${encodeURIComponent(b.dataset.rm)}`);
+    renderRemote();
+  });
+  if (INVITE) showInvite();
+}
+async function remoteInvite() {
+  const r = await fetch(`/api/remote/invite?token=${encodeURIComponent(REMOTE.token)}`), j = await r.json();
+  if (!r.ok) { alert(j.error || "Couldn't make a pairing code."); return; }
+  if (!PAIR) { try { PAIR = await api("/api/mobile/pair"); } catch (e) { } }
+  INVITE = { secret: j.secret, until: Date.now() + j.valid_s * 1000, count: REMOTE.phones.length };
+  showInvite();
+}
+function showInvite() {
+  const el = $("remote-invite");
+  if (!el || !INVITE) return;
+  clearInterval(INVITE_TIMER);
+  const addr = PAIR?.addresses?.[0] ? PAIR.addresses[0] + (PAIR.port === 80 ? "" : ":" + PAIR.port) : location.host;
+  const url = `http://${addr}/phone.html#pair=${INVITE.secret}`;
+  let qr = "";
+  try { qr = qrSvg(url); } catch (e) { }
+  el.innerHTML = `<div class="invite phone">${qr ? `<div class="qr">${qr}</div>` : ""}<div class="how">
+    <p><b>Scan this with the phone</b>, on the home Wi‑Fi, with the Solar app installed. A page opens with a button that hands this code to the app; confirm there.</p>
+    <p class="note">The code works once, for one phone, and expires <span id="inv-left"></span>. <a href="#" id="inv-cancel">Cancel</a></p></div></div>`;
+  $("inv-cancel").onclick = e => { e.preventDefault(); INVITE = null; clearInterval(INVITE_TIMER); el.innerHTML = ""; };
+  const tick = async () => {
+    const left = Math.round((INVITE.until - Date.now()) / 1000);
+    if (left <= 0) { INVITE = null; clearInterval(INVITE_TIMER); el.innerHTML = `<p class="note">The pairing code expired. Use <b>Add a phone</b> for a new one.</p>`; return; }
+    const l = $("inv-left"); if (l) l.textContent = `in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    if (left % 3 === 0) {   /* the phone paired: show it in the list */
+      try { const s = await api("/api/remote/status"); if (s.phones.length > INVITE.count) { INVITE = null; clearInterval(INVITE_TIMER); renderRemote(); } } catch (e) { }
+    }
+  };
+  tick();
+  INVITE_TIMER = setInterval(tick, 1000);
 }
 function renderSystem() {
   if (!STATE) return;

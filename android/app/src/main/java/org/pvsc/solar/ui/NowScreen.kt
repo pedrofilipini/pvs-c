@@ -1,0 +1,262 @@
+package org.pvsc.solar.ui
+
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.pvsc.solar.data.Alert
+import org.pvsc.solar.data.Summary
+import kotlin.math.abs
+
+@Composable
+fun NowScreen(s: Summary, contentPadding: PaddingValues, onPanels: () -> Unit) {
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 4.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(s.alerts.size) { AlertCard(s.alerts[it]) }
+        item { HeroCard(s) }
+        item { FlowRow(s) }
+        item { TodayCard(s) }
+        item { PanelsCard(s, onPanels) }
+        item { TotalsCard(s) }
+    }
+}
+
+@Composable
+fun AlertCard(a: Alert) {
+    val c = levelColor(a.level)
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = c.copy(alpha = 0.12f))) {
+        Row(Modifier.padding(14.dp)) {
+            Box(Modifier.padding(top = 5.dp).size(10.dp).clip(CircleShape).background(c))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(a.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (a.detail.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(a.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(s: Summary) {
+    val solar = s.live?.solarKw
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Solar right now", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(kw(solar), fontSize = 56.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, lineHeight = 60.sp)
+                Text(" kW", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            val cap = s.capacityKw
+            if (cap != null && cap > 0 && solar != null) {
+                val frac = (solar / cap).coerceIn(0.0, 1.0)
+                Spacer(Modifier.height(8.dp))
+                // one rounded track with the production drawn on top of it (Material's progress bar
+                // draws them as two separate pieces with a notch where they meet)
+                Box(
+                    Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
+                ) {
+                    if (frac > 0) Box(Modifier.fillMaxWidth(frac.toFloat()).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Pal.solar))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("${pct(frac)} of your system's ${kw(cap)} kW", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(headline(s.live), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
+}
+
+@Composable
+private fun FlowRow(s: Summary) {
+    val g = s.live?.gridKw
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile("Home is using", kw(s.live?.homeKw) + " kW", Pal.home, Modifier.weight(1f))
+        when {
+            g == null -> StatTile("Grid", "–", MaterialTheme.colorScheme.outline, Modifier.weight(1f))
+            g < -0.005 -> StatTile("Sending to grid", kw(-g) + " kW", Pal.export, Modifier.weight(1f))
+            g > 0.005 -> StatTile("Buying from grid", kw(g) + " kW", Pal.import, Modifier.weight(1f))
+            else -> StatTile("Grid", "0 kW", MaterialTheme.colorScheme.outline, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+fun StatTile(label: String, value: String, accent: Color, modifier: Modifier = Modifier, sub: String? = null, small: Boolean = false) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(value, style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(s: Summary) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text("Produced", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(kwh(s.today?.solarKwh), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    vsYesterday(s)?.let { r ->
+                        val d = r - 1
+                        val txt = when {
+                            abs(d) < 0.03 -> "about the same as yesterday by now"
+                            d > 0 -> "${pct(d)} more than yesterday by now"
+                            else -> "${pct(-d)} less than yesterday by now"
+                        }
+                        Text(txt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Home used", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(kwh(s.today?.homeKwh), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    s.today?.gridKwh?.let { g ->
+                        Text(
+                            if (g < 0) "${kwh(-g)} more than it used" else "${kwh(g)} bought from the grid",
+                            style = MaterialTheme.typography.bodySmall, color = if (g < 0) Pal.export else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DayChart(s.curveToday, s.todayStart, s.curveYesterday, s.yesterdayStart, s.now)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Legend("Solar", Pal.solar)
+                Legend("Home", Pal.home)
+                Legend("Solar yesterday", Pal.solar.copy(alpha = 0.55f), dashed = true)
+            }
+        }
+    }
+}
+
+@Composable
+fun Legend(text: String, color: Color, dashed: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (dashed) Row { repeat(2) { Box(Modifier.padding(end = 2.dp).size(5.dp, 2.dp).background(color)) } }
+        else Box(Modifier.size(12.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PanelsCard(s: Summary, onPanels: () -> Unit) {
+    val all = s.panelsExpected
+    val ok = s.panelsReporting
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onPanels),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Panels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (ok >= all) "All $all reporting" else "$ok of $all reporting",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    color = if (ok >= all) MaterialTheme.colorScheme.onSurface else Pal.warning,
+                )
+            }
+            // one dot per panel: amber = reporting, outlined red = silent
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(all.coerceAtMost(40)) { i ->
+                    Box(
+                        Modifier.size(8.dp).clip(CircleShape)
+                            .background(if (i < ok) Pal.solar else Pal.critical.copy(alpha = 0.7f)),
+                    )
+                }
+            }
+            Text("  ›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Solar produced this month, this year and since install, as one card of three equal columns:
+ * the label on one line, the number in large type, and its unit (kWh or MWh) under it, so every
+ * column has the same shape whatever the size of the number.
+ */
+@Composable
+private fun TotalsCard(s: Summary) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Pal.solar))
+                Spacer(Modifier.width(6.dp))
+                Text("Solar produced", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                TotalColumn("This month", s.thisMonth?.solarKwh, Modifier.weight(1f))
+                VerticalDivider(Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                TotalColumn("This year", s.thisYear?.solarKwh, Modifier.weight(1f))
+                VerticalDivider(Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                TotalColumn("Since install", s.lifetimeSolarKwh, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TotalColumn(label: String, value: Double?, modifier: Modifier) {
+    val (n, unit) = kwhParts(value)
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(
+            n,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
+        )
+        Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

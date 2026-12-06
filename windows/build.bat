@@ -16,7 +16,21 @@ ar rcs build\libpvs.a build\compat.o build\util.o build\json.o build\fcgi.o buil
 gcc %CFLAGS% ..\examples\pvs_cli.c build\libpvs.a -lwinhttp -static -o build\pvs-cli.exe || exit /b 1
 gcc %CFLAGS% ..\tests\test_unit.c build\libpvs.a -lwinhttp -static -o build\test_unit.exe || exit /b 1
 windres -I app app\pvsapp.rc -O coff -o build\pvsapp_res.o || exit /b 1
-gcc %CFLAGS% app\pvsapp.c app\sqlite_dyn.c app\httpd.c app\tray.c app\settings.c build\pvsapp_res.o build\libpvs.a -lwinhttp -lws2_32 -lshell32 -luser32 -lgdi32 -lcomctl32 -liphlpapi -lmsimg32 -static -o build\pvsapp.exe || exit /b 1
+rem remote access for the phone app (WireGuard, ..\remote) is written in Go: with Go installed
+rem it is built in, without Go pvsapp is built without it
+set REMOTE=
+where go >nul 2>nul || goto noremote
+pushd ..\remote
+set CGO_ENABLED=1
+go build -buildmode=c-archive -trimpath -ldflags="-s -w" -o ..\windows\build\libpvsremote.a ./capi
+if errorlevel 1 (popd & exit /b 1)
+popd
+set REMOTE=-DPVS_REMOTE -Ibuild build\libpvsremote.a -lbcrypt -lntdll -lwinmm -luserenv
+goto pvsapp
+:noremote
+echo Go not found: building pvsapp without remote access
+:pvsapp
+gcc %CFLAGS% app\pvsapp.c ..\src\pvsapp_mdns.c app\sqlite_dyn.c app\httpd.c app\tray.c app\settings.c build\pvsapp_res.o build\libpvs.a %REMOTE% -lwinhttp -lws2_32 -lshell32 -luser32 -lgdi32 -lcomctl32 -liphlpapi -lmsimg32 -static -o build\pvsapp.exe || exit /b 1
 if not exist build\web mkdir build\web
 rem the dashboard is shared with the Linux version (..\web)
 copy /y ..\web\* build\web\ >nul

@@ -56,10 +56,12 @@ typedef struct {
     char history_dir[MAX_PATH]; /* folder of SunStrong's yearly monthly-total CSVs; imported at start */
     int  http_port, expected_panels, poll_interval, commit_interval;
     int  compact_after_days; /* live_data older than this is reduced to first/last reading per minute; 0 = never */
+    int  remote_access, remote_port, remote_upnp; /* WireGuard for the phone app, src/pvsapp_remote.inc */
+    char remote_address[128];
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30 };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "" };
 
 static char *trim(char *s)
 {
@@ -92,8 +94,9 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(history_dir)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(history_dir) S(remote_address)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
+        I(remote_access) I(remote_port) I(remote_upnp)
 #undef S
 #undef I
     }
@@ -315,7 +318,11 @@ static const char *SCHEMA =
     "CREATE TABLE IF NOT EXISTS energy_monthly (month TEXT PRIMARY KEY, solar_kwh REAL, home_kwh REAL, grid_kwh REAL,"
     " first_ts INTEGER, last_ts INTEGER, updated_at TEXT);"
     "CREATE TABLE IF NOT EXISTS energy_yearly (year TEXT PRIMARY KEY, solar_kwh REAL, home_kwh REAL, grid_kwh REAL,"
-    " first_ts INTEGER, last_ts INTEGER, updated_at TEXT);";
+    " first_ts INTEGER, last_ts INTEGER, updated_at TEXT);"
+    /* each panel's energy per local day (pvsapp_panels.inc): what the dashboard's daily panel
+     * figures and health trend read, instead of going through every panel report */
+    "CREATE TABLE IF NOT EXISTS panel_daily (day TEXT NOT NULL, serial_number TEXT NOT NULL, kwh REAL,"
+    " lifetime_kwh REAL, PRIMARY KEY(day, serial_number)) WITHOUT ROWID;";
 
 static int db_open(void)
 {
@@ -1106,6 +1113,20 @@ static int rollup_range(int64_t from, int64_t to)
 /* today, this month and this year: called before the dashboard reads the tables */
 static void rollup_now(void) { int64_t t = time(NULL); rollup_range(t, t + 1); }
 
+/* code shared by the Windows, Linux and macOS versions (src/pvsapp_panels.inc, src/pvsapp_mobile.inc) */
+#define APP_LOCK(m) EnterCriticalSection(m)
+#define APP_UNLOCK(m) LeaveCriticalSection(m)
+#define APP_LOCALTIME(t, tm) do { time_t t_ = (t); localtime_s((tm), &t_); } while (0)
+/* SQLite is loaded at run time here (sqlite_dyn.h): give the shared files the usual names */
+#define sqlite3_step(...) SQ.step(__VA_ARGS__)
+#define sqlite3_finalize(...) SQ.finalize(__VA_ARGS__)
+#define sqlite3_bind_int64(...) SQ.bind_int64(__VA_ARGS__)
+#define sqlite3_column_type(...) SQ.column_type(__VA_ARGS__)
+#define sqlite3_column_double(...) SQ.column_double(__VA_ARGS__)
+#define sqlite3_column_int64(...) SQ.column_int64(__VA_ARGS__)
+#define sqlite3_column_text(...) SQ.column_text(__VA_ARGS__)
+#include "pvsapp_panels.inc"
+
 static DWORD WINAPI energy_thread(LPVOID u)
 {
     (void)u;
@@ -1123,11 +1144,13 @@ static DWORD WINAPI energy_thread(LPVOID u)
         int n = rollup_range(first, time(NULL) + 1);
         LOG_INFO("Energy totals: %d day/month/year period(s) stored (energy_daily, energy_monthly, energy_yearly)", n);
     }
+    panel_daily_start();
     for (;;) {
         Sleep(5 * 60 * 1000);
         /* yesterday and today, with their months and years (finishes a period after midnight) */
         int64_t t = time(NULL);
         rollup_range(t - 86400, t + 1);
+        panel_rollup_range(t - 86400, t + 1);
     }
     return 0;
 }
@@ -1547,20 +1570,17 @@ static void api_energy_daily(const http_req *r, sb *b)
     const char *tp1[1] = { day0 };
     q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, solar_kwh, home_kwh, first_ts, last_ts FROM energy_daily"
                                         " WHERE day >= ?1 ORDER BY day", tp1, 1, NULL, 0);
-    /* winsqlite3 is built without 'localtime' support, so shift by the
-     * PC's current UTC offset ourselves. */
-    int64_t off = utc_offset_seconds();
-    char offmod[32];
-    snprintf(offmod, sizeof offmod, "%+lld seconds", (long long)off);
+    /* each panel's energy per day (panel_daily), today refreshed first */
+    panel_rollup_now();
     sb_puts(&out, ",\"panel_columns\":[\"day\",\"serial\",\"kwh\"],\"panels\":");
-    const char *tp2[2] = { since, offmod };
-    q_rows(&out, "SELECT date(received_at, ?2) d, serial_number, max(lifetime_energy_kwh)-min(lifetime_energy_kwh)"
-                 " FROM inverter_data WHERE received_at >= ?1 GROUP BY d, serial_number ORDER BY d", tp2, 2, NULL, 0);
+    q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, serial_number, kwh FROM panel_daily WHERE day >= ?1 ORDER BY day",
+              tp1, 1, NULL, 0);
     sb_puts(&out, "}");
     sb_free(&g_daily_cache);
     g_daily_cache = out;
     g_daily_at = time(NULL);
     g_daily_days = days;
+    if (!g_panel_daily_ready) g_daily_at = 0;    /* still filling panel_daily: don't keep a partial answer */
     sb_puts(b, out.s);
     LeaveCriticalSection(&g_cache_lock);
 }
@@ -1617,18 +1637,22 @@ static void api_panels_health(sb *b)
     }
     sb out;
     sb_init(&out);
-    char since[40], offmod[32];
-    iso_from_unix(time(NULL) - 366LL * 86400, since, sizeof since, 1);
-    snprintf(offmod, sizeof offmod, "%+lld seconds", (long long)utc_offset_seconds());
-    const char *tp[2] = { offmod, since };
+    char since[16];
+    {
+        struct tm lt;
+        APP_LOCALTIME((time_t)(time(NULL) - 366LL * 86400), &lt);
+        strftime(since, sizeof since, "%Y-%m-%d", &lt);
+    }
+    const char *tp[1] = { since };
+    panel_rollup_now();
     sb_puts(&out, "{\"columns\":[\"day\",\"serial\",\"kwh\",\"lifetime_kwh\"],\"rows\":");
-    q_rows(&out, "SELECT date(received_at, ?1) d, serial_number, max(lifetime_energy_kwh) - min(lifetime_energy_kwh),"
-                 " max(lifetime_energy_kwh) FROM inverter_data WHERE received_at >= ?2 AND serial_number IS NOT NULL"
-                 " GROUP BY d, serial_number ORDER BY d", tp, 2, NULL, 0);
+    q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, serial_number, kwh, lifetime_kwh FROM panel_daily WHERE day >= ?1 ORDER BY day",
+              tp, 1, NULL, 0);
     sb_puts(&out, "}");
     sb_free(&g_health_cache);
     g_health_cache = out;
     g_health_at = time(NULL);
+    if (!g_panel_daily_ready) g_health_at = 0;   /* still filling panel_daily: don't keep a partial answer */
     sb_puts(b, out.s);
     LeaveCriticalSection(&g_cache_lock);
 }
@@ -1730,6 +1754,14 @@ static void api_vars(sb *b, int *status)
     LeaveCriticalSection(&g_cache_lock);
 }
 
+/* /api/mobile/summary for the phone app */
+#include "pvsapp_mobile.inc"
+/* remote access over WireGuard, /api/remote/... */
+#include "pvsapp_remote.inc"
+
+/* the network announcement (src/pvsapp_mdns.c) reports through the log */
+static void mdns_log(int error, const char *msg) { if (error) LOG_WARN("%s", msg); else LOG_INFO("%s", msg); }
+
 static void handler(const http_req *r, http_resp *resp, void *u)
 {
     (void)u;
@@ -1743,6 +1775,11 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
     else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body);
     else if (!strcmp(r->path, "/api/diagnostics")) api_diagnostics(&resp->body);
+    else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
+    else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);
+    else if (!strcmp(r->path, "/api/mobile/pair")) api_mobile_pair(&resp->body);
+    else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(&resp->body);
+    else if (!strncmp(r->path, "/api/remote/", 12)) api_remote(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/vars")) api_vars(&resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/devices")) {
         /* every device from the legacy device list, all fields, plus the state-change log */
@@ -1972,6 +2009,8 @@ int main(int argc, char **argv)
     CreateThread(NULL, 0, connect_thread, NULL, 0, NULL);
 
     LOG_INFO("Dashboard: %s  (%s)", url, g_gui ? "closing this window keeps pvsapp running in the tray; use Stop and exit to stop it" : "Ctrl+C to stop");
+    mdns_start(CFG.http_bind, CFG.http_port, mdns_log);   /* lets the phone app find pvsapp */
+    remote_start();                                       /* WireGuard for phones away from home */
     if (httpd_run(CFG.http_bind, CFG.http_port, CFG.web_root, handler, NULL)) {
         char m[200];
         snprintf(m, sizeof m, "Cannot listen on %s:%d. Is another program using that port? Change http_port in pvsapp.ini.", CFG.http_bind, CFG.http_port);

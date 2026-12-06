@@ -20,6 +20,7 @@ typedef struct {
     const char *method;
     const char *path;      /* without query */
     const char *query;     /* after '?', may be "" */
+    const char *host;      /* Host header, may be "" */
 } http_req;
 
 typedef struct {

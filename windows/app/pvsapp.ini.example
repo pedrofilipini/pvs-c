@@ -90,3 +90,24 @@ commit_interval = 10
 # with that minute's average power. Energy totals for any day or hour stay the
 # same; charts keep 1-minute detail. 0 = keep every reading forever.
 compact_after_days = 30
+
+# ---------------------------------------------------------------------------
+# Remote access for the phone app (see docs/REMOTE.md)
+# ---------------------------------------------------------------------------
+
+# 1 = phones paired on the dashboard (System > Away from home > Add a phone)
+# reach this collector from anywhere, through WireGuard built into pvsapp.
+# 0 = no port is opened at all. Needs a pvsapp built with Go.
+remote_access = 0
+
+# UDP port for WireGuard. This one port must reach this computer from the
+# internet; never forward the dashboard's port (http_port) or SSH.
+remote_port = 51820
+
+# 1 = ask the router to forward remote_port (UPnP) and to tell the home's
+# public address. 0 = forward the port on the router by hand.
+remote_upnp = 1
+
+# Optional: the home's public address or a dynamic-DNS name that always points
+# at it. Empty = use the address the router reports.
+remote_address =

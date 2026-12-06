@@ -1,201 +1,257 @@
 # Remote access from a phone (design notes)
 
-Status: **design only, not implemented.** Planned together with the Raspberry Pi port
-([PORTING.md](PORTING.md)), since remote access needs an always-on device at the site.
+Status: **implemented 2026-12-06** (pvsapp on Linux and Windows, Android app 0.3.0; the macOS
+copy has the code but was never compiled). [As built](#as-built) says what was done and where
+it differs from the design below, which is kept as the reasoning behind it.
+
+## As built
+
+* **Server:** wireguard-go + gVisor netstack (the second option in the table below), as a C
+  library built from `remote/` (`remote/capi`, `go build -buildmode=c-archive`) and linked
+  into pvsapp when Go is installed; without Go pvsapp builds as before, without remote access.
+  The C side is `src/pvsapp_remote.inc`, shared by the three `pvsapp.c` files.
+* **Phone:** the same Go code (`remote/mobile`) as an Android library made with gomobile
+  (`android/app/libs/solar-remote.aar`). It runs in userspace: no VPN permission, other apps
+  are not affected, and it runs only while the app is on screen. The app stays a native app
+  (no WebView): each request first tries the home address, then the tunnel.
+* **Inside the tunnel** there is one address, `10.77.0.1:80`: a proxy to the dashboard that
+  allows GET/HEAD only and refuses `/api/remote/`. Phones get `10.77.0.2` upwards.
+* **Router:** UPnP-IGD only (no NAT-PMP, PCP or IPv6 pinholes yet), mapping renewed every
+  20 minutes. The public IPv4 address comes from the router; no outside service is asked.
+  An address in a private range or `100.64.0.0/10` is flagged on the dashboard (CGNAT or a
+  second router).
+* **Settings:** `remote_access` (0/1, default 0), `remote_port` (51820), `remote_upnp` (1),
+  `remote_address` (a fixed public name/address; replaces `remote_hostname`). No DDNS update
+  URL: use the router's own dynamic DNS and put that name in `remote_address`.
+* **Pairing** needs a one-time code from the dashboard (*System › Away from home › Add a
+  phone*), valid 10 minutes, for one phone, which answers the first open question below: being
+  on the home network is not enough. The app makes its own key pair and proves it holds the code
+  with HMAC-SHA256(code, public key). Pairing and phone management (`/api/remote/...`) answer
+  only to requests addressed by IP, a single-label name or a `.local`/`.lan`/`.home` name (stops
+  DNS rebinding), and changes need a token only the dashboard page can read.
+* **Key:** `pvsapp-remote.key` next to the database, mode 0600. Peers: `remote_peers` table.
+* **Phone app:** the key is stored in the app's private settings, excluded from backups and
+  device transfer. Settings shows whether remote access is set up, with a way to stop it.
+* Tested: Go unit tests (tunnel, read-only proxy, removed and unknown phones cut off) and
+  `remote/cmd/pairtest`, which pairs like the phone and reads the summary through the tunnel,
+  against pvsapp on the Pi over the home network. Not yet tested from outside the home.
 
 ## Goal
 
-A user anywhere in the world opens **one app** on their phone and sees the solar data that
-pvsapp has stored: live power, daily/monthly/yearly energy, history, per-panel data.
+A user anywhere in the world opens **one app** on their phone and sees the dashboard that
+pvsapp serves at home: live power, daily/monthly/yearly energy, history, per-panel data.
 
 Constraints:
 
-* **Simple:** no VPN apps (such as Tailscale), no router configuration by hand, no
-  networking knowledge. Setup is "sign in" and "scan a QR code".
-* **Free:** no paid service and no server that the project has to run.
-* **No new outside service:** nothing the user has to sign up for beyond what they already
-  use.
-* **Private:** nobody but the user can read the data.
-* Tor was considered and **ruled out**: it would meet every technical requirement (see
-  [Rejected options](#rejected-options)), but many people associate it with illegal
-  activity, which would put users off.
-
-The site runs pvsapp on a Raspberry Pi (or a PC) with an internet connection.
-
-## The core problem: reaching the site
-
-The phone and the Pi are both behind routers that block incoming connections. Two network
-conditions decide what is possible at a given site:
-
-| Condition | Effect |
-|---|---|
-| **CGNAT** (the provider shares one public IPv4 address among many customers; common with Starlink, 4G/5G home internet and a growing share of cable and fibre providers) | Nothing on the internet can open a connection to the site over IPv4. No setting at home can change this. |
-| **IPv6** (if the provider offers it) | Every device has a public address, so a direct connection is possible if the router allows one incoming port, but only from networks that also have IPv6 (many hotel, café and office networks do not). |
-
-Whether a site can be reached directly therefore depends on the provider, and changes over
-time (providers move customers to CGNAT; routers get replaced). The design has to work
-everywhere and use direct connections where they are possible.
+* **Self-hosted and free:** no service run by the project, no cloud drive, no account with
+  anyone. The only optional outside piece is a dynamic DNS name the user chooses themselves.
+* **One app:** the user never installs or switches on a separate VPN app. Setup is "scan a
+  QR code at home".
+* **Private:** only phones the user paired can reach the dashboard; nothing on the internet
+  can tell that pvsapp is there.
+* Tor is ruled out (many people associate it with illegal activity).
 
 ## Decision
 
-**Two paths, chosen automatically:**
+**WireGuard, built into both ends, with no operating-system VPN on either side.**
 
-1. **B — Direct connection (fast lane), wherever the network allows it.** The phone talks to
-   the Pi directly: instant, full detail (including second-by-second charts), nothing in
-   between.
-2. **A — Sync through the user's own cloud drive (always works).** The Pi uploads an
-   encrypted data file to a private app folder in the user's Google Drive, OneDrive or
-   Dropbox; the phone app reads it. Works behind CGNAT, costs nothing, and the provider
-   only stores data it cannot read.
+```
+Phone app                                         Home server (pvsapp, 24/7)
+─────────────────────────────                    ──────────────────────────────────
+WebView → http://127.0.0.1:<p>                    lwIP: TCP listener 10.77.0.1:80
+  → in-app TCP/IP stack                             → proxy to 127.0.0.1:<http_port>
+  → in-app WireGuard          ── UDP 51820 ──►    in-app WireGuard (wireguard-lwip)
+  → ordinary UDP socket          (internet)       ← ordinary UDP socket
+```
 
-At home on the same Wi-Fi the app talks to the Pi directly over the local network.
+* **Home server:** WireGuard runs **inside pvsapp** as a userspace library. No admin rights,
+  no kernel module, no driver, no routing changes, identical on Linux, Windows and macOS.
+* **Phone:** WireGuard runs **inside the app** with its own TCP/IP stack, only while the app
+  is open. Android's `VpnService` is not used, so there is no VPN permission prompt, no key
+  icon, and **no conflict with a VPN the user already runs** (Android allows only one). The
+  WireGuard packets simply travel through the user's other VPN, if any.
+* Because neither side touches the operating system's network, the tunnel addresses
+  (`10.77.0.0/24`) can never clash with the user's own networks.
 
-### Why not B alone
+The tunnel carries standard WireGuard, so the server side can be tested with the official
+WireGuard app before the phone app exists.
 
-B is the best experience but cannot be the only path:
+### What the tunnel can reach
 
-1. **CGNAT** makes incoming IPv4 connections impossible, with no fix the user can apply.
-2. **Changing addresses:** the site's public address changes (router restarts, provider
-   schedule). Without a dynamic DNS service (an outside service) the phone cannot learn the
-   new address and the user would have to re-pair at home.
-3. **IPv6 must work at both ends:** a phone on an IPv4-only network (common in hotels) cannot
-   reach an IPv6-only site.
-4. **Routers refuse:** automatic port opening (UPnP/NAT-PMP/PCP) is off on many routers,
-   especially provider-supplied ones, and some cannot be changed (rented homes, locked
-   boxes).
-5. **Exposure:** an open port is probed by bots within minutes, so every user's Pi carries
-   the security burden of facing the internet.
+Only the dashboard. pvsapp's in-tunnel network stack has a single TCP listener
+(`10.77.0.1:80`) that proxies to its own HTTP server on `127.0.0.1`. Nothing else on the
+home server or the home network (SSH, the PVS, the router) is reachable through the tunnel.
+The dashboard API is read-only (GET only), so a stolen phone can read data but change
+nothing; removing its key cuts it off.
 
-A removes problems 1–4 and keeps the Pi closed to the internet. With A in place, B can be
-added where it works, and A also solves B's address problem (see below).
+### Who can connect
 
-## A. Sync through the user's cloud drive
+WireGuard itself is the authentication: each paired phone is a peer with its own key pair.
+A packet not signed by a known key gets no reply, so to a port scanner the UDP port looks
+closed. There are no passwords, no TLS certificates and no login page.
 
-### What is synced
+## Home server side
 
-pvsapp's database has three layers; only the small ones leave the site:
+### Library choice
 
-| Layer | Size | Synced |
+| Option | For | Against |
 |---|---|---|
-| Totals: `energy_daily`, `energy_monthly`, `energy_yearly`, `monthly_history` (SunStrong export), per-panel daily energy | a few hundred KB for many years | yes: in full once, then only changes |
-| "Right now": solar, home, grid, panels reporting, PVS status | < 1 KB | yes, every minute |
-| Recent detail: per-minute power for the last 7 days | ~200 KB compressed | yes, rolling |
-| Raw readings: per-second live data, 5-minute panel reports | millions of rows | no (direct path only) |
+| **wireguard-lwip + lwIP** (chosen to try first) | C, like the rest of pvs-c; BSD-3 licences; small, no malloc; used on ESP32 | Less widely reviewed than the official implementations; written for one peer per interface on microcontrollers, multi-peer use must be checked |
+| wireguard-go + gVisor netstack, linked into pvsapp (`go build -buildmode=c-archive`) | Official implementation, well reviewed; the same code as the phone | Adds the Go toolchain to every build; ~5 MB larger binary |
 
-The phone keeps its own copy, so history is available even when the Pi is off; it shows
-"last update: …" when data is stale.
+A spike (see [Order of work](#order-of-work)) decides. If wireguard-lwip falls short on
+correctness, multiple peers or maintenance, switch to wireguard-go; the rest of the design is
+the same.
 
-### Files
+### Code layout
 
-In the provider's per-app folder (the app can see nothing else in the drive):
+Shared by all three pvsapp versions (the remote code must not be copied three times like
+`pvsapp.c` is): a new `src/remote/` (or `remote/`) with the WireGuard + lwIP glue, the
+in-tunnel proxy, peer storage and pairing; each `pvsapp.c` only starts it and passes the
+settings. Third-party code goes under `third_party/` and into `THIRD_PARTY_NOTICES.md`.
 
-* `snapshot.bin`: the "right now" data and recent per-minute power; overwritten every
-  minute.
-* `totals-<period>.bin`: totals, split by year so a change rewrites only one small file.
-* `site.bin`: site description (name, panel layout, version), the current direct address
-  for path B, and the TLS certificate fingerprint.
+### Settings (`pvsapp.ini`)
 
-All files are encrypted (see [Security](#security)).
+```ini
+# Remote access from the phone app. off = no UDP port is opened at all.
+remote_access = off
+# UDP port WireGuard listens on; forward this port on the router.
+remote_port = 51820
+# Optional: a hostname that always points at this home (your own domain or a dynamic
+# DNS name). Empty = phones use the public address pvsapp last saw.
+remote_hostname =
+# Optional: URL pvsapp calls when the public address changes, to update remote_hostname
+# (most dynamic DNS services take a simple HTTPS GET with a token).
+remote_ddns_update_url =
+```
 
-### Providers and permissions
+### Stored state
 
-| Provider | Scope / folder | Notes |
-|---|---|---|
-| Google Drive | `drive.file` (only files the app created) | Non-sensitive scope: no Google security review needed to publish. Both the Pi and the phone must use the same OAuth client (project) to see the same files. |
-| OneDrive | Microsoft Graph `Files.ReadWrite.AppFolder` | Dedicated app folder `Apps/<app name>`. |
-| Dropbox | App folder access | Dedicated app folder. |
-| iCloud | **not possible** | Apple offers no API for a Raspberry Pi; iPhone users choose one of the others (their apps work on iPhone). |
+* **Server private key:** generated on first start, in a file next to the database
+  (`/var/lib/pvsapp/remote.key` on Linux), readable only by pvsapp. Never shown, never sent.
+* **Paired phones:** a `remote_peers` table in the database: public key, tunnel address,
+  name ("Kitchen tablet"), paired at, last handshake.
 
-**Sign-in on the Pi** (no browser): the OAuth *device code* flow. pvsapp shows "Go to
-microsoft.com/devicelogin and enter ABCD-1234"; the user does that on any device, once.
-pvsapp stores the refresh token next to `pvsapp.ini` (never in the synced files).
+### Reaching the home from outside
 
-**Rate:** one upload per minute is ~1,440 requests a day, far inside the free quotas of all
-three providers.
+1. **Port:** pvsapp asks the router to forward UDP `remote_port` with UPnP-IGD, NAT-PMP or
+   PCP (IPv4 mapping, or an IPv6 firewall pinhole), and renews the mapping. If the router
+   refuses, the dashboard shows step-by-step manual port-forwarding instructions.
+2. **Address:** candidates, in the order the phone tries them:
+   1. the home LAN address (when the phone is on home Wi-Fi; avoids routers that can't loop
+      back to their own public address),
+   2. `remote_hostname`, if set,
+   3. the server's public IPv6 address, if it has one,
+   4. the router's public IPv4 address (from UPnP/NAT-PMP `GetExternalIPAddress`).
 
-## B. Direct connection
+   No "what is my IP" service is used. pvsapp sends the current list to the phone on every
+   connection (`/api/remote/endpoints`), so the phone stays up to date while it can connect.
+3. **When the public address changes while the user is away:** with `remote_hostname` plus
+   `remote_ddns_update_url` (or the router's own DDNS), the phone keeps finding home.
+   Without them, remote access stops until the phone is next on home Wi-Fi, where it picks
+   up the new address automatically. Home addresses often stay the same for months.
 
-* **Opening a port:** pvsapp asks the router with UPnP-IGD, NAT-PMP or PCP (IPv4 port
-  mapping, or an IPv6 firewall pinhole). If none works, B is simply unavailable.
-* **Reachability test at setup:** pvsapp tells the user plainly whether remote direct access
-  works on their connection (for example "Your internet provider doesn't allow incoming
-  connections (CGNAT); the app will use your cloud drive"). Detecting CGNAT needs the public
-  address as seen from the internet; options that avoid a third-party "what is my IP"
-  service: the router's own report (UPnP `GetExternalIPAddress`; an address in
-  100.64.0.0/10 or a private range means CGNAT), or the phone reporting the address it sees
-  during pairing.
-* **Finding the site after the address changes:** the Pi writes its current address into
-  `site.bin` (path A). The phone reads it and connects; no dynamic DNS service.
-* **Encryption:** HTTPS with a self-signed certificate generated on the Pi. Its fingerprint
-  is pinned at pairing (QR code), so no certificate authority or domain name is needed.
-* **Authentication:** every request is signed with a key from pairing; the dashboard API
-  that serves the LAN today gets this as a requirement when reachable from the internet.
-* **Hardening** (the port faces the internet): only the API is exposed (no SSH, no other
-  services), rate limiting, automatic security updates on the Pi.
+### CGNAT: not supported
+
+If the internet provider shares one public IPv4 among many customers (CGNAT) and there is no
+IPv6, nothing outside can reach the home and remote access is not possible. pvsapp detects
+the likely case (the router reports an external address in `100.64.0.0/10` or a private
+range) and says so plainly on the dashboard: *"Your internet provider doesn't allow incoming
+connections, so the app can only show your data on your home Wi-Fi."* The local dashboard
+works as before.
 
 ## Pairing
 
-At home, once per phone. pvsapp shows a **QR code** (in its window, on the dashboard, or on
-the Pi's screen) containing:
+At home, once per phone. The phone's private key never leaves the phone.
 
-* the site ID,
-* the encryption key for path A (32 random bytes),
-* the signing key for path B,
-* the TLS certificate fingerprint,
-* the local address for use on the home network.
+**Before the first pairing**, the Remote access screen reminds the user to give the server a
+fixed address in the router (DHCP reservation): the router's port forward points at it, so if
+the server's address changes, remote access breaks. (Also part of the install guides, see
+[TODO.md](../TODO.md).)
 
-The phone app scans it, then the user signs in to the same cloud account. Nothing secret is
-ever typed or sent through the cloud provider.
+1. On the dashboard: **Remote access → Add a phone.** pvsapp shows a QR code valid for 10
+   minutes containing: the server's public key, the home LAN address, the endpoint list, a
+   one-time pairing secret (32 random bytes), and the UDP port.
+2. The app scans it, generates its own key pair, and sends over the home network to
+   `/api/remote/pair`: its public key, a name, and `HMAC(pairing secret, public key)`. The
+   secret itself is never sent, so someone watching the Wi-Fi can't use it or swap in their
+   own key.
+3. pvsapp checks the HMAC, adds the peer with the next free tunnel address and replies with
+   that address. The secret is then spent.
+4. **Reachability test:** the app asks the user to switch the phone to mobile data and
+   connects through the tunnel. Success: "Remote access works." Failure: the app shows the
+   likely cause (port not forwarded, CGNAT, no IPv6 on the mobile network).
 
-Each paired phone gets its own keys, so a lost phone can be removed in pvsapp without
-re-pairing the others (path A: re-encrypt with a new data key, distributed to the remaining
-phones through their own key).
+**Removing a phone:** Remote access lists paired phones with their last connection time;
+**Remove** deletes the peer, which takes effect immediately.
 
-## Security
-
-* **Path A:** files are encrypted on the Pi with an authenticated cipher (XChaCha20-Poly1305
-  or AES-256-GCM, random nonce per file) under a data key that only paired phones have. The
-  cloud provider stores ciphertext; tampering is detected.
-* **Path B:** TLS with a pinned certificate, plus signed requests; an unpaired client gets
-  no response at all.
-* **No new attack surface by default:** path A uses only outgoing connections from the Pi.
-  Path B opens a port only if the user enables remote direct access and the test succeeds.
+**Who may pair:** anyone who can open the dashboard on the home network, the same trust the
+dashboard already has today. The phone list makes an unexpected phone visible. (Open
+question below.)
 
 ## The phone app
 
-| | Web app (PWA) | Native app (Flutter or React Native) |
-|---|---|---|
-| Distribution | none (open a link, add to home screen) | app stores; Apple charges a yearly developer fee |
-| Cloud sign-in, decryption, QR scan | possible (WebCrypto, camera API) | yes |
-| Pinned self-signed TLS (path B) | **not possible** in a browser | yes |
-| Push notifications, home-screen widget | limited | yes |
+**Android first**, native Kotlin: built (December 2026, home network only), see
+[android/README.md](../android/README.md). iPhone later as a separate small app on the same core.
 
-Path B's pinned certificate needs a native app, so the full design means a native app. A
-PWA could ship path A alone first, reusing the dashboard's charts.
+* **WireGuard core:** wireguard-go with its `tun/netstack` package (in-process TCP/IP stack),
+  built with `gomobile`. It opens a local proxy on `127.0.0.1:<random port>` that forwards
+  through the tunnel to `10.77.0.1:80`.
+* **Screens:** the app's own, designed for a phone (decided 2026-12-06 instead of showing the
+  dashboard in a WebView), fed by `/api/mobile/summary` and `/api/energy/monthly`. The
+  tunnel only changes the address the app talks to: the local proxy instead of the LAN
+  address. To add: scan QR, and the status line saying "via home Wi-Fi" or "via internet".
+* **Lifecycle:** the tunnel starts when the app comes to the foreground and stops when it
+  goes to the background. Nothing runs when the app is closed.
+* **Several homes:** keep the design open for more than one paired home (a list), but ship
+  with one.
+* **Distribution:** APK on the GitHub releases page first; Google Play later (one-time
+  $25 developer fee). iPhone needs Apple's yearly $99 developer account to publish.
+
+## Security summary
+
+* Only paired phones can complete a WireGuard handshake; others get silence.
+* The tunnel reaches one thing: the read-only dashboard.
+* Keys: the server's private key stays on the server; each phone's stays on the phone.
+* `remote_access = off` (the default) opens nothing.
+* Risk to watch: wireguard-lwip is less reviewed than the official WireGuard code. The spike
+  should include interoperability tests against the official apps and a review of its
+  handshake and replay-protection code.
 
 ## Rejected options
 
 | Option | Why not |
 |---|---|
-| Tor onion service | Meets every technical requirement (works behind CGNAT, free, no accounts, end-to-end encrypted), but many users associate Tor with illegal activity. |
+| Sync through the user's cloud drive (the earlier design) | Depends on Google, Microsoft or Dropbox accounts and APIs; the user wants nothing from outside. |
+| Port-forwarded HTTPS straight to the dashboard | Exposes the web server to every scanner on the internet; needs certificates. WireGuard exposes nothing. |
+| Android's system VPN (`VpnService`) | Only one VPN at a time: it would disconnect the user's own VPN, or fail with an always-on VPN. |
+| Operating-system WireGuard on the home server | Needs root/admin and a different setup per OS (kernel, WireGuard for Windows driver). |
+| Headscale / Tailscale, NetBird, ZeroTier | Extra server and parts; Tailscale's relays are company-run. (Headscale runs on the reference Pi only as a temporary stopgap.) |
+| Tor onion service | Works behind CGNAT, but many users associate Tor with illegal activity. |
 | A relay server run by the project | Costs money and maintenance; the service stops if the project does. |
-| Tunnel services (Cloudflare Tunnel, ngrok) | An outside company and account; stable addresses need more setup; exposes the dashboard publicly. |
-| Peer-to-peer networks (libp2p, BitTorrent DHT) | Still depend on volunteer relays when direct connections fail; complex and less reliable. |
-| Email as transport | Slow, awkward to set up (app passwords, OAuth), poor fit for live data. |
-| VPN apps (Tailscale, ZeroTier, WireGuard) | A second app and account for the user; the goal is one app. |
 
 ## Open questions
 
-* Does the reference site sit behind CGNAT? Check later by comparing the router's external
-  address with the public one (see the reachability test above).
-* Which cloud providers to support first (Google Drive and OneDrive cover most users).
-* Native framework choice, and whether to publish in the stores or distribute privately.
-* Sync format details: binary vs. compressed JSON, file split by year vs. by month.
+* **Pairing trust:** is "anyone on the home network can pair" acceptable, or should pairing
+  need a confirmation pvsapp can only get locally (for example the Windows window, or a code
+  printed in the Linux journal)?
+* wireguard-lwip vs wireguard-go on the server (decided by the spike).
+* How long a phone may go without connecting before it is flagged on the phone list.
+* Offline copy on the phone (show the last data when home can't be reached): later.
 
 ## Order of work
 
-1. Raspberry Pi port ([PORTING.md](PORTING.md)): pvsapp running always-on at the site.
-2. Local network access with QR pairing (the dashboard on the phone at home).
-3. Path A: device-code sign-in on the Pi, encrypted sync, a minimal phone app that reads it.
-4. Path B: port mapping, reachability test, pinned TLS, signed requests.
-5. Push notifications (for example "a panel stopped reporting") and a home-screen widget.
+1. **Network check, no code:** on the reference Pi, temporarily run Linux's own WireGuard
+   with the official WireGuard Android app; forward UDP 51820 on the router; confirm the
+   phone reaches the dashboard over mobile data. Remove afterwards.
+2. **Server spike:** a small standalone C program on the Pi with wireguard-lwip + lwIP and
+   the proxy to `127.0.0.1:8080`; connect with the official WireGuard app (two phones at
+   once, to test multiple peers). Decide wireguard-lwip vs wireguard-go.
+3. **pvsapp integration (Linux first):** `src/remote/`, settings, key file, `remote_peers`,
+   `/api/remote/pair` and `/api/remote/endpoints`, Remote access section on the dashboard
+   with the QR code and phone list.
+4. **Android app:** gomobile WireGuard core, local proxy, WebView, QR pairing, reachability
+   test. APK on GitHub.
+5. **Router and address:** UPnP-IGD / NAT-PMP / PCP (miniupnpc, libnatpmp), CGNAT detection,
+   DDNS update URL.
+6. **Windows and macOS** builds of the remote code; then iPhone.

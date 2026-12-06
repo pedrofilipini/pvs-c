@@ -152,7 +152,7 @@ static int write_ini(char vals[][1024])
     return 0;
 }
 
-/* "- 76 83 - / 56 11 55 72" <-> one row per line */
+/* "- 12 34 - / 21 43 65 87" <-> one row per line */
 static void layout_to_lines(const char *v, char *out, size_t n)
 {
     size_t o = 0;

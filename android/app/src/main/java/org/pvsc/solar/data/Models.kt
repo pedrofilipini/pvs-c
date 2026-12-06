@@ -1,0 +1,190 @@
+package org.pvsc.solar.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Highest /api/mobile/summary version this app understands (see docs/APP.md). */
+const val SUPPORTED_API = 1
+
+data class Energy(val key: String, val solarKwh: Double?, val homeKwh: Double?, val gridKwh: Double?)
+
+/** Power right now. gridKw: positive = buying from the grid, negative = sending to it. */
+data class Live(
+    val solarKw: Double?, val homeKw: Double?, val gridKw: Double?,
+    val batteryKw: Double?, val batterySoc: Double?,
+)
+
+/** 10-minute average; [t] is the start of the bucket (unix seconds). */
+data class CurvePoint(val t: Long, val solarKw: Double?, val homeKw: Double?)
+
+data class Panel(
+    val serial: String, val state: String?, val reporting: Boolean,
+    val kw: Double?, val todayKwh: Double?, val lastReport: Long?,
+)
+
+/** level: "critical", "warning" or "info". */
+data class Alert(val level: String, val code: String, val title: String, val detail: String)
+
+data class Summary(
+    val api: Int,
+    val now: Long,
+    val utcOffsetS: Long,
+    /** "ok", "connecting" or "offline" */
+    val state: String,
+    val liveAt: Long?,
+    val lastError: String?,
+    val live: Live?,
+    val capacityKw: Double?,
+    val lifetimeSolarKwh: Double?,
+    val today: Energy?,
+    val yesterday: Energy?,
+    val thisMonth: Energy?,
+    val thisYear: Energy?,
+    val todayStart: Long,
+    val yesterdayStart: Long,
+    val curveToday: List<CurvePoint>,
+    val curveYesterday: List<CurvePoint>,
+    val panelsExpected: Int,
+    val panelsReporting: Int,
+    val layout: String,
+    val panels: List<Panel>,
+    val alerts: List<Alert>,
+)
+
+/** One bar of the history: a day ("2026-12-05"), month ("2026-12") or year ("2026"). */
+data class Period(val key: String, val solarKwh: Double?, val homeKwh: Double?) {
+    val gridKwh: Double? get() = if (solarKwh != null && homeKwh != null) homeKwh - solarKwh else null
+}
+
+data class History(val days: List<Period>, val months: List<Period>, val years: List<Period>)
+
+private fun JSONObject.d(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeUnless { it.isNaN() }
+private fun JSONObject.l(k: String): Long? = if (!has(k) || isNull(k)) null else optLong(k)
+private fun JSONObject.s(k: String): String? = if (!has(k) || isNull(k)) null else optString(k)
+private fun JSONArray.d(i: Int): Double? = if (i >= length() || isNull(i)) null else optDouble(i).takeUnless { it.isNaN() }
+
+private fun energy(o: JSONObject, name: String, key: String): Energy? {
+    val e = o.optJSONObject(name) ?: return null
+    return Energy(e.optString(key), e.d("solar_kwh"), e.d("home_kwh"), e.d("grid_kwh"))
+}
+
+private fun curve(a: JSONArray?): List<CurvePoint> =
+    if (a == null) emptyList() else List(a.length()) { i -> a.getJSONArray(i).let { CurvePoint(it.getLong(0), it.d(1), it.d(2)) } }
+
+fun parseSummary(text: String): Summary {
+    val o = JSONObject(text)
+    val st = o.getJSONObject("status")
+    val cv = o.getJSONObject("curve")
+    val pn = o.getJSONObject("panels")
+    val list = pn.getJSONArray("list")
+    val al = o.getJSONArray("alerts")
+    return Summary(
+        api = o.getInt("api"),
+        now = o.getLong("now"),
+        utcOffsetS = o.optLong("utc_offset_s"),
+        state = st.optString("state", "offline"),
+        liveAt = st.l("live_at"),
+        lastError = st.s("last_error"),
+        live = o.optJSONObject("live")?.let {
+            Live(it.d("solar_kw"), it.d("home_kw"), it.d("grid_kw"), it.d("battery_kw"), it.d("battery_soc"))
+        },
+        capacityKw = o.d("capacity_kw"),
+        lifetimeSolarKwh = o.d("lifetime_solar_kwh"),
+        today = energy(o, "today", "date"),
+        yesterday = energy(o, "yesterday", "date"),
+        thisMonth = energy(o, "this_month", "month"),
+        thisYear = energy(o, "this_year", "year"),
+        todayStart = cv.getLong("today_start"),
+        yesterdayStart = cv.getLong("yesterday_start"),
+        curveToday = curve(cv.optJSONArray("today")),
+        curveYesterday = curve(cv.optJSONArray("yesterday")),
+        panelsExpected = pn.optInt("expected"),
+        panelsReporting = pn.optInt("reporting"),
+        layout = pn.s("layout") ?: "",
+        panels = List(list.length()) { i ->
+            list.getJSONObject(i).let {
+                Panel(it.getString("serial"), it.s("state"), it.optBoolean("reporting"), it.d("kw"), it.d("today_kwh"), it.l("last_report"))
+            }
+        },
+        alerts = List(al.length()) { i ->
+            al.getJSONObject(i).let { Alert(it.optString("level"), it.optString("code"), it.optString("title"), it.optString("detail")) }
+        },
+    )
+}
+
+/**
+ * /api/energy/monthly: months come from SunStrong's export ("history") and from pvsapp's own
+ * meter readings ("own"); for each month the more complete one (more solar) is used, the same
+ * rule as the dashboard.
+ */
+fun parseHistory(text: String): History {
+    val o = JSONObject(text)
+    val months = sortedMapOf<String, Period>()
+    o.optJSONArray("history")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONArray(i).let { months[it.getString(0)] = Period(it.getString(0), it.d(1), it.d(2)) }
+    }
+    o.optJSONArray("own")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONArray(i).let {
+            val m = it.getString(0)
+            val solar = it.d(1)
+            val cur = months[m]
+            if (cur?.solarKwh == null || (solar != null && solar > cur.solarKwh + 0.05)) months[m] = Period(m, solar, it.d(2))
+        }
+    }
+    val days = mutableListOf<Period>()
+    o.optJSONArray("own_days")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONArray(i).let { days += Period(it.getString(0), it.d(1), it.d(2)) }
+    }
+    val years = months.values.groupBy { it.key.take(4) }.map { (y, ms) ->
+        val solar = ms.mapNotNull { it.solarKwh }
+        val home = ms.mapNotNull { it.homeKwh }
+        Period(y, if (solar.isEmpty()) null else solar.sum(), if (home.isEmpty()) null else home.sum())
+    }
+    return History(days.sortedBy { it.key }, months.values.toList(), years.sortedBy { it.key })
+}
+
+/** One panel's power through a day: 10-minute averages, [t] = start of the bucket (unix seconds). */
+data class PowerPoint(val t: Long, val kw: Double)
+
+/** A panel on one day: its energy (null = no data that day) and its power curve. */
+data class PanelDay(val serial: String, val kwh: Double?, val curve: List<PowerPoint>)
+
+/** /api/mobile/day: one local day in detail. */
+data class DayDetail(
+    val date: String,
+    val now: Long,
+    val start: Long,
+    val end: Long,
+    val energy: Energy?,
+    val curve: List<CurvePoint>,
+    val panelsExpected: Int,
+    val layout: String,
+    val panels: List<PanelDay>,
+)
+
+fun parseDay(text: String): DayDetail {
+    val o = JSONObject(text)
+    val pn = o.getJSONObject("panels")
+    val curves = mutableMapOf<String, MutableList<PowerPoint>>()
+    pn.optJSONArray("curves")?.let { a ->
+        for (i in 0 until a.length()) a.getJSONArray(i).let { r ->
+            val kw = r.d(2) ?: return@let
+            curves.getOrPut(r.getString(0)) { mutableListOf() } += PowerPoint(r.getLong(1), kw)
+        }
+    }
+    val list = pn.getJSONArray("list")
+    val panels = List(list.length()) { i -> list.getJSONArray(i).let { PanelDay(it.getString(0), it.d(1), curves[it.getString(0)].orEmpty()) } }
+    // a panel with a curve but missing from the list (shouldn't happen): keep it anyway
+    val extra = curves.keys.filter { k -> panels.none { it.serial == k } }.map { PanelDay(it, null, curves.getValue(it)) }
+    return DayDetail(
+        date = o.getString("date"),
+        now = o.optLong("now"),
+        start = o.getLong("start"),
+        end = o.getLong("end"),
+        energy = energy(o, "energy", "date"),
+        curve = curve(o.getJSONObject("curve").optJSONArray("rows")),
+        panelsExpected = pn.optInt("expected"),
+        layout = pn.s("layout") ?: "",
+        panels = (panels + extra).sortedBy { it.serial },
+    )
+}

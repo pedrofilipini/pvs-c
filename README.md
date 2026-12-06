@@ -19,7 +19,8 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 | **libpvs** | C library: a port of SunStrong's [pypvs](https://github.com/SunStrong-Management/pypvs) 0.2.9 with the same API and behaviour, plus access to the PVS's full device list. | [docs/LIBRARY.md](docs/LIBRARY.md) |
 | **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
-| **Remote access (design)** | Planned: the data on a phone from anywhere, without a VPN or paid service. | [docs/REMOTE.md](docs/REMOTE.md) |
+| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map. Home network for now. | [android/README.md](android/README.md) |
+| **Remote access (design)** | Planned: the dashboard on a phone from anywhere through WireGuard built into pvsapp and the phone app; self-hosted, free, no separate VPN app. | [docs/REMOTE.md](docs/REMOTE.md) |
 | **To do** | Open work, such as verifying the macOS version on a real Mac. | [TODO.md](TODO.md) |
 
 ## Features
@@ -121,6 +122,9 @@ On Linux, it is `linux/build/pvs-cli`, or `/opt/pvsapp/pvs-cli` once installed; 
 ```
 include/pvs.h          public API, documented                         (shared)
 src/                   library implementation                         (shared)
+  pvsapp_mobile.inc      /api/mobile/summary, day and pair, #included by all three pvsapp.c (not libpvs)
+  pvsapp_panels.inc      panel energy per day (panel_daily), #included the same way
+  pvsapp_mdns.c, .h      announces pvsapp on the home network so the phone app finds it (pvsapp only)
   fcgi.c                 login and /vars requests          (pypvs: pvs_fcgi.py)
   pvs.c                  PVS object, firmware, probe       (pvs.py, firmware.py)
   updaters.c             gateway/inverter/meter/ESS/TS     (updaters/*.py)
@@ -130,7 +134,7 @@ src/                   library implementation                         (shared)
   util.c                 errors, logging, Python-compatible number parsing
   json.c                 JSON parser
   compat.c, compat.h     locks, threads, events, sleep, time for Windows, Linux, macOS
-web/                   the dashboard (index.html, favicon.ico)        (shared)
+web/                   the dashboard (index.html, qr.js, favicon.ico) and phone.html, the page its QR code opens (shared)
 examples/pvs_cli.c     pvs-cli, also a usage example for the library  (shared)
 tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
@@ -158,6 +162,11 @@ macos/                 MINIMAL MACOS VERSION (background)     -> macos/README.md
   Makefile               make, make test, sudo make install / uninstall
   com.pvsapp.collector.plist   launchd service
   pvsapp.ini.example     configuration template with macOS paths
+
+android/               ANDROID APP ("Solar", Kotlin + Jetpack Compose) -> android/README.md
+  app/src/main/          the app: screens, charts, talking to pvsapp
+  app/src/test/          tests on real (anonymised) pvsapp data, screenshots
+  docs/screenshots/      images for its README
 ```
 
 ## Security notes

@@ -163,7 +163,7 @@ layout, the roof view shows the panels in serial order.
 | **Overview** | Current solar production with a capacity gauge, home use, grid import/export, energy today, panels online and lifetime production; power-flow chart (6 h to 30 days); the last 7 days as rings (outer: solar, inner: home use, a full ring = the week's highest value, with kWh and net to the grid); panel map with a *Roof* / *Grid* toggle, coloured by power now or energy today. |
 | **Panels** | Energy today and temperature per panel, side by side in the same panel order (most energy first), so each row is one panel; panel health over time (each panel's daily energy as a % of the median panel, sunny days only, gaps marked) with a table per panel: last 7 days' share, change since the start, lifetime kWh and lifetime vs median, and a status: OK, Watch (fell 5+ points or under 92%), Low (under 85%) or Silent; one small chart per panel on a shared scale, which makes a weak or failing panel stand out. |
 | **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records; an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Monthly history](#monthly-history). |
-| **System** | PVS gateway (firmware, uptime, CPU, RAM, flash), collector status, both meters, and a searchable list of every PVS variable (the Wi-Fi password is hidden). |
+| **System** | PVS gateway (firmware, uptime, CPU, RAM, flash), collector status, the **Phone app** card (a QR code that opens the phone app with this collector's address, see [Phone app](#phone-app)), both meters, and a searchable list of every PVS variable (the Wi-Fi password is hidden). |
 | **FAQ** | Silent-panel analysis and answers to common questions. |
 
 **CSV downloads.** The **CSV** buttons save the data behind a chart as a spreadsheet file
@@ -245,6 +245,83 @@ All endpoints are `GET` and return JSON, for example
 | `/api/diagnostics` | Panel registry and the energy cross-check figures. |
 | `/api/vars` | Every `/sys` variable, read live (cached 30 seconds). |
 | `/api/devices` | The PVS's full device list with every field, the last 500 device state changes, and data-logger counters. |
+| `/api/mobile/summary` | Everything the phone app's main screen needs in one request (~8 KB): see below. |
+| `/api/mobile/day?date=YYYY-MM-DD` | One local day in detail, for the phone app's day screen: see below. |
+| `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists). |
+| `/api/mobile/endpoints` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones. Also answered through the tunnel, so phones learn a new address. |
+| `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic, UPnP result), `phones`, and the `token` the two calls below need. |
+| `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
+| `/api/remote/pair?pub=&name=&mac=` | Called by the phone app on the home network: pairs the phone's public key when `mac` = HMAC-SHA256(code, key). Returns `server_public_key`, `tunnel_ip`, `port`, `endpoints`. |
+| `/api/remote/remove?token=&pub=` | Removes a paired phone; it is cut off at once. |
+
+### `/api/mobile/summary`
+
+Made for the [Android app](../android/README.md) and anything else that wants the state of the
+system in one small request. Shared by all three versions (`src/pvsapp_mobile.inc`).
+
+| Field | Content |
+|---|---|
+| `api` | Version of this response, now `1`. Raised only for changes an older app can't handle (a field removed or changing meaning); new fields don't raise it. |
+| `now`, `utc_offset_s` | Server time (unix seconds) and its offset from UTC. |
+| `status` | `state`: `ok` (live data from the last 2 minutes), `connecting` or `offline`; `pvs` (websocket state), `live_at`, `polled_at`, `last_error`. |
+| `live` | `solar_kw`, `home_kw`, `grid_kw` (positive = buying, negative = sending), `battery_kw`, `battery_soc`; `null` before the first live reading. |
+| `capacity_kw`, `lifetime_solar_kwh` | Panels × panel watts (from the model name, e.g. `SPR-X22-360-…` = 360 W), and the production meter's lifetime counter. |
+| `today`, `yesterday`, `this_month`, `this_year` | `solar_kwh`, `home_kwh`, `grid_kwh` from the energy totals (see [Energy totals](#energy-totals)); `null` if there's no data. |
+| `curve` | 10-minute averages `[t, solar_kw, home_kw]` from local midnight: `today` and `yesterday`, with `today_start` and `yesterday_start`. |
+| `panels` | `expected`, `registered`, `reporting`, `layout` (`panel_layout`), and `list`: per panel `serial`, `state` (from the PVS's device list), `reporting`, `kw` at the last report, `today_kwh`, `last_report`. A panel whose last report is more than 3 hours old counts as not reporting. |
+| `alerts` | Most serious first, each with `level` (`critical`, `warning`, `info`), a stable `code`, and `title` and `detail` to show as they are. Codes: `pvs_offline` (no live data for 2 minutes), `panels_silent` (fewer panels reporting than expected), `no_production` (producing under 0.05 kW while yesterday at the same time of day it was over 0.5 kW). |
+
+### `/api/mobile/day`
+
+| Field | Content |
+|---|---|
+| `api`, `now`, `utc_offset_s` | As in the summary. |
+| `date`, `start`, `end` | The day asked for, and its local midnight to midnight (unix seconds). |
+| `energy` | The day's `solar_kwh`, `home_kwh`, `grid_kwh` (`energy_daily`); `null` without data. |
+| `curve` | 10-minute averages, `rows: [t, solar_kw, home_kw]`. |
+| `panels` | `expected`, `layout`, `list: [serial, kwh]` for every panel the PVS lists or that has data that day (`kwh` from `panel_daily`, `null` = no data), and `curves: [serial, t, kw]`: each panel's 10-minute average power from its own reports. About 20 KB for 14 panels. |
+
+A bad or missing `date` returns HTTP 400.
+
+## Phone app
+
+The [Android app](../android/README.md) needs the address of the computer running pvsapp.
+There are three ways to get it there, and none involves anything outside the home network:
+
+* **It finds pvsapp by itself.** pvsapp announces itself on the local network with multicast
+  DNS (mDNS / DNS-SD, the way printers and TVs do), as `pvsapp on <computer name>`, service
+  `_pvsapp._tcp`, host name `<computer name>-pvsapp.local` (`src/pvsapp_mdns.c`). It shares
+  UDP port 5353 with the system's own responder (Avahi, mDNSResponder, Windows). Nothing is
+  announced while `http_bind` is `127.0.0.1`: the dashboard is then for this computer only.
+  The log says `Announced on the network as "pvsapp on …"`, or why not.
+* **QR code.** The dashboard's System tab has a **Phone app** card with a QR code for
+  `http://<address>:<port>/phone.html`. Scanned with the phone's camera, that page has an
+  *Open in the Solar app* button (a `pvsc://connect?address=…` link): the app opens with the
+  address filled in and asks before connecting. If `web/solar.apk` exists (`app-debug.apk`
+  copied there under that name), the page also offers the app for download. The QR code is
+  drawn in the browser by `web/qr.js`; nothing is fetched from outside.
+* **Typing it**, as shown on the same card.
+
+Give the computer and the PVS fixed addresses in the router (DHCP reservation), or the phone
+may lose the collector after a router restart.
+
+## Remote access
+
+The phone app can reach pvsapp away from home through WireGuard built into pvsapp
+(design and decisions: [REMOTE.md](REMOTE.md)). Off by default. To turn it on:
+
+1. Set `remote_access = 1` in `pvsapp.ini` and restart pvsapp. It listens on UDP port
+   `remote_port` (51820) and, with `remote_upnp = 1`, asks the router to forward that port.
+   If the router has no UPnP, forward UDP 51820 to this computer by hand and set
+   `remote_upnp = 0`.
+2. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
+   the home's public address. If it warns that the address is not public, the internet provider
+   uses CGNAT and remote access can't work.
+3. *Add a phone* shows a QR code. Scan it with the phone on the home Wi‑Fi and confirm in the
+   app. The phone appears in the list, with its last contact; *Remove* cuts it off.
+
+Only that UDP port is reachable from outside, and only paired phones get an answer. Through the
+tunnel the dashboard is read-only and pairing is refused.
 
 ## Database
 
@@ -262,6 +339,7 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 | `panel_registry` | every poll | one row per serial ever seen: first and last seen, last index, lifetime kWh |
 | `panel_indexes` | each new panel reading | every PVS index position each serial has appeared at |
 | `energy_daily`, `energy_monthly`, `energy_yearly` | every 5 minutes, and when the dashboard asks | this app's own energy per local day, month and year: solar, home and net grid kWh, and the first and last reading used; see [Energy totals](#energy-totals) |
+| `panel_daily` | every 5 minutes, and when the dashboard asks | each panel's energy per local day (`kwh`) and its lifetime counter at the day's last report; see [Energy totals](#energy-totals) |
 | `monthly_history` | at start, from `history_dir` | SunStrong's monthly totals: month (local `YYYY-MM`), solar, consumption and net grid kWh (NULL = no data), source file |
 | `app_meta` | by pvsapp's own maintenance | bookkeeping: `live_compacted_until` (the first UTC day whose live data is not yet compacted), `running` (1 while pvsapp runs, 0 after a clean stop) and `alive_at` (Unix time of the last commit) |
 | `pvs_device_list` | every 60 seconds | one row per device in the PVS device list: state, `has_data`, last data time, all fields as JSON |
@@ -294,6 +372,12 @@ today (with their months and years) every 5 minutes, and the current day, month 
 whenever the dashboard asks. The Overview's energy chart (**Days / Months / Years**) and the
 History tab read these tables, with SunStrong's monthly export filling the time before
 pvsapp ran.
+
+Each panel's energy per local day is kept the same way in `panel_daily` (key: day and
+serial number): the panel's lifetime counter at its last report of the day minus at its
+first. The Panels tab's daily figures and health trend read it, which keeps them instant
+(computing them from every stored panel report took about 3 seconds on a Raspberry Pi).
+It is filled at start from the day before the newest stored day (all days the first time).
 
 ### Database size
 

@@ -3,6 +3,7 @@
 
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ctype.h>
 #include <math.h>
 #include <netinet/in.h>
 #include <pthread.h>
@@ -118,6 +119,7 @@ static const char *mime(const char *path)
     if (!strcasecmp(ext, ".svg")) return "image/svg+xml";
     if (!strcasecmp(ext, ".png")) return "image/png";
     if (!strcasecmp(ext, ".ico")) return "image/x-icon";
+    if (!strcasecmp(ext, ".apk")) return "application/vnd.android.package-archive";
     return "application/octet-stream";
 }
 
@@ -146,6 +148,26 @@ static void serve_static(const char *root, const char *path, http_resp *resp)
     resp->content_type = mime(fp);
 }
 
+/* value of request header `name` (case-insensitive), "" if absent */
+static void header_value(const char *req, const char *name, char *out, size_t n)
+{
+    size_t nl = strlen(name);
+    out[0] = 0;
+    for (const char *l = strstr(req, "\r\n"); l && l[2] && !(l[2] == '\r' && l[3] == '\n'); l = strstr(l + 2, "\r\n")) {
+        const char *h = l + 2;
+        size_t i = 0;
+        while (i < nl && h[i] && tolower((unsigned char)h[i]) == tolower((unsigned char)name[i])) i++;
+        if (i < nl || h[nl] != ':') continue;
+        h += nl + 1;
+        while (*h == ' ' || *h == '\t') h++;
+        size_t k = 0;
+        while (h[k] && h[k] != '\r' && k + 1 < n) { out[k] = h[k]; k++; }
+        while (k && (out[k - 1] == ' ' || out[k - 1] == '\t')) k--;
+        out[k] = 0;
+        return;
+    }
+}
+
 static void *conn_thread(void *p)
 {
     conn_arg a = *(conn_arg *)p;
@@ -166,7 +188,9 @@ static void *conn_thread(void *p)
     char method[16] = "", target[2048] = "";
     if (sscanf(req, "%15s %2047s", method, target) == 2) {
         char *q = strchr(target, '?');
-        http_req hr = { method, target, "" };
+        char host[256];
+        header_value(req, "Host", host, sizeof host);
+        http_req hr = { method, target, "", host };
         if (q) { *q = 0; hr.query = q + 1; }
         http_resp resp = { 0, "application/json", { 0 } };
         sb_init(&resp.body);

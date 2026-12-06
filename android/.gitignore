@@ -1,0 +1,12 @@
+# Gradle and Android Studio
+.gradle/
+build/
+.idea/
+.kotlin/
+*.iml
+# machine-specific: path to the Android SDK
+local.properties
+# signing keys: never publish
+*.jks
+*.keystore
+keystore.properties

@@ -1,0 +1,314 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* pvsapp_remote.inc - remote access for the phone app: WireGuard built into pvsapp.
+ *
+ * #included by windows/app/pvsapp.c, linux/pvsapp.c and macos/pvsapp.c after
+ * pvsapp_mobile.inc (same rules as that file: it uses their globals and helpers).
+ *
+ * The WireGuard part is Go (pvs-c/remote, wireguard-go with a userspace network stack),
+ * linked in as a C library (libpvsremote.a, built with -DPVS_REMOTE). Without it pvsapp
+ * builds as before and the endpoints below say remote access is not built in.
+ *
+ * How it fits together (see docs/REMOTE.md):
+ *   - pvsapp listens on UDP remote_port (51820). Nothing else is reachable from outside:
+ *     inside the tunnel there is one address, 10.77.0.1:80, a read-only (GET/HEAD) proxy
+ *     to the dashboard that refuses /api/remote/.
+ *   - With remote_upnp the router is asked to forward that UDP port (and tells us the
+ *     home's public address). Otherwise forward it by hand and set remote_address.
+ *   - A phone is added from the dashboard (System tab): /api/remote/invite makes a one-time
+ *     secret, valid 10 minutes, shown as a QR code. The app makes its own key pair and calls
+ *     /api/remote/pair on the home network with its public key and HMAC(secret, key).
+ *   - /api/remote/... answer only for requests addressed by IP, a single-label name or a
+ *     .local/.lan/.home name (stops a web page using DNS rebinding), and changes need the
+ *     token from /api/remote/status (stops other web pages from triggering them).
+ *
+ * pvsapp.ini:  remote_access = 1, remote_port = 51820, remote_upnp = 1, remote_address = */
+
+#ifdef PVS_REMOTE
+#include "libpvsremote.h"
+#endif
+
+#define R_INVITE_S 600
+
+static struct {
+    int running;
+    char pub[64];                 /* this server's WireGuard public key */
+    char error[256];              /* why it is not running */
+    char token[48];               /* for /api/remote/invite and /remove */
+    char secret[48];              /* current pairing secret, "" if none */
+    int64_t secret_until;
+} R;
+
+/* Requests to /api/remote/ must name the host as an address or a home-network name. */
+static int r_host_ok(const char *host)
+{
+    if (!host || !host[0] || host[0] == '[') return 1;
+    char h[256];
+    snprintf(h, sizeof h, "%s", host);
+    char *c = strchr(h, ':');
+    if (c) *c = 0;
+    for (char *p = h; *p; p++) *p = (char)tolower((unsigned char)*p);
+    if (!strchr(h, '.')) return 1;                         /* localhost, pi, ... */
+    if (strspn(h, "0123456789.") == strlen(h)) return 1;   /* IPv4 */
+    static const char *home[] = { ".local", ".lan", ".home", ".home.arpa", ".internal" };
+    size_t n = strlen(h);
+    for (size_t i = 0; i < sizeof home / sizeof *home; i++) {
+        size_t k = strlen(home[i]);
+        if (n > k && !strcmp(h + n - k, home[i])) return 1;
+    }
+    return 0;
+}
+
+static int r_token_ok(const http_req *r)
+{
+    char t[64];
+    return http_query_str(r, "token", t, sizeof t) && R.token[0] && !strcmp(t, R.token);
+}
+
+static void r_error(sb *b, int *status, int code, const char *msg)
+{
+    *status = code;
+    sb_puts(b, "{");
+    j_kv_s(b, "error", msg, 0);
+    sb_puts(b, "}");
+}
+
+/* where phones send their WireGuard packets: remote_address, else the router's public address */
+static int r_endpoints(sb *b)
+{
+    int n = 0, odd = 0;
+    sb_puts(b, "[");
+    if (CFG.remote_address[0]) { sb_json_str(b, CFG.remote_address); n++; }
+#ifdef PVS_REMOTE
+    char ip[64];
+    odd = pvs_remote_external_ip(ip, sizeof ip);
+    if (ip[0] && !odd && strcmp(ip, CFG.remote_address)) { if (n) sb_puts(b, ","); sb_json_str(b, ip); n++; }
+#endif
+    sb_puts(b, "]");
+    return odd;
+}
+
+#ifdef PVS_REMOTE
+/* send the paired phones to the tunnel */
+static void r_reload_peers(void)
+{
+    sb list;
+    sb_init(&list);
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *st = g_dbw ? prep(g_dbw, "SELECT public_key, tunnel_ip FROM remote_peers") : NULL;
+    if (st) {
+        while (sqlite3_step(st) == SQLITE_ROW)
+            sb_printf(&list, "%s %s\n", (const char *)sqlite3_column_text(st, 0), (const char *)sqlite3_column_text(st, 1));
+        sqlite3_finalize(st);
+    }
+    APP_UNLOCK(&g_dbw_lock);
+    if (pvs_remote_set_peers(list.s ? list.s : (char *)"")) LOG_ERR("Remote access: could not set the paired phones");
+    sb_free(&list);
+}
+
+/* the server key lives next to the database, readable by pvsapp only */
+static int r_load_key(char *priv, size_t n)
+{
+    char path[MAX_PATH + 32];
+    snprintf(path, sizeof path, "%s", CFG.database);
+    char *s1 = strrchr(path, '/'), *s2 = strrchr(path, '\\');
+    char *slash = s1 > s2 ? s1 : s2;
+    if (slash) slash[1] = 0; else path[0] = 0;
+    strncat(path, "pvsapp-remote.key", sizeof path - strlen(path) - 1);
+    FILE *f = fopen(path, "r");
+    priv[0] = 0;
+    if (f) {
+        if (fgets(priv, (int)n, f)) priv[strcspn(priv, "\r\n")] = 0;
+        fclose(f);
+        if (priv[0]) return 0;
+    }
+    char pub[64];
+    if (pvs_remote_genkey(priv, pub, (int)n)) return -1;
+#ifdef _WIN32
+    f = fopen(path, "w");
+#else
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    f = fd >= 0 ? fdopen(fd, "w") : NULL;
+#endif
+    if (!f) { LOG_ERR("Remote access: cannot write the key file %s", path); return -1; }
+    fprintf(f, "%s\n", priv);
+    fclose(f);
+    LOG_INFO("Remote access: new server key in %s", path);
+    return 0;
+}
+#endif
+
+/* call once the database is open */
+static void remote_start(void)
+{
+#ifdef PVS_REMOTE
+    pvs_remote_random(24, R.token, sizeof R.token);
+    if (!CFG.remote_access) { snprintf(R.error, sizeof R.error, "off"); return; }
+    APP_LOCK(&g_dbw_lock);
+    db_exec(g_dbw, "CREATE TABLE IF NOT EXISTS remote_peers (public_key TEXT PRIMARY KEY, tunnel_ip TEXT NOT NULL UNIQUE,"
+                   " name TEXT, paired_at TEXT)");
+    APP_UNLOCK(&g_dbw_lock);
+    char priv[64], target[96], err[256] = "";
+    if (r_load_key(priv, sizeof priv) || pvs_remote_pubkey(priv, R.pub, sizeof R.pub)) {
+        snprintf(R.error, sizeof R.error, "could not make or read the server key");
+        LOG_ERR("Remote access: %s", R.error);
+        return;
+    }
+    const char *bind = CFG.http_bind;
+    if (!bind[0] || !strcmp(bind, "0.0.0.0") || !strcmp(bind, "::") || !strcmp(bind, "localhost"))
+        snprintf(target, sizeof target, "127.0.0.1:%d", CFG.http_port);
+    else if (strchr(bind, ':')) snprintf(target, sizeof target, "[%s]:%d", bind, CFG.http_port);
+    else snprintf(target, sizeof target, "%s:%d", bind, CFG.http_port);
+    if (pvs_remote_start(priv, CFG.remote_port, target, CFG.remote_upnp, err, sizeof err)) {
+        snprintf(R.error, sizeof R.error, "%s", err);
+        LOG_ERR("Remote access: cannot start WireGuard on UDP port %d: %s", CFG.remote_port, err);
+        return;
+    }
+    memset(priv, 0, sizeof priv);
+    R.running = 1;
+    r_reload_peers();
+    LOG_INFO("Remote access: WireGuard on UDP port %d%s", CFG.remote_port,
+             CFG.remote_upnp ? ", asking the router to forward it (UPnP)" : "");
+#else
+    snprintf(R.error, sizeof R.error, "not built in");
+#endif
+}
+
+/* GET /api/mobile/endpoints: also answered through the tunnel, so a phone away from home
+ * learns a new public address while it still works */
+static void api_mobile_endpoints(sb *b)
+{
+    sb_printf(b, "{\"api\":%d,\"port\":%d,\"endpoints\":", MOBILE_API_VERSION, CFG.remote_port);
+    r_endpoints(b);
+    sb_puts(b, "}");
+}
+
+/* GET /api/remote/... (see the top of this file) */
+static void api_remote(const http_req *r, sb *b, int *status)
+{
+    if (!r_host_ok(r->host)) {
+        r_error(b, status, 403, "Open the dashboard by its address or .local name to manage remote access.");
+        return;
+    }
+    const char *what = r->path + strlen("/api/remote/");
+    if (!strcmp(what, "status")) {
+        sb_printf(b, "{\"built\":%s,\"enabled\":%s,\"running\":%s,\"port\":%d,\"upnp_setting\":%s,",
+#ifdef PVS_REMOTE
+                  "true",
+#else
+                  "false",
+#endif
+                  CFG.remote_access ? "true" : "false", R.running ? "true" : "false", CFG.remote_port,
+                  CFG.remote_upnp ? "true" : "false");
+        j_kv_s(b, "address_setting", CFG.remote_address[0] ? CFG.remote_address : NULL, 1);
+        j_kv_s(b, "error", R.running ? NULL : R.error, 1);
+        j_kv_s(b, "public_key", R.running ? R.pub : NULL, 1);
+        j_kv_s(b, "token", R.token, 1);
+        sb_puts(b, "\"endpoints\":");
+        int odd = r_endpoints(b);
+        sb_printf(b, ",\"not_public\":%s,\"tunnel\":", odd ? "true" : "false");
+#ifdef PVS_REMOTE
+        char *st = R.running ? malloc(65536) : NULL;
+        if (st && !pvs_remote_status(st, 65536)) sb_puts(b, st); else sb_puts(b, "null");
+        free(st);
+#else
+        sb_puts(b, "null");
+#endif
+        sb_puts(b, ",\"phone_columns\":[\"public_key\",\"tunnel_ip\",\"name\",\"paired_at\"],\"phones\":");
+        if (R.running)
+            q_rows_on(g_dbw, &g_dbw_lock, b, "SELECT public_key, tunnel_ip, name, paired_at FROM remote_peers ORDER BY paired_at",
+                      NULL, 0, NULL, 0);
+        else sb_puts(b, "[]");
+        sb_puts(b, "}");
+        return;
+    }
+#ifdef PVS_REMOTE
+    if (!R.running) { r_error(b, status, 409, "Remote access is not on (remote_access = 1 in pvsapp.ini)."); return; }
+    if (!strcmp(what, "invite")) {
+        if (!r_token_ok(r)) { r_error(b, status, 403, "missing or wrong token"); return; }
+        APP_LOCK(&g_state_lock);
+        pvs_remote_random(24, R.secret, sizeof R.secret);
+        R.secret_until = (int64_t)time(NULL) + R_INVITE_S;
+        sb_puts(b, "{");
+        j_kv_s(b, "secret", R.secret, 1);
+        sb_printf(b, "\"valid_s\":%d}", R_INVITE_S);
+        APP_UNLOCK(&g_state_lock);
+        return;
+    }
+    if (!strcmp(what, "pair")) {
+        char pub[64] = "", name[64] = "", mac[96] = "";
+        http_query_str(r, "pub", pub, sizeof pub);
+        http_query_str(r, "name", name, sizeof name);
+        http_query_str(r, "mac", mac, sizeof mac);
+        for (char *p = name; *p; p++) if ((unsigned char)*p < 32 || *p == '"' || *p == '\\') *p = ' ';
+        if (strlen(pub) != 44 || pub[43] != '=' || strspn(pub, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != 44) {
+            r_error(b, status, 400, "bad public key");
+            return;
+        }
+        APP_LOCK(&g_state_lock);
+        int ok = R.secret[0] && (int64_t)time(NULL) < R.secret_until && pvs_remote_mac_ok(R.secret, pub, mac);
+        if (ok) R.secret[0] = 0;   /* one phone per code */
+        APP_UNLOCK(&g_state_lock);
+        if (!ok) {
+            r_error(b, status, 403, "This pairing code is wrong or has expired. Make a new one on the dashboard.");
+            return;
+        }
+        char ip[16] = "", when[32];
+        iso_from_unix(time(NULL), when, sizeof when, 1);
+        APP_LOCK(&g_dbw_lock);
+        sqlite3_stmt *st = prep(g_dbw, "SELECT tunnel_ip FROM remote_peers WHERE public_key = ?1");
+        if (st) {
+            bind_s(st, 1, pub);
+            if (sqlite3_step(st) == SQLITE_ROW) snprintf(ip, sizeof ip, "%s", (const char *)sqlite3_column_text(st, 0));
+            sqlite3_finalize(st);
+        }
+        for (int n = 2; !ip[0] && n < 255; n++) {
+            char cand[16];
+            snprintf(cand, sizeof cand, "10.77.0.%d", n);
+            int used = 0;
+            st = prep(g_dbw, "SELECT 1 FROM remote_peers WHERE tunnel_ip = ?1");
+            if (st) { bind_s(st, 1, cand); used = sqlite3_step(st) == SQLITE_ROW; sqlite3_finalize(st); }
+            if (!used) snprintf(ip, sizeof ip, "%s", cand);
+        }
+        int saved = 0;
+        if (ip[0] && (st = prep(g_dbw, "INSERT INTO remote_peers(public_key, tunnel_ip, name, paired_at) VALUES(?1, ?2, ?3, ?4)"
+                                       " ON CONFLICT(public_key) DO UPDATE SET name = excluded.name, paired_at = excluded.paired_at"))) {
+            bind_s(st, 1, pub); bind_s(st, 2, ip); bind_s(st, 3, name[0] ? name : "Phone"); bind_s(st, 4, when);
+            saved = sqlite3_step(st) == SQLITE_DONE;
+            sqlite3_finalize(st);
+        }
+        APP_UNLOCK(&g_dbw_lock);
+        if (!saved) { r_error(b, status, 500, ip[0] ? "could not save the phone" : "no free tunnel address (253 phones)"); return; }
+        r_reload_peers();
+        LOG_INFO("Remote access: paired \"%s\" as %s", name[0] ? name : "Phone", ip);
+        sb_printf(b, "{\"api\":%d,", MOBILE_API_VERSION);
+        j_kv_s(b, "server_public_key", R.pub, 1);
+        j_kv_s(b, "tunnel_ip", ip, 1);
+        j_kv_s(b, "name", mdns_instance_name()[0] ? mdns_instance_name() : NULL, 1);
+        sb_printf(b, "\"port\":%d,\"endpoints\":", CFG.remote_port);
+        r_endpoints(b);
+        sb_puts(b, "}");
+        return;
+    }
+    if (!strcmp(what, "remove")) {
+        char pub[64] = "";
+        if (!r_token_ok(r)) { r_error(b, status, 403, "missing or wrong token"); return; }
+        http_query_str(r, "pub", pub, sizeof pub);
+        APP_LOCK(&g_dbw_lock);
+        int n = 0;
+        sqlite3_stmt *st = prep(g_dbw, "SELECT count(*) FROM remote_peers WHERE public_key = ?1");
+        if (st) { bind_s(st, 1, pub); if (sqlite3_step(st) == SQLITE_ROW) n = (int)sqlite3_column_int64(st, 0); sqlite3_finalize(st); }
+        if (n && (st = prep(g_dbw, "DELETE FROM remote_peers WHERE public_key = ?1"))) { bind_s(st, 1, pub); sqlite3_step(st); sqlite3_finalize(st); }
+        APP_UNLOCK(&g_dbw_lock);
+        r_reload_peers();
+        if (n) LOG_INFO("Remote access: removed a phone");
+        sb_printf(b, "{\"removed\":%d}", n);
+        return;
+    }
+#else
+    if (!strcmp(what, "invite") || !strcmp(what, "pair") || !strcmp(what, "remove")) {
+        r_error(b, status, 409, "This pvsapp was built without remote access.");
+        return;
+    }
+#endif
+    r_error(b, status, 404, "unknown endpoint");
+}

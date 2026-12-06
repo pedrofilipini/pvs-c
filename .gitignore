@@ -8,3 +8,6 @@ pvsapp.ini
 *.db-wal
 *.log
 pvs-cookie.txt
+
+# remote access: the server's WireGuard private key
+*.key

@@ -1,0 +1,252 @@
+package org.pvsc.solar.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.pvsc.solar.data.Found
+import org.pvsc.solar.data.normalizeAddress
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+
+/** What Settings shows about remote access. */
+data class RemoteInfo(val name: String?, val pairedAt: Long, val endpoints: List<String>, val viaInternet: Boolean)
+
+/**
+ * First start (and Settings): which collector to use. The phone looks for pvsapp on the network
+ * by itself ([discover]); the address can also be typed, or come from the dashboard's QR code
+ * ([offered], shown for the user to confirm). [connect] tries an address and returns null when
+ * it worked, or what went wrong.
+ */
+@Composable
+fun SetupScreen(
+    current: String?,
+    contentPadding: PaddingValues,
+    connect: suspend (String) -> String?,
+    onDone: (() -> Unit)?,
+    appVersion: String,
+    discover: () -> Flow<Found>,
+    themeMode: ThemeMode = ThemeMode.System,
+    onThemeMode: (ThemeMode) -> Unit = {},
+    offered: String? = null,
+    onDismissOffer: () -> Unit = {},
+    remote: RemoteInfo? = null,
+    onForgetRemote: () -> Unit = {},
+) {
+    var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    /** the address being tried, to show a spinner next to it */
+    var trying by rememberSaveable { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableIntStateOf(0) }
+    var searching by remember { mutableStateOf(false) }
+    val found = remember { mutableStateListOf<Found>() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(search) {
+        searching = true
+        found.clear()
+        runCatching {
+            withTimeoutOrNull(10_000) {
+                discover().collect { f -> if (found.none { it.address == f.address }) found += f }
+            }
+        }
+        searching = false
+    }
+
+    fun go(base: String) {
+        trying = base
+        error = null
+        scope.launch {
+            error = connect(base)
+            trying = null
+            if (error == null) onDone?.invoke()
+        }
+    }
+    fun goTyped() {
+        val base = normalizeAddress(text)
+        if (base == null) { error = "That doesn't look like an address. Example: 192.168.1.20:8080"; return }
+        go(base)
+    }
+    val busy = trying != null
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(if (current == null) "Connect to your solar collector" else "Collector", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+
+        if (offered != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Connect to ${offered.removePrefix("http://")}?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("This address came from a link, such as the QR code on your collector's dashboard.", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { go(offered) }, enabled = !busy) { Text("Connect") }
+                        if (trying == offered) { Spacer(Modifier.width(14.dp)); CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onDismissOffer) { Text("Not now") }
+                    }
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("On your network", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (searching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else TextButton(onClick = { search++ }) { Text("Search again") }
+                }
+                found.forEach { f ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                f.address.removePrefix("http://") + if (f.address == current) " · connected" else "",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (trying == f.address) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        else Button(onClick = { go(f.address) }, enabled = !busy) { Text(if (f.address == current) "Use" else "Connect") }
+                    }
+                }
+                if (found.isEmpty()) {
+                    Text(
+                        if (searching) "Looking for pvsapp on this Wi‑Fi…"
+                        else "Nothing found. The phone must be on the same Wi‑Fi as the computer running pvsapp, and pvsapp must let " +
+                            "phones connect (on Windows: tick \"Let phones and other computers on my network open the dashboard\" in its Settings). " +
+                            "You can also type the address below: it's shown on the dashboard's System tab.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Text("Or type the address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it; error = null },
+            label = { Text("Address") },
+            placeholder = { Text("192.168.1.20:8080") },
+            singleLine = true,
+            isError = error != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onGo = { if (!busy) goTyped() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { goTyped() }, enabled = !busy && text.isNotBlank()) { Text("Connect") }
+            if (busy && trying == normalizeAddress(text)) {
+                Spacer(Modifier.width(14.dp))
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            }
+            if (onDone != null && current != null) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDone) { Text("Cancel") }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ThemeMode.entries.forEachIndexed { i, m ->
+                        SegmentedButton(
+                            selected = themeMode == m,
+                            onClick = { onThemeMode(m) },
+                            shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                        ) { Text(m.label, maxLines = 1) }
+                    }
+                }
+                Text("Auto follows the phone's dark mode. Day and Night stay as chosen, also the next time the app opens.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Give that computer a fixed address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Routers can hand out a different address after a restart, and then the app can't find the collector. " +
+                        "In your router's settings, reserve the current address for the computer running pvsapp " +
+                        "(look for \"DHCP reservation\", \"static lease\" or \"fixed IP\"). Do the same for your PVS.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Away from home", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (remote == null) {
+                    Text(
+                        "To see your solar data away from home too, pair this phone with the collector, once, on the home Wi‑Fi: " +
+                            "open the dashboard on a computer, go to System › Away from home › Add a phone, and scan the code " +
+                            "with this phone's camera.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    var confirmForget by remember { mutableStateOf(false) }
+                    Text(
+                        (if (remote.viaInternet) "Connected over the internet now. " else "Set up. ") +
+                            "When the home network can't be reached, the app connects to " +
+                            (remote.name ?: "your collector") + " over the internet, through an encrypted tunnel. " +
+                            (if (remote.endpoints.isEmpty()) "The collector doesn't know your home's internet address yet; see the dashboard's System tab."
+                            else "Home's internet address: ${remote.endpoints.joinToString(", ")}."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!confirmForget) TextButton(onClick = { confirmForget = true }, contentPadding = PaddingValues(0.dp)) { Text("Stop using it on this phone") }
+                    else {
+                        Text(
+                            "Also remove this phone on the dashboard (System › Away from home), so its key stops working there too.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onForgetRemote(); confirmForget = false }) { Text("Stop") }
+                            TextButton(onClick = { confirmForget = false }) { Text("Cancel") }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Version $appVersion", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

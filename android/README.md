@@ -1,0 +1,207 @@
+# Solar: the Android app
+
+A phone app for pvsapp. It shows what matters at a glance: how much the panels are producing
+right now, whether anything is wrong, how today compares with yesterday, and the history. It
+draws its own screens for a phone instead of showing the web dashboard.
+
+Status: **version 0.3.0.** Works on the home network, and away from home once the phone is
+paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
+see [Away from home](#away-from-home).
+
+| Now | History | One day | Panels |
+|---|---|---|---|
+| ![Now](docs/screenshots/now.png) | ![History](docs/screenshots/history.png) | ![One day](docs/screenshots/day.png) | ![Panels](docs/screenshots/panels.png) |
+
+| First start | Night mode | Night mode | Icon |
+|---|---|---|---|
+| ![Setup](docs/screenshots/setup.png) | ![Now, night](docs/screenshots/now-dark.png) | ![One day, night](docs/screenshots/day-night.png) | ![Icon](docs/screenshots/icon.png) |
+
+*A made-up site (16 panels, one silent), not a real installation: see [Screenshots](#screenshots).*
+
+## What it shows
+
+**Now** (opens here), from top to bottom:
+
+* **Alerts**, only when something needs attention: the collector can't reach the PVS, panels not
+  reporting, or no production at a time of day when there was some yesterday. They come from
+  pvsapp (`alerts` in the API), so every app and version shows the same ones.
+* **Solar right now** in large type, how much of the system's capacity that is, and one plain
+  sentence about where the power goes ("Solar covers everything your home uses and sends 2.4 kW
+  to the grid").
+* **Home** and **grid** (sending or buying) right now.
+* **Today:** energy produced and used, compared with yesterday *up to the same time of day*, and
+  a chart of today's production and home use with yesterday's production as a dashed line.
+* **Panels:** how many are reporting, one dot per panel. Tap for the Panels tab.
+* **Solar produced this month, this year and since install**, each with its unit (kWh, or MWh
+  from 10,000 kWh up).
+
+**History:** 30 days, 24 months or every year as bars (solar) with a blue mark for home use.
+It opens on the latest days or months; **‹ ›** step back and forward a whole range, and tapping
+the dates opens a picker where you choose a day (or month) and whether it is the **first** or
+the **last** of the range. Tap a bar for its numbers; the list below gives every period, with
+the best one marked. Months combine SunStrong's export with pvsapp's own readings, the same way
+the dashboard does. Days the collector wasn't running stay empty.
+
+**One day** (tap a day in the list, or *Each panel on this day* under a selected bar): the
+day's totals and curve, then every panel: its power through the day as one line per panel, the
+roof map coloured by that day's energy, and the panels ranked. Tap a line, a panel on the roof
+or in the list to pick it out: its line turns bold and its energy and peak are shown. Needs
+pvsapp with `/api/mobile/day` (December 2026 or later).
+
+**Panels:** the roof map from `panel_layout` (see [docs/APP.md](../docs/APP.md#roof-map-panel_layout)),
+each panel coloured by today's energy, silent panels outlined in red. Tap a panel for its
+details. Below: every panel ranked by today's energy, with its share of the middle panel's (a
+panel well below the others is flagged).
+
+The top bar shows whether the data is live (refreshed every 10 seconds) or, when the collector
+can't be reached, how old the data on screen is. Pull down to refresh.
+
+**Settings** (the gear): the collector, and **Appearance**: *Auto* follows the phone's dark
+mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the app opens the
+same way next time.
+
+## Install
+
+1. Get `app-debug.apk`: build it (below) or take it from a release. Easiest for others in the
+   home: copy it into pvsapp's `web` folder as `solar.apk`; the page the dashboard's QR code
+   opens then offers it for download.
+2. Copy it to the phone and open it. Android asks to allow installing apps from that source
+   (Files, Chrome, …) the first time.
+3. Open **Solar**. On the home Wi‑Fi it finds pvsapp by itself and lists it under **On your
+   network**: tap **Connect**. Or scan the QR code on the dashboard's System tab with the
+   phone's camera and tap *Open in the Solar app*, or type the address (for example
+   `192.168.1.20:8080`; `:8080` is added if you leave it out). See
+   [docs/APP.md](../docs/APP.md#phone-app).
+
+The app installs as `org.pvsc.solar`. Version 0.1.0 had another id: uninstall that one first.
+
+The phone must be able to reach pvsapp: on the same Wi-Fi, with `http_bind = 0.0.0.0` in
+`pvsapp.ini` (the Linux and macOS default; on Windows tick *Let phones and other computers on my
+network open the dashboard* in Settings).
+
+**Give the computer running pvsapp, and the PVS, a fixed address** in your router (a "DHCP
+reservation"). Otherwise the router may hand out a new address after a restart and the app (and
+pvsapp) can't find them anymore.
+
+The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
+it says so.
+
+## Away from home
+
+1. Turn on remote access in pvsapp (`remote_access = 1` in `pvsapp.ini`, see
+   [docs/APP.md](../docs/APP.md#remote-access)). The router must let UDP port 51820 in: pvsapp
+   asks it to (UPnP), or forward it by hand.
+2. With the phone on the home Wi‑Fi: dashboard › *System* › *Away from home* › **Add a phone**,
+   scan the QR code with the phone's camera, tap **Set up in the Solar app**, confirm in the app.
+3. That's all. Whenever the home address doesn't answer, the app goes through the tunnel; the
+   status line then says *Live via internet*. While away it tries the home address again about
+   once a minute, so it switches back by itself.
+
+The phone makes its own key, which never leaves it (the app is excluded from backups). The
+tunnel runs only while the app is on screen; it reaches the dashboard read-only. Settings shows
+whether it is set up and can stop it; remove the phone on the dashboard too.
+
+| Settings, paired |
+|---|
+| <img src="docs/screenshots/settings-remote.png" width="260"> |
+
+## How it works
+
+* **One request for the Now screen:** `GET /api/mobile/summary` (live power, energy for today,
+  yesterday, this month and year, today's and yesterday's curves, every panel and the alerts,
+  ~8 KB). History uses `GET /api/energy/monthly`. Both are described in
+  [docs/APP.md](../docs/APP.md#json-api).
+* **Only while open:** it refreshes every 10 seconds while the app is on screen and stops when
+  it isn't. Nothing runs in the background.
+* **Last data kept:** the last answers are stored on the phone, so the app opens with data even
+  when the collector can't be reached, marked with its age.
+* **No accounts, no analytics, no outside servers:** the app talks only to your pvsapp, at home
+  or through the WireGuard tunnel to it. Its only permission is Internet access.
+* **Compatibility:** the summary carries `"api": 1`. pvsapp raises it only for changes an older
+  app can't handle; the app tells the user to update when it sees a higher number.
+
+## Build
+
+Needs a JDK 17 or later (21 recommended) and the Android SDK (platform 36). Android Studio has
+both; without it, the command-line tools are enough:
+
+1. JDK: for example Eclipse Temurin 21 (`winget install EclipseAdoptium.Temurin.21.JDK` on
+   Windows). Set `JAVA_HOME` to it.
+2. Android SDK: unpack Google's *command-line tools* into `<sdk>/cmdline-tools/latest`, then
+   `sdkmanager --sdk_root=<sdk> "platform-tools" "platforms;android-36" "build-tools;36.0.0"`
+   (it asks you to accept the Android SDK license).
+3. Tell the build where the SDK is: a file `android/local.properties` with
+   `sdk.dir=C\:/Android/sdk` (your path; this file is not committed).
+
+Then, in this folder:
+
+```
+gradlew assembleDebug          (Windows)      ./gradlew assembleDebug     (Linux, macOS)
+```
+
+The APK is `app/build/outputs/apk/debug/app-debug.apk`. Install it on a phone connected by USB
+(with USB debugging on) with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+The first build downloads Gradle and the libraries (a few hundred MB, cached afterwards).
+
+### Tests
+
+```
+gradlew testDebugUnitTest
+```
+
+Runs on the PC, no phone needed: parses pvsapp answers for a made-up site (`Fixtures.kt`: the same format as
+`/api/mobile/summary` and `/api/energy/monthly`, no real data) and checks address handling, and
+draws every screen once.
+
+### Screenshots
+
+```
+gradlew testDebugUnitTest --tests "*ScreenshotTest*" -Droborazzi.test.record=true --rerun
+```
+
+Redraws `docs/screenshots/*.png` from the made-up site in `app/src/test/.../data/Fixtures.kt` with
+Robolectric and Roborazzi, without a phone. Keep real data out of the tests and screenshots: if
+the API changes, change `Fixtures.kt` to match rather than pasting answers from your own pvsapp.
+
+## Files
+
+```
+android/
+  app/build.gradle.kts           app id, versions, dependencies
+  app/src/main/
+    AndroidManifest.xml
+    java/org/pvsc/solar/
+      MainActivity.kt            tabs, top bar with the live status, pull to refresh, pvsc://connect links
+      MainViewModel.kt           address, refresh every 10 s while open, data and settings kept on the phone
+      data/Models.kt             the API's data and how it's read (summary, history, one day)
+      data/Client.kt             HTTP GET to pvsapp; turns what the user typed into an address
+      data/Discovery.kt          finds pvsapp on the network (Android's NsdManager, _pvsapp._tcp)
+      data/Remote.kt             remote access: the pairing kept on the phone, starting the tunnel
+      ui/NowScreen.kt            Now tab
+      ui/HistoryScreen.kt        History tab, with the range picker
+      ui/DayScreen.kt            one day: curve, each panel's power, roof, ranking
+      ui/PanelsScreen.kt         Panels tab (roof map, ranking, panel details)
+      ui/Roof.kt                 the roof map, shared by the Panels tab and the day screen
+      ui/SetupScreen.kt          first start and Settings: the collector, appearance
+      ui/Charts.kt               day curve, panel curves, history bars (drawn directly, no chart library)
+      ui/Format.kt               numbers, dates, the plain-language sentences
+      ui/Theme.kt                colours (amber = solar, blue = home, green = sent, violet = bought)
+    res/                         icon (pvsapp's sunrise), theme, network security config
+  app/libs/solar-remote.aar      the WireGuard tunnel (Go, built from ../remote/mobile, see ../remote/README.md)
+  app/src/test/                  unit and screenshot tests, made-up test data (Fixtures.kt)
+  docs/screenshots/              images used in this README
+```
+
+Versions: Android Gradle Plugin 8.13, Gradle 8.14.3, Kotlin 2.2, Jetpack Compose (BOM 2025.10),
+compile and target SDK 36, minimum SDK 26 (Android 8.0). No libraries beyond AndroidX, Compose
+and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use remote access).
+
+## Not done yet
+
+* **Remote access:** not yet tested from outside a real home network; no NAT-PMP/PCP or IPv6
+  yet (UPnP or a manual port forward only).
+* **Release builds** signed with a real key, and publishing (GitHub releases, then Google Play).
+* **Home-screen widget** and **notifications** for alerts (checked when the app connects; no
+  push service, so no Google dependency).
+* **iPhone** app (later, in `ios/`).

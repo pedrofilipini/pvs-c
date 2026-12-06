@@ -38,8 +38,22 @@ $(B)/%.o: %.c $(HEADERS) | $(B)
 $(B)/libpvs.a: $(LIBOBJ)
 	ar rcs $@ $^
 
-$(B)/pvsapp: pvsapp.c httpd.c $(B)/libpvs.a $(HEADERS)
-	$(CC) $(CFLAGS) pvsapp.c httpd.c $(B)/libpvs.a -lsqlite3 $(LDLIBS) -o $@
+# Remote access for the phone app (WireGuard, ../remote) is written in Go. With Go installed
+# (go on the PATH or in /usr/local/go) it is built in; without it, or with REMOTE=0, pvsapp
+# is built without remote access.
+GO      ?= $(shell command -v go 2>/dev/null || ls /usr/local/go/bin/go 2>/dev/null)
+REMOTE  ?= $(if $(GO),1,0)
+ifeq ($(REMOTE),1)
+REMOTE_LIB    = $(B)/libpvsremote.a
+REMOTE_CFLAGS = -DPVS_REMOTE -I$(B)
+REMOTE_LIBS   = $(REMOTE_LIB) -ldl
+endif
+
+$(B)/libpvsremote.a: $(wildcard ../remote/*/*.go) ../remote/go.mod ../remote/go.sum | $(B)
+	cd ../remote && CGO_ENABLED=1 $(GO) build -buildmode=c-archive -trimpath -ldflags="-s -w" -o $(abspath $@) ./capi
+
+$(B)/pvsapp: pvsapp.c httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc $(REMOTE_LIB)
+	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) -lsqlite3 $(LDLIBS) -o $@
 
 $(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a
 	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
