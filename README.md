@@ -180,6 +180,11 @@ android/               ANDROID APP ("Solar", Kotlin + Jetpack Compose) -> androi
   device on your network. The Linux and macOS versions open it to your network by default (`0.0.0.0`),
   so your phone can reach it: never forward its port to the internet.
 
+## Support this project
+
+pvs-c is free and stays free. If you like it and want to support my work, you can send a
+donation on Venmo: [`@Pedro-F-Santos`](https://venmo.com/u/Pedro-F-Santos). Thank you!
+
 ## License
 
 Copyright (C) 2026 the pvs-c authors. This project is free software under the
