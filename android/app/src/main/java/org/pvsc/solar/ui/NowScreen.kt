@@ -108,10 +108,13 @@ private fun HeroCard(s: Summary) {
 
 @Composable
 private fun FlowRow(s: Summary) {
+    val measured = homeMeasured(s.live)
     val g = s.live?.gridKw
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatTile("Home is using", kw(s.live?.homeKw) + " kW", Pal.home, Modifier.weight(1f))
+        if (measured) StatTile("Home is using", kw(s.live?.homeKw) + " kW", Pal.home, Modifier.weight(1f))
+        else StatTile("Home is using", "–", Pal.home, Modifier.weight(1f), sub = "not measured")
         when {
+            !measured -> StatTile("Grid", "–", MaterialTheme.colorScheme.outline, Modifier.weight(1f), sub = "needs a home-use meter")
             g == null -> StatTile("Grid", "–", MaterialTheme.colorScheme.outline, Modifier.weight(1f))
             g < -0.005 -> StatTile("Sending to grid", kw(-g) + " kW", Pal.export, Modifier.weight(1f))
             g > 0.005 -> StatTile("Buying from grid", kw(g) + " kW", Pal.import, Modifier.weight(1f))
@@ -158,8 +161,10 @@ private fun TodayCard(s: Summary) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Home used", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(kwh(s.today?.homeKwh), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    s.today?.gridKwh?.let { g ->
+                    val home = homeKwhMeasured(s.today?.solarKwh, s.today?.homeKwh)
+                    Text(kwh(home), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    if (home == null && s.today != null) Text("not measured", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (home != null) s.today?.gridKwh?.let { g ->
                         Text(
                             if (g < 0) "${kwh(-g)} more than it used" else "${kwh(g)} bought from the grid",
                             style = MaterialTheme.typography.bodySmall, color = if (g < 0) Pal.export else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -55,6 +55,7 @@ import org.pvsc.solar.data.Summary
 import org.pvsc.solar.data.parseSummary
 import org.pvsc.solar.ui.Pal
 import org.pvsc.solar.ui.ThemeMode
+import org.pvsc.solar.ui.homeMeasured
 import org.pvsc.solar.ui.kw
 import org.pvsc.solar.ui.kwh
 import androidx.glance.color.ColorProvider as DayNight
@@ -272,7 +273,7 @@ internal fun CurveContent(d: WidgetData) {
         // bottom: home use in the blue of its line, so it also explains the chart; time and ⟳
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (l?.homeKw == null) "" else "Home ${kw(l.homeKw)} kW",
+                if (!homeMeasured(l)) "" else "Home ${kw(l?.homeKw)} kW",
                 style = TextStyle(color = col.home, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),

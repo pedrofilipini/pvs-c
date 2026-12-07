@@ -41,10 +41,25 @@ fun ago(seconds: Long): String = when {
     else -> "${seconds / 86400} days ago"
 }
 
+/**
+ * False when this system has no consumption meter: home use is then missing, or reads 0 W
+ * with the grid also at 0 W while solar produces, which can't happen (the power has to go
+ * somewhere). Home and grid figures are meaningless then, so the app shows "–" for both.
+ */
+fun homeMeasured(l: Live?): Boolean {
+    val h = l?.homeKw ?: return false
+    return !((l.solarKw ?: 0.0) > 0.05 && abs(h) < 0.01 && abs(l.gridKw ?: 0.0) < 0.01)
+}
+
+/** Today's home use, or null when it wasn't measured (missing, or 0 while solar produced). */
+fun homeKwhMeasured(solarKwh: Double?, homeKwh: Double?): Double? =
+    if (homeKwh == null || (homeKwh < 0.01 && (solarKwh ?: 0.0) > 0.1)) null else homeKwh
+
 /** One plain sentence about what is happening right now. */
 fun headline(l: Live?): String {
     if (l == null) return "Waiting for live data from your solar system…"
     val s = l.solarKw ?: 0.0
+    if (!homeMeasured(l)) return if (s < 0.01) "Not producing right now." else "Producing ${kw(s)} kW. This system doesn't measure home use."
     val h = l.homeKw ?: 0.0
     val g = l.gridKw ?: 0.0
     return when {

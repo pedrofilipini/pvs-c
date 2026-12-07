@@ -394,7 +394,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
             <div class="stats">
               <div><b id="k-peak">–</b>peak today</div>
               <div><b id="k-today">–</b>produced today</div>
-              <div><b id="k-cap">–</b>system size</div>
+              <div><b id="k-cap">–</b><span id="k-cap-l">system size</span></div>
             </div>
           </div>
           <svg class="gauge" id="gauge" viewBox="0 0 190 112"></svg>
@@ -443,6 +443,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
 
   <!-- ===================== PANELS ===================== -->
   <section class="view" id="v-panels">
+    <div id="pan-empty"></div>
     <div class="row2 pair">
       <section class="card">
         <div class="card-h"><div class="t"><h2>Energy today by panel</h2><p class="sub">Sum of each panel's 5‑minute reports since midnight, most first. Panels without data are at the bottom.</p></div><div class="ctrls"><button class="btn-sm" id="p-csv" title="Download each panel's energy per day as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div></div>
@@ -749,14 +750,18 @@ function hBars(el, { rows, unit, color, d = 2, onClick }) {
   if (onClick) el.querySelectorAll(".hb").forEach(n => n.onclick = () => rows[+n.dataset.i].sn && onClick(rows[+n.dataset.i].sn));
 }
 
-function spark(pts, { color, h = 36, area = true, vmax, zero = false } = {}) {
+function spark(pts, { color, h = 36, area = true, vmax, zero = false, gap = Infinity } = {}) {
   if (!pts || pts.filter(p => p[1] != null).length < 2) return `<svg class="spark" viewBox="0 0 100 ${h}" preserveAspectRatio="none"></svg>`;
   const v = pts.map(p => p[1]).filter(x => x != null), t0 = pts[0][0], t1 = pts.at(-1)[0];
   const hi = vmax ?? Math.max(0.001, ...v), lo = Math.min(0, ...v);
   const X = t => ((t - t0) / (t1 - t0 || 1) * 100).toFixed(2), Y = x => (h - 1.5 - (x - lo) / (hi - lo || 1) * (h - 3)).toFixed(2);
-  let d = ""; for (const p of pts) if (p[1] != null) d += (d ? "L" : "M") + X(p[0]) + "," + Y(p[1]);
+  /* a gap longer than `gap` seconds (the collector was off) breaks the line instead of bridging it */
+  const segs = []; let prev = null;
+  for (const p of pts) if (p[1] != null) { if (!prev || p[0] - prev > gap) segs.push([]); segs.at(-1).push(p); prev = p[0]; }
+  const line = s => s.map((p, i) => (i ? "L" : "M") + X(p[0]) + "," + Y(p[1])).join("");
+  const d = segs.map(line).join("");
   const id = "sg" + (++gid);
-  const fill = area ? `<defs>${gradDef(id, color, .38)}</defs><path d="${d}L${X(t1)},${Y(lo)}L${X(t0)},${Y(lo)}Z" fill="url(#${id})"/>` : "";
+  const fill = area ? `<defs>${gradDef(id, color, .38)}</defs><path d="${segs.map(s => line(s) + `L${X(s.at(-1)[0])},${Y(lo)}L${X(s[0][0])},${Y(lo)}Z`).join("")}" fill="url(#${id})"/>` : "";
   const z = zero && lo < 0 ? `<line x1="0" x2="100" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>` : "";
   return `<svg class="spark" viewBox="0 0 100 ${h}" preserveAspectRatio="none">${fill}${z}<path d="${d}" fill="none" stroke="${color}" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
@@ -1269,6 +1274,8 @@ function panelToday() {
   for (const [d, sn, kwh] of DAILY?.panels || []) if (d === k) out[sn] = kwh;
   return out;
 }
+/* true when the size comes from the PVS's panel model, false when it is the 345 W guess */
+const capacityKnown = () => /-(\d{3})-/.test(STATE?.registered_inverters?.[0]?.panel || "");
 function capacityKw() {
   const m = (STATE?.registered_inverters?.[0]?.panel || "").match(/-(\d{3})-/);
   const w = m ? +m[1] : 345, n = Math.max(STATE?.config.expected_panels || 0, (STATE?.registered_inverters || []).length);
@@ -1293,6 +1300,8 @@ async function loadState() {
   const err = s.collector.last_error;
   $("banner").innerHTML = !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
   if (TAB === "overview") { renderKpis(); renderPanelMap(); }
+  $("pan-empty").innerHTML = s.collector.updated_at && !allPanels().length
+    ? `<div class="banner"><b>The PVS hasn't listed any panels.</b> Per-panel data needs microinverters that are registered on the PVS. Systems with one central (string) inverter only report total production, and a replacement PVS may need its installer to register the panels again. Solar production and the other tiles still work. If your system has no per-panel inverters, set <code>expected_panels = 0</code> in <code>pvsapp.ini</code> and restart the app.</div>` : "";
   if (TAB === "panels") { renderTemps(); if (HEALTH && !$("tb-health").innerHTML) renderHealth(); }   /* health data may arrive before the panel list */
   if (TAB === "system") { renderMeters(); renderSystem(); }
   if ($("dlg").open && dlgSn) renderDlgInfo(dlgSn);
@@ -1305,14 +1314,29 @@ function renderKpis() {
   const live = s.live, cap = capacityKw();
   if (live) {
     $("k-pv").innerHTML = kW(live.pv_p);
-    $("k-pv-f").textContent = live.pv_p > 0.01 ? `${fmt((live.pv_p || 0) / ((live.site_load_p || 0.001)), 1)}× what the home is using` : "not producing right now";
-    $("gauge").innerHTML = gauge((live.pv_p || 0) / cap);
+    /* home use comes from the consumption meter, which many installs don't have: site_load_p is then
+       null, or 0 W with the grid also at 0 W while solar produces, which can't happen (the power has
+       to go somewhere). A real home never draws 0 W, so under 50 W the ratio means nothing: no
+       "3,405.7×" from a near-zero divisor. */
+    const pv = live.pv_p || 0;
+    const hasHome = live.site_load_p != null && !(pv > 0.05 && Math.abs(live.site_load_p) < 0.01 && Math.abs(live.net_p || 0) < 0.01);
+    const home = hasHome ? live.site_load_p : null;
+    $("k-pv-f").textContent = pv <= 0.01 ? "not producing right now"
+      : !hasHome ? "home use isn't measured on this system"
+      : home < 0.05 ? "home use reads almost 0 W right now"
+      : pv / home >= 100 ? "far more than the home is using"
+      : `${fmt(pv / home, pv / home >= 10 ? 0 : 1)}× what the home is using`;
+    $("gauge").innerHTML = gauge(pv / cap);
     $("k-cap").textContent = fmt(cap, 2) + " kW";
-    $("k-load").innerHTML = kW(live.site_load_p);
-    const net = live.net_p ?? 0;
-    $("k-net").innerHTML = kW(Math.abs(net));
-    $("k-net-l").textContent = net < -0.005 ? "Exporting to grid" : net > 0.005 ? "Importing from grid" : "Grid";
-    $("k-net-f").innerHTML = net < -0.005 ? "↗ surplus solar going out" : net > 0.005 ? "↙ home drawing from the grid" : "balanced";
+    $("k-cap-l").textContent = capacityKnown() ? "system size" : "system size (estimated)";
+    $("k-load").innerHTML = kW(home);
+    $("k-load-f").textContent = hasHome ? " " : "no home-use meter";
+    /* without a consumption meter the PVS can't know the grid flow: its net_p then reads 0, which
+       is not "balanced". Only trust net_p alongside a home reading. */
+    const net = hasHome ? live.net_p : null;
+    $("k-net").innerHTML = net == null ? "–" : kW(Math.abs(net));
+    $("k-net-l").textContent = net == null ? "Grid" : net < -0.005 ? "Exporting to grid" : net > 0.005 ? "Importing from grid" : "Grid";
+    $("k-net-f").innerHTML = net == null ? "needs a home-use meter" : net < -0.005 ? "↗ surplus solar going out" : net > 0.005 ? "↙ home drawing from the grid" : "balanced";
     $("k-life").innerHTML = live.pv_en >= 1000 ? fmt(live.pv_en / 1000, 2) + "<small>MWh</small>" : fmt(live.pv_en, 0) + "<small>kWh</small>";
   }
   const ps = allPanels(), on = ps.filter(p => p.inv).length, exp = Math.max(s.config.expected_panels, ps.length);
@@ -1320,19 +1344,23 @@ function renderKpis() {
   $("k-panels-f").innerHTML = on < exp ? `<span class="status" style="color:var(--text-secondary)"><span style="color:var(--serious)">▲</span>${exp - on} not reporting · <a href="#faq" style="color:inherit">why?</a></span>` : "all reporting";
   $("k-pdots").innerHTML = ps.map(p => `<i class="${p.inv ? "" : "off"}" title="${esc(p.sn)}"></i>`).join("") + Array(Math.max(0, exp - ps.length)).fill('<i class="off"></i>').join("");
   // sparks + today stats from 24 h of live data
-  const rows = LIVE24?.rows || [];
-  $("k-pv-spark").innerHTML = spark(rows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60 });
-  $("k-load-spark").innerHTML = spark(rows.map(r => [r[0], r[3]]), { color: css("--series-2") });
-  $("k-net-spark").innerHTML = spark(rows.map(r => [r[0], r[2]]), { color: css("--series-3"), area: false, zero: true });
+  const rows = LIVE24?.rows || [], sgap = (LIVE24?.bucket || 300) * 6;
+  /* no home readings at all (no consumption meter): no home or grid line either, not a flat 0 */
+  const metered = rows.some(r => r[3] != null && Math.abs(r[3]) >= 0.01);
+  $("k-pv-spark").innerHTML = spark(rows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60, gap: sgap });
+  $("k-load-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[3]]) : [], { color: css("--series-2"), gap: sgap });
+  $("k-net-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[2]]) : [], { color: css("--series-3"), area: false, zero: true, gap: sgap });
   const m0 = midnight(), today = rows.filter(r => r[0] >= m0 && r[1] != null);
   if (today.length) { const pk = today.reduce((a, b) => b[1] > a[1] ? b : a); $("k-peak").innerHTML = `${fmt(pk[1], 2)} kW <span style="font-size:12px;color:var(--text-muted);font-weight:500">at ${hm(pk[0])}</span>`; }
   const mt = (DAILY?.meter || []).find(r => r[0] === todayKey());
   if (mt) {
     $("k-today").textContent = fmt(mt[1], 1) + " kWh";
-    $("k-home-today").innerHTML = fmt(mt[2], 1) + "<small>kWh</small>";
-    $("k-self").textContent = mt[2] > 0 ? `solar made ${fmt(mt[1] / mt[2], 1)}× that` : " ";
-    const ex = mt[1] - mt[2];
-    $("k-exp-today").innerHTML = (ex >= 0 ? "+" : "−") + fmt(Math.abs(ex), 1) + "<small>kWh</small>";
+    /* null (or 0 while solar produced) without a consumption meter: then there is no net either */
+    const homeKwh = mt[2] != null && !(mt[2] < 0.01 && (mt[1] || 0) > 0.1) ? mt[2] : null;
+    $("k-home-today").innerHTML = homeKwh == null ? "–" : fmt(homeKwh, 1) + "<small>kWh</small>";
+    $("k-self").textContent = homeKwh == null ? "no home-use meter" : homeKwh >= 0.05 && mt[1] != null ? `solar made ${fmt(mt[1] / homeKwh, mt[1] / homeKwh >= 10 ? 0 : 1)}× that` : " ";
+    const ex = mt[1] != null && homeKwh != null ? mt[1] - homeKwh : null;
+    $("k-exp-today").innerHTML = ex == null ? "–" : (ex >= 0 ? "+" : "−") + fmt(Math.abs(ex), 1) + "<small>kWh</small>";
   }
 }
 
@@ -1349,8 +1377,12 @@ function renderLive() {
   const d = LIVE; if (!d) return;
   const pv = [], net = [], load = [];
   for (const [t, a, b, c] of d.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
-  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.bucket * 6, area: true }, { name: "Home", color: css("--series-2"), points: load, gap: d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 }];
-  $("lg-live").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
+  /* without a consumption meter there are no home readings and the grid reads a flat 0: draw neither */
+  const metered = load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
+  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.bucket * 6, area: true }];
+  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap: d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 });
+  $("lg-live").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("")
+    + (metered || !d.rows.length ? "" : `<span class="muted">No home or grid readings in this window (no home-use meter)</span>`);
   lineChart($("ch-live"), { series: ser, zeroLine: true, xDomain: [d.start, d.end] });
   const note = $("live-note");
   if (d.rows.length < 30 && d.prev_latest) note.innerHTML = `${d.rows.length ? "Little" : "No"} data in this window. Earlier history ends ${dt(d.prev_latest)}. <button class="link" id="jump">Show that period</button>`;
