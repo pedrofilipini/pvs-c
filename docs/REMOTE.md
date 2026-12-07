@@ -194,7 +194,8 @@ question below.)
 ## The phone app
 
 **Android first**, native Kotlin: built (December 2026, home network only), see
-[android/README.md](../android/README.md). iPhone later as a separate small app on the same core.
+[android/README.md](../android/README.md). No iPhone app: publishing one needs Apple's paid
+developer account (decided 2026-12-07); iPhone users use the dashboard in Safari.
 
 * **WireGuard core:** wireguard-go with its `tun/netstack` package (in-process TCP/IP stack),
   built with `gomobile`. It opens a local proxy on `127.0.0.1:<random port>` that forwards
@@ -207,8 +208,8 @@ question below.)
   goes to the background. Nothing runs when the app is closed.
 * **Several homes:** keep the design open for more than one paired home (a list), but ship
   with one.
-* **Distribution:** APK on the GitHub releases page first; Google Play later (one-time
-  $25 developer fee). iPhone needs Apple's yearly $99 developer account to publish.
+* **Distribution:** APK on the GitHub releases page only. No Google Play listing (it charges
+  a developer fee; decided 2026-12-07).
 
 ## Security summary
 
@@ -256,4 +257,4 @@ question below.)
    test. APK on GitHub.
 5. **Router and address:** UPnP-IGD / NAT-PMP / PCP (miniupnpc, libnatpmp), CGNAT detection,
    DDNS update URL.
-6. **Windows and macOS** builds of the remote code; then iPhone.
+6. **Windows and macOS** builds of the remote code.

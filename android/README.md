@@ -97,8 +97,8 @@ widgets follow **Appearance** in Settings.
 
 ## Install
 
-The app isn't in the Google Play Store. You download it from this page and install it
-yourself; it takes about two minutes. Needs Android 8.0 or later. [Away from home](#away-from-home)
+The app is a free download from this project's GitHub page, not from an app store: you
+download it and install it yourself; it takes about two minutes. Needs Android 8.0 or later. [Away from home](#away-from-home)
 also needs a 64-bit phone (almost every phone from 2017 on); on an older one the rest of the app
 works.
 
@@ -278,7 +278,8 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 ## Not done yet
 
 * **Remote access:** no NAT-PMP/PCP or IPv6 yet (UPnP or a manual port forward only).
-* **Google Play:** the app is published as a download on GitHub only.
 * **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
   service, so no Google dependency).
-* **iPhone** app (later, in `ios/`).
+
+The app stays a free download from GitHub: no Google Play listing and no iPhone app, since
+both stores charge developers to publish.
