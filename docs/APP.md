@@ -468,6 +468,6 @@ by double-click so it runs on its own. `pvsapp.exe --test-crash` crashes on purp
 | *the login failed* / `PVSAuthenticationError` | Wrong password. Leave it empty to derive it from the serial. |
 | `pvsapp is already running with database …` | Only one pvsapp can use a database at a time, so a second copy exits. The running one keeps collecting; open the dashboard address in the message. |
 | *The dashboard can't use port …* / `Cannot listen on …` | Another program uses the port. Pick another port in Settings (Dashboard tab). In terminal mode, change `http_port`. |
-| `Unauthorized access. Retrying login...` in the log | Normal: the PVS session expired and pvsapp logged in again. |
+| `No PVS session yet, or it expired: logging in` in the log | Normal: pvsapp logs in at the start and again whenever the PVS session expires. (Older versions logged this as the warning `Unauthorized access. Retrying login...`.) |
 | All panels show `error` | Normal at night. |
 | pvsapp stopped with no "Stopping" line in the log | See [Crashes and unexpected stops](#crashes-and-unexpected-stops): a CRASH line names the cause; otherwise it was ended from outside. |

@@ -1,0 +1,21 @@
+# Text files are stored with LF line endings.
+* text=auto
+
+# Windows scripts must have CRLF line endings, also in GitHub's "Download ZIP": cmd.exe can
+# fail to find goto/call labels in a batch file with LF-only line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Scripts run on Linux and macOS must keep LF, whatever core.autocrlf says.
+*.sh      text eol=lf
+Makefile  text eol=lf
+*.service text eol=lf
+*.plist   text eol=lf
+gradlew   text eol=lf
+
+# Binary files: never convert.
+*.png  binary
+*.ico  binary
+*.jar  binary
+*.aar  binary

@@ -5,7 +5,9 @@ rem Usage: build.bat            (from any folder)
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
-set CFLAGS=-D__USE_MINGW_ANSI_STDIO=1 -O2 -Wall -Wextra -Wno-unused-parameter -std=gnu11 -I..\include -I..\src
+rem -Wno-format-truncation: snprintf cutting off a too-long value is intended (newer gcc
+rem warns about every bounded copy)
+set CFLAGS=-D__USE_MINGW_ANSI_STDIO=1 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -std=gnu11 -I..\include -I..\src
 rem the shared library (..\src) plus the Windows network transport (WinHTTP)
 set LIBSRC=..\src\compat.c ..\src\util.c ..\src\json.c ..\src\fcgi.c ..\src\models.c ..\src\updaters.c ..\src\pvs.c ..\src\websocket.c ..\src\devices.c http_win.c
 for %%f in (%LIBSRC%) do (

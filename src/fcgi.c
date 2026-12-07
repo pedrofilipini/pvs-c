@@ -222,7 +222,7 @@ pvs_err pvs_fcgi_client_execute_post_request(pvs_fcgi_client *c, const char *end
     /* First try our luck if the session is still valid */
     e = post_internal(c, url, payload, out);
     if (e == PVS_ERR_FCGI_LOGIN) {
-        pvs_log(PVS_LOG_WARNING, LOGGER, "Unauthorized access. Retrying login...");
+        pvs_log(PVS_LOG_INFO, LOGGER, "No PVS session yet, or it expired: logging in");
         e = login_basic_locked(c);
         if (e == PVS_OK) e = post_internal(c, url, payload, out);
     }
@@ -272,7 +272,7 @@ pvs_err pvs_fcgi_client_execute_get_request(pvs_fcgi_client *c, const char *endp
     pvs_log(PVS_LOG_DEBUG, LOGGER, "GET request to %s", url);
     e = get_internal(c, url, out);
     if (e == PVS_ERR_FCGI_LOGIN) {
-        pvs_log(PVS_LOG_WARNING, LOGGER, "Unauthorized access. Retrying login...");
+        pvs_log(PVS_LOG_INFO, LOGGER, "No PVS session yet, or it expired: logging in");
         e = login_basic_locked(c);
         if (e == PVS_OK) e = get_internal(c, url, out);
     }

@@ -58,11 +58,13 @@ static int r_host_ok(const char *host)
     return 0;
 }
 
+#ifdef PVS_REMOTE
 static int r_token_ok(const http_req *r)
 {
     char t[64];
     return http_query_str(r, "token", t, sizeof t) && R.token[0] && !strcmp(t, R.token);
 }
+#endif
 
 static void r_error(sb *b, int *status, int code, const char *msg)
 {
@@ -82,6 +84,8 @@ static int r_endpoints(sb *b)
     char ip[64];
     odd = pvs_remote_external_ip(ip, sizeof ip);
     if (ip[0] && !odd && strcmp(ip, CFG.remote_address)) { if (n) sb_puts(b, ","); sb_json_str(b, ip); n++; }
+#else
+    (void)n;                      /* only counted for the separator above */
 #endif
     sb_puts(b, "]");
     return odd;

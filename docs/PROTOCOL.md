@@ -61,7 +61,8 @@ curl.exe -k -c pvs-cookie.txt -H "Authorization: basic $auth" "https://$pvs/auth
 
 On tested firmware the session token stays the same across logins. Requests without a valid
 session answer HTTP 400/401/500; pypvs and libpvs then log in again and retry once.
-That's why you see `Unauthorized access. Retrying login...` in the logs; it's normal.
+That's why you see `No PVS session yet, or it expired: logging in` in the pvsapp log (pypvs logs
+the warning `Unauthorized access. Retrying login...`); it's normal.
 
 ## 3. Read variables
 
