@@ -20,6 +20,11 @@ schema and adds tables of its own, so existing history appears in the dashboard.
 
 ## Installation
 
+Before you start: in your router, give the PVS and the computer that will run pvsapp fixed
+addresses (a **DHCP reservation**, also called "reserved IP" or "static lease"). pvsapp finds
+the PVS by its IP address, so a new address stops collection until `host` is changed; phones,
+bookmarks and the port forward for [remote access](#remote-access) use the computer's address.
+
 1. [Download the ready-made ZIP](../windows/README.md#download-and-run-easiest) and extract it
    into a folder of your choice, or build with `windows\build.bat` (output in `windows\build\`,
    see [Build it yourself](../windows/README.md#build-it-yourself)).

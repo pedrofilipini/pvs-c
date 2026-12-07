@@ -17,6 +17,11 @@
 # REQUIRED. IP address or hostname of your PVS on the local network.
 # Find it in your router's list of connected devices (it usually appears as
 # "SunPower" or with a MAC address starting 00:22:F2). Example: host = 192.168.1.50
+#
+# Give the PVS, and the computer running pvsapp, a fixed address in your router
+# (a "DHCP reservation", also called "reserved IP" or "static lease"). If the
+# router hands the PVS a new address, collection stops until host is changed;
+# phones and the router's port forward for remote access use this computer's.
 host =
 
 # Local API user. ssm_owner on all current PVS firmware.

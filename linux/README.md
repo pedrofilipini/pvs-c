@@ -93,7 +93,16 @@ sudo make install
 This copies the program to `/opt/pvsapp`, creates a system user `pvsapp` that the collector runs
 as, and installs the systemd service. It does **not** start anything yet.
 
-**5. Set your PVS's address.** Open the configuration:
+**5. Set your PVS's address.** First, in your router, give the PVS and this server fixed
+addresses: add a **DHCP reservation** for each (also called "reserved IP", "static lease" or
+"fixed address"; in the Google Home app: *Wi-Fi > Settings > Advanced networking > DHCP IP
+reservations*). pvsapp finds the PVS by its IP address, so if the router hands the PVS a new
+one, collection stops until you change `host`. Phones, bookmarks to the dashboard and the
+router's port forward for [remote access](../docs/APP.md#remote-access) all use this server's
+address. A reservation in the router is better than typing a static IP on the device: the PVS
+has no setting for it, and a hand-set address can clash with the router's own range.
+
+Then open the configuration:
 
 ```bash
 sudo nano /opt/pvsapp/pvsapp.ini

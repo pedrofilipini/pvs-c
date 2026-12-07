@@ -65,7 +65,8 @@ static field F[] = {
       "pvsapp asks your router to forward one UDP port to it and answers there only "
       "to phones you paired, through an encrypted WireGuard tunnel. Pair a phone on the "
       "dashboard (System tab > Away from home > Add a phone) while it is on your home Wi-Fi. "
-      "This also lets phones on your network open the dashboard, which pairing needs.", K_AWAY, P_AWAY, 0, 0 },
+      "This also lets phones on your network open the dashboard, which pairing needs. The "
+      "router's forward points at this computer's address: reserve it in the router first.", K_AWAY, P_AWAY, 0, 0 },
 };
 #define NF ((int)(sizeof F / sizeof F[0]))
 
@@ -570,8 +571,8 @@ static void build(HWND w, const char *note)
             y += 28;
             add("STATIC", settings_remote_built ? f->hint
                 : "This copy of pvsapp was built without remote access (building it needs Go).",
-                0, x0 + 20, y, 460, 84, ID_HINT + i, f->page, NULL);
-            y += 96;
+                0, x0 + 20, y, 460, 100, ID_HINT + i, f->page, NULL);
+            y += 112;
             /* Windows Firewall: read when the window opens, fixed with one Windows prompt */
             add("STATIC", "Windows Firewall", 0, x0, y, 460, 20, -1, f->page, g_font_bold);
             y += 24;
@@ -619,11 +620,11 @@ static void build(HWND w, const char *note)
     /* Your PVS: Test connection and the result */
     int y = page_y[P_PVS] + 2;
     g_btn_test = add("BUTTON", "Test connection", WS_TABSTOP | BS_PUSHBUTTON, fx, y, 144, 30, ID_TEST, P_PVS, NULL);
-    g_status = add("STATIC", "", 0, fx, y + 40, fw, 70, ID_STATUS, P_PVS, NULL);
+    g_status = add("STATIC", "", 0, fx, y + 40, fw, 120, ID_STATUS, P_PVS, NULL);
 
     int tab_h = 0;
     for (int p = 0; p < N_PAGES; p++) if (page_y[p] - y0 > tab_h) tab_h = page_y[p] - y0;
-    if (y + 110 - y0 > tab_h) tab_h = y + 110 - y0;
+    if (y + 160 - y0 > tab_h) tab_h = y + 160 - y0;
 
     /* the tab control goes behind the page controls */
     g_tabs = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
@@ -676,7 +677,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_CHECK_DONE: {
         check_job *j = (check_job *)lp;
         if (j->found[0]) SetWindowTextA(fld("host")->edit, j->found);
-        set_status(j->ok ? 1 : 2, j->msg);
+        if (j->ok) {                  /* found it: now is the moment to make the address stick */
+            char m[sizeof j->msg + 200];
+            snprintf(m, sizeof m, "%s\n\nIn your router, reserve this address for the PVS, and one for this "
+                     "computer (\"DHCP reservation\"), so they never change.", j->msg);
+            set_status(1, m);
+        } else set_status(2, j->msg);
         if (j->ok) SetFocus(g_btn_save);
         free(j);
         set_busy(0);

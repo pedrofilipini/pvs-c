@@ -48,7 +48,8 @@ The download includes remote access for the Solar phone app (since 0.3.0):
 
 1. In **Settings**, on the **Away from home** tab, tick **Let the Solar phone app reach this
    computer when I'm away from home**, then click **Save and restart**. pvsapp asks your router
-   to forward one UDP port to it (UPnP).
+   to forward one UDP port to it (UPnP). That forward points at this computer's address, so
+   give it a fixed one first (see [fixed addresses](#before-the-first-run-fixed-addresses)).
 2. On the same tab, **Windows Firewall** says whether phones can reach pvsapp. If Windows
    asked *"Allow pvsapp on your network?"* when pvsapp first started and you clicked
    **Allow**, it already says so. If not (you clicked Cancel, or Windows treats your home

@@ -1821,7 +1821,7 @@ async function renderRemote(fresh) {
   if (!R.enabled || !R.running) {
     $("remote-ctrls").innerHTML = "";
     box.innerHTML = fwBox(R) + (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
-      `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP; set <code>remote_upnp = 0</code> to forward it by hand instead).</p>
+      `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP; set <code>remote_upnp = 0</code> to forward it by hand instead). That forward points at this computer's address, so first give it a fixed one in your router (a "DHCP reservation").</p>
       <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard is read-only. Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
     fwWire();
     return;
@@ -1870,7 +1870,8 @@ function showInvite() {
   try { qr = qrSvg(url); } catch (e) { }
   el.innerHTML = `<div class="invite phone">${qr ? `<div class="qr">${qr}</div>` : ""}<div class="how">
     <p><b>Scan this with the phone</b>, on the home Wi‑Fi, with the Solar app installed. A page opens with a button that hands this code to the app; confirm there.</p>
-    <p class="note">The code works once, for one phone, and expires <span id="inv-left"></span>. <a href="#" id="inv-cancel">Cancel</a></p></div></div>`;
+    <p class="note">The code works once, for one phone, and expires <span id="inv-left"></span>. <a href="#" id="inv-cancel">Cancel</a></p>
+    <p class="note">Before you leave home: give this computer a fixed address in your router (a "DHCP reservation"). The router's port forward and the phone's home address both point at it, and stop working if the router hands it a new one.</p></div></div>`;
   $("inv-cancel").onclick = e => { e.preventDefault(); INVITE = null; clearInterval(INVITE_TIMER); el.innerHTML = ""; };
   const tick = async () => {
     const left = Math.round((INVITE.until - Date.now()) / 1000);
