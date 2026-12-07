@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.4.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.4.1.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance.
@@ -62,6 +62,13 @@ mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the
 same way next time.
 
 ## Home-screen widgets
+
+| Day | Night |
+|---|---|
+| <img src="docs/screenshots/widget-small.png" width="255" alt="Solar now widget, day"> | <img src="docs/screenshots/widget-small-night.png" width="255" alt="Solar now widget, night"> |
+| <img src="docs/screenshots/widget-curve.png" width="375" alt="Solar today widget, day"> | <img src="docs/screenshots/widget-curve-night.png" width="375" alt="Solar today widget, night"> |
+
+*The same made-up site as the screenshots above, at 1:30 PM. The orange dot is the silent panel.*
 
 To add one: touch and hold an empty spot on the home screen, tap **Widgets**, find **Solar**,
 and drag the widget onto the screen. Both can be resized.
@@ -220,6 +227,15 @@ Redraws `docs/screenshots/*.png` from the made-up site in `app/src/test/.../data
 Robolectric and Roborazzi, without a phone. Keep real data out of the tests and screenshots: if
 the API changes, change `Fixtures.kt` to match rather than pasting answers from your own pvsapp.
 
+```
+gradlew testDebugUnitTest --tests "*WidgetPreviewTest*" -Droborazzi.test.record=true --rerun
+```
+
+Redraws both widgets from the same made-up site, day and night: the pictures above
+(`docs/screenshots/widget-*.png`) and the previews Android shows in the widget picker
+(`app/src/main/res/drawable-nodpi/` and `drawable-night-nodpi/`). Run it after changing the
+widgets' look.
+
 ## Files
 
 ```
@@ -248,7 +264,8 @@ android/
       ui/Format.kt               numbers, dates, the plain-language sentences
       ui/Theme.kt                colours (amber = solar, blue = home, green = sent, violet = bought)
     res/                         icon (pvsapp's sunrise), theme, network security config,
-                                 widget definitions (xml/widget_*.xml) and backgrounds
+                                 widget definitions (xml/widget_*.xml), backgrounds, and the
+                                 widget-picker previews (drawable-nodpi, drawable-night-nodpi)
   app/libs/solar-remote.aar      the WireGuard tunnel (Go, built from ../remote/mobile, see ../remote/README.md)
   app/src/test/                  unit and screenshot tests, made-up test data (Fixtures.kt)
   docs/screenshots/              images used in this README
@@ -264,5 +281,4 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 * **Google Play:** the app is published as a download on GitHub only.
 * **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
   service, so no Google dependency).
-* **Widget previews** in the widget picker (it shows the app icon for now).
 * **iPhone** app (later, in `ios/`).

@@ -70,7 +70,7 @@ internal val REDRAW = longPreferencesKey("redraw")
 private const val UPDATING_MAX_MS = 60_000L
 
 /** What a widget shows, read from what the app and [RefreshWorker] saved on the phone. */
-private class WidgetData(
+internal class WidgetData(
     val connected: Boolean,
     val summary: Summary?,
     /** Phone time (ms) the summary was received. */
@@ -200,7 +200,7 @@ class SmallWidget : SolarWidget() {
 }
 
 @Composable
-private fun SmallContent(d: WidgetData) {
+internal fun SmallContent(d: WidgetData) {
     val ctx = LocalContext.current
     val col = Colors(d.theme)
     if (!d.connected) return NotConnected(col)
@@ -239,7 +239,7 @@ class CurveWidget : SolarWidget() {
 }
 
 @Composable
-private fun CurveContent(d: WidgetData) {
+internal fun CurveContent(d: WidgetData) {
     val ctx = LocalContext.current
     val size = LocalSize.current
     val col = Colors(d.theme)

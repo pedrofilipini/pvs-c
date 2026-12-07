@@ -1,0 +1,79 @@
+package org.pvsc.solar.widget
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.pvsc.solar.data.Fixtures
+import org.pvsc.solar.data.parseSummary
+import org.pvsc.solar.ui.ThemeMode
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/**
+ * Draws both home-screen widgets from the made-up site in Fixtures, day and night:
+ *  - the widget picker's previews, res/drawable-nodpi/ and res/drawable-night-nodpi/
+ *  - the pictures in README.md, docs/screenshots/widgets*.png
+ * Like ScreenshotTest, nothing is written unless started with -Droborazzi.test.record=true (README.md).
+ */
+@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h800dp-xxhdpi")
+class WidgetPreviewTest {
+    /** A 2x1 and a 3x2 widget on a typical 360 dp-wide phone. */
+    private val small = DpSize(170.dp, 80.dp)
+    private val curve = DpSize(250.dp, 180.dp)
+
+    private fun data(theme: ThemeMode): WidgetData {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))   // the made-up site's clock: 1:30 PM
+        val s = parseSummary(Fixtures.summaryJson())
+        return WidgetData(connected = true, summary = s, at = s.now * 1000, error = null, refreshing = false, theme = theme)
+    }
+
+    /** Glance content → RemoteViews → a real view of [size], as a launcher would show it. */
+    private fun render(size: DpSize, content: @androidx.compose.runtime.Composable () -> Unit): View {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val rv = runBlocking { GlanceRemoteViews().compose(activity, size, content = content).remoteViews }
+        val d = activity.resources.displayMetrics.density
+        val frame = FrameLayout(activity)
+        frame.addView(rv.apply(activity, frame), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val w = (size.width.value * d).toInt()
+        val h = (size.height.value * d).toInt()
+        frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, w, h)
+        return frame
+    }
+
+    private fun both(theme: ThemeMode, nightRes: Boolean) {
+        val res = if (nightRes) "src/main/res/drawable-night-nodpi" else "src/main/res/drawable-nodpi"
+        val doc = if (theme == ThemeMode.Dark) "-night" else ""
+        save(render(small) { SmallContent(data(theme)) }, "$res/widget_small_preview.png", "../docs/screenshots/widget-small$doc.png")
+        save(render(curve) { CurveContent(data(theme)) }, "$res/widget_curve_preview.png", "../docs/screenshots/widget-curve$doc.png")
+    }
+
+    /** Drawn on a transparent image, so the rounded corners stay see-through. */
+    private fun save(view: View, vararg paths: String) {
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        check(bmp.getPixel(bmp.width / 2, bmp.height / 2) != 0) { "nothing drawn" }
+        if (System.getProperty("roborazzi.test.record") != "true") return
+        for (p in paths) File(p).apply { parentFile?.mkdirs() }.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun day() = both(ThemeMode.Light, nightRes = false)
+    @Test fun night() = both(ThemeMode.Dark, nightRes = true)
+}
