@@ -12,9 +12,14 @@ API, written in C. There are three versions of the collector app:
 All three collect the same data into the same database format (a database can be copied between
 them) and serve the same dashboard. Everything else in this folder is shared by all three.
 
-> **On Windows? Download it ready to use:
-> [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)**
-> (no install needed). Step-by-step help: [Download and run](windows/README.md#download-and-run-easiest).
+> **Downloads, ready to use:**
+>
+> * **Windows:** [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)
+>   (no install needed). Step-by-step help: [Download and run](windows/README.md#download-and-run-easiest).
+> * **Android phone app:** [solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)
+>   (open this link on the phone). Step-by-step help: [Install](android/README.md#install).
+>
+> All downloads: [Releases](https://github.com/pedrofilipini/pvs-c/releases/latest).
 
 | Component | Description | Documentation |
 |---|---|---|

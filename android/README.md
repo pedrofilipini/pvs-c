@@ -62,18 +62,38 @@ same way next time.
 
 ## Install
 
-1. Get `app-debug.apk`: build it (below) or take it from a release. Easiest for others in the
-   home: copy it into pvsapp's `web` folder as `solar.apk`; the page the dashboard's QR code
-   opens then offers it for download.
-2. Copy it to the phone and open it. Android asks to allow installing apps from that source
-   (Files, Chrome, …) the first time.
-3. Open **Solar**. On the home Wi‑Fi it finds pvsapp by itself and lists it under **On your
-   network**: tap **Connect**. Or scan the QR code on the dashboard's System tab with the
+The app isn't in the Google Play Store. You download it from this page and install it
+yourself; it takes about two minutes. Needs Android 8.0 or later. [Away from home](#away-from-home)
+also needs a 64-bit phone (almost every phone from 2017 on); on an older one the rest of the app
+works.
+
+1. **On your phone**, open this link in the browser (Chrome, for example):
+   **[solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)**
+   (about 17 MB).
+   If the browser says the file *may be harmful*, tap **Download anyway**.
+2. **Open the downloaded file:** tap **Open** in the message at the bottom of the screen, or find
+   `solar.apk` in your notifications or in the **Files** app, under *Downloads*.
+3. **Allow the install, the first time only:** Android says that for your security your phone
+   isn't allowed to install unknown apps from this source. Tap **Settings**, turn on **Allow
+   from this source**, then go back.
+4. Tap **Install**. If Google Play Protect warns about an unknown app, tap **More details**,
+   then **Install anyway**. This is normal for an app that isn't from the Play Store.
+5. Tap **Open**. On the home Wi‑Fi the app finds pvsapp by itself and lists it under **On
+   your network**: tap **Connect**. Or scan the QR code on the dashboard's System tab with the
    phone's camera and tap *Open in the Solar app*, or type the address (for example
    `192.168.1.20:8080`; `:8080` is added if you leave it out). See
    [docs/APP.md](../docs/APP.md#phone-app).
 
-The app installs as `org.pvsc.solar`. Version 0.1.0 had another id: uninstall that one first.
+**Prefer not to install a downloaded app?** [Build it yourself](#build) from the source code.
+
+**For others in your home:** put `solar.apk` in pvsapp's `web` folder; the page that the
+dashboard's QR code opens then offers it for download too.
+
+**Updating:** download and install the new `solar.apk` the same way; your settings stay.
+The app installs as `org.pvsc.solar`. If you built and installed the app yourself before, Android
+refuses the download as an update ("App not installed" or "conflicts with an existing package"):
+uninstall the old one first, then set it up again. Version 0.1.0 had another id: uninstall that
+one first too.
 
 The phone must be able to reach pvsapp: on the same Wi-Fi, with `http_bind = 0.0.0.0` in
 `pvsapp.ini` (the Linux and macOS default; on Windows tick *Let phones and other computers on my
@@ -143,6 +163,13 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. Install it on a phone co
 (with USB debugging on) with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
 The first build downloads Gradle and the libraries (a few hundred MB, cached afterwards).
+
+**Release build** (what the download is): `gradlew assembleRelease -PsolarSigning=<file>`, where
+`<file>` is a properties file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword` for
+your signing key (never commit the key). The APK is
+`app/build/outputs/apk/release/app-release.apk`. Without `-PsolarSigning` the release APK is
+unsigned and can't be installed. A phone accepts an update only if it is signed with the same
+key as the installed app.
 
 ### Tests
 

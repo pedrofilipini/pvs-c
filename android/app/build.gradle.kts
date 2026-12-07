@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -18,8 +19,26 @@ android {
         versionName = "0.3.0"
     }
 
+    // Release signing: the key stays outside the repo. Build a signed release with
+    //   gradlew assembleRelease -PsolarSigning=C:/path/to/solar-release.properties
+    // (storeFile, storePassword, keyAlias, keyPassword). Without it the release APK is unsigned.
+    val signingProps = (findProperty("solarSigning") as String?)?.let { path ->
+        Properties().apply { file(path).inputStream().use { load(it) } }
+    }
+    if (signingProps != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (signingProps != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
