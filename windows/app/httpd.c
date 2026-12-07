@@ -165,6 +165,22 @@ static void header_value(const char *req, const char *name, char *out, size_t n)
     }
 }
 
+/* 1 if the connection comes from this computer: 127.x.x.x, ::1 or ::ffff:127.x.x.x */
+static int is_loopback_peer(SOCKET s)
+{
+    struct sockaddr_storage ss;
+    int len = sizeof ss;
+    if (getpeername(s, (struct sockaddr *)&ss, &len)) return 0;
+    if (ss.ss_family == AF_INET) return ((struct sockaddr_in *)&ss)->sin_addr.s_addr == htonl(INADDR_LOOPBACK)
+                                        || (ntohl(((struct sockaddr_in *)&ss)->sin_addr.s_addr) >> 24) == 127;
+    if (ss.ss_family == AF_INET6) {
+        const unsigned char *b = ((struct sockaddr_in6 *)&ss)->sin6_addr.s6_addr;
+        static const unsigned char lo[16] = { [15] = 1 }, v4m[12] = { [10] = 0xff, [11] = 0xff };
+        return !memcmp(b, lo, 16) || (!memcmp(b, v4m, 12) && b[12] == 127);
+    }
+    return 0;
+}
+
 static DWORD WINAPI conn_thread(LPVOID p)
 {
     conn_arg a = *(conn_arg *)p;
@@ -186,7 +202,7 @@ static DWORD WINAPI conn_thread(LPVOID p)
         char *q = strchr(target, '?');
         char host[256];
         header_value(req, "Host", host, sizeof host);
-        http_req hr = { method, target, "", host };
+        http_req hr = { method, target, "", host, is_loopback_peer(a.s) };
         if (q) { *q = 0; hr.query = q + 1; }
         http_resp resp = { 0, "application/json", { 0 } };
         sb_init(&resp.body);

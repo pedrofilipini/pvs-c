@@ -177,6 +177,55 @@ static void remote_start(void)
 #endif
 }
 
+#ifdef _WIN32
+/* Windows Firewall (windows/app/firewall.c). Checked at most every 20 s for the dashboard.
+ * The fix runs on its own thread while someone answers Windows' permission prompt, which
+ * appears on this computer's screen: so the button works only in a dashboard opened on this
+ * computer (r->local), never for another device on the network. */
+static struct {
+    fw_status st;
+    int64_t at;               /* when st was read, 0 = read again */
+    int fixing;               /* the fix is waiting for the prompt / running */
+    int result;               /* last fix: 0 done, 1 declined, -1 failed, -2 none yet */
+    char msg[400];
+} RF = { .result = -2 };
+
+static DWORD WINAPI r_fw_fix_thread(LPVOID p)
+{
+    (void)p;
+    char msg[400];
+    int r = fw_request_fix(NULL, msg, sizeof msg);
+    LOG_INFO("Windows Firewall: %s", msg);
+    APP_LOCK(&g_state_lock);
+    RF.fixing = 0; RF.result = r; RF.at = 0;
+    snprintf(RF.msg, sizeof RF.msg, "%s", msg);
+    APP_UNLOCK(&g_state_lock);
+    return 0;
+}
+
+static void r_fw_json(sb *b)
+{
+    APP_LOCK(&g_state_lock);
+    int stale = !RF.fixing && (int64_t)time(NULL) - RF.at > 20;
+    APP_UNLOCK(&g_state_lock);
+    if (stale) {
+        fw_status s;
+        fw_check(&s);
+        APP_LOCK(&g_state_lock);
+        RF.st = s; RF.at = (int64_t)time(NULL);
+        APP_UNLOCK(&g_state_lock);
+    }
+    char js[1024];
+    APP_LOCK(&g_state_lock);
+    fw_status_json(&RF.st, js, sizeof js);
+    js[strlen(js) - 1] = 0;                                   /* reopen the object */
+    sb_printf(b, "%s,\"fixing\":%s,\"fix_result\":%d,", js, RF.fixing ? "true" : "false", RF.result);
+    j_kv_s(b, "fix_message", RF.result == -2 ? NULL : RF.msg, 0);
+    sb_puts(b, "}");
+    APP_UNLOCK(&g_state_lock);
+}
+#endif
+
 /* GET /api/mobile/endpoints: also answered through the tunnel, so a phone away from home
  * learns a new public address while it still works */
 static void api_mobile_endpoints(sb *b)
@@ -217,6 +266,10 @@ static void api_remote(const http_req *r, sb *b, int *status)
 #else
         sb_puts(b, "null");
 #endif
+#ifdef _WIN32
+        sb_printf(b, ",\"local\":%s,\"firewall\":", r->local ? "true" : "false");
+        r_fw_json(b);
+#endif
         sb_puts(b, ",\"phone_columns\":[\"public_key\",\"tunnel_ip\",\"name\",\"paired_at\"],\"phones\":");
         if (R.running)
             q_rows_on(g_dbw, &g_dbw_lock, b, "SELECT public_key, tunnel_ip, name, paired_at FROM remote_peers ORDER BY paired_at",
@@ -225,6 +278,28 @@ static void api_remote(const http_req *r, sb *b, int *status)
         sb_puts(b, "}");
         return;
     }
+#ifdef _WIN32
+    if (!strcmp(what, "firewall")) {      /* the "Allow through Windows Firewall" button */
+        char t[64];
+        if (!http_query_str(r, "token", t, sizeof t) || strcmp(t, R.token)) { r_error(b, status, 403, "missing or wrong token"); return; }
+        if (!r->local) {
+            r_error(b, status, 403, "Windows asks for permission on the computer running pvsapp: "
+                                    "open the dashboard there (http://localhost) and click the button.");
+            return;
+        }
+        APP_LOCK(&g_state_lock);
+        int start = !RF.fixing;
+        if (start) RF.fixing = 1;
+        APP_UNLOCK(&g_state_lock);
+        if (start) {
+            HANDLE th = CreateThread(NULL, 0, r_fw_fix_thread, NULL, 0, NULL);
+            if (th) CloseHandle(th);
+            else { APP_LOCK(&g_state_lock); RF.fixing = 0; APP_UNLOCK(&g_state_lock); r_error(b, status, 500, "could not start"); return; }
+        }
+        sb_puts(b, "{\"started\":true}");
+        return;
+    }
+#endif
 #ifdef PVS_REMOTE
     if (!R.running) { r_error(b, status, 409, "Remote access is not on (remote_access = 1 in pvsapp.ini)."); return; }
     if (!strcmp(what, "invite")) {

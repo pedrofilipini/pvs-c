@@ -21,6 +21,7 @@ typedef struct {
     const char *path;      /* without query */
     const char *query;     /* after '?', may be "" */
     const char *host;      /* Host header, may be "" */
+    int local;             /* sent from this computer (loopback address) */
 } http_req;
 
 typedef struct {

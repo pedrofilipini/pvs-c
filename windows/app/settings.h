@@ -23,6 +23,10 @@ typedef struct {
 
 void settings_init(const settings_opts *o);
 
+/* 1 if this pvsapp has remote access built in (defined by pvsapp.c): the Away from home tab
+ * is then usable, else it says how to get it */
+extern int settings_remote_built;
+
 /* Open the window (or bring it to the front). Call on the window thread. */
 void settings_show(HWND owner, const char *note);
 

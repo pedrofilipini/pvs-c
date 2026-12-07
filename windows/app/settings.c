@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include "settings.h"
+#include "firewall.h"
 #include "pvs.h"
 
 #include <ctype.h>
@@ -15,9 +16,12 @@
 #define SETTINGS_CLASS "pvsapp_settings"
 #define WM_CHECK_DONE  (WM_APP + 20)   /* lParam = malloc'd check_result */
 
-enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_HINT = 300 };
-enum { P_PVS, P_PANELS, P_DASH, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND };
+#define WM_FW_CHECKED  (WM_APP + 21)   /* lParam = malloc'd fw_status */
+#define WM_FW_FIXED    (WM_APP + 22)   /* wParam = result, lParam = malloc'd message */
+
+enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_HINT = 300 };
+enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_ADV, N_PAGES };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -56,11 +60,18 @@ static field F[] = {
       "Optional: a folder with the yearly CSV files of monthly totals from SunStrong's data "
       "export (2018.csv, 2019.csv, ...). They are imported at start and shown on the "
       "dashboard's History tab.", K_TEXT, P_ADV, 330, 0 },
+    /* last, so the fields above keep their positions (save() uses some by index) */
+    { "remote_access", "0", NULL,
+      "pvsapp asks your router to forward one UDP port to it and answers there only "
+      "to phones you paired, through an encrypted WireGuard tunnel. Pair a phone on the "
+      "dashboard (System tab > Away from home > Add a phone) while it is on your home Wi-Fi. "
+      "This also lets phones on your network open the dashboard, which pairing needs.", K_AWAY, P_AWAY, 0, 0 },
 };
 #define NF ((int)(sizeof F / sizeof F[0]))
 
 static settings_opts g_o;
-static HWND g_w, g_owner, g_tabs, g_status, g_btn_find, g_btn_test, g_btn_save;
+static HWND g_w, g_owner, g_tabs, g_status, g_btn_find, g_btn_test, g_btn_save, g_fw_status, g_btn_fw;
+static int g_fw_kind, g_fw_busy;               /* colour of the firewall line; a check or fix is running */
 static HFONT g_font, g_font_bold, g_font_mono;
 static int g_dpi = 96, g_busy, g_status_kind;     /* 0 neutral, 1 good, 2 problem */
 static char g_bind_orig[64];
@@ -359,6 +370,65 @@ static DWORD WINAPI check_thread(LPVOID a)
     return 0;
 }
 
+/* Windows Firewall (firewall.c), on worker threads: the fix waits for Windows' prompt */
+static DWORD WINAPI fw_check_thread(LPVOID a)
+{
+    HWND w = a;
+    fw_status *s = calloc(1, sizeof *s);
+    if (s) fw_check(s);
+    if (!s || !PostMessageA(w, WM_FW_CHECKED, 0, (LPARAM)s)) free(s);
+    return 0;
+}
+
+static DWORD WINAPI fw_fix_thread(LPVOID a)
+{
+    HWND w = a;
+    char *msg = calloc(1, 400);
+    int r = msg ? fw_request_fix(w, msg, 400) : -1;
+    if (!msg || !PostMessageA(w, WM_FW_FIXED, (WPARAM)r, (LPARAM)msg)) free(msg);
+    return 0;
+}
+
+static void fw_start(int fix)
+{
+    if (g_fw_busy || !g_w) return;
+    HANDLE t = CreateThread(NULL, 0, fix ? fw_fix_thread : fw_check_thread, g_w, 0, NULL);
+    if (!t) return;
+    CloseHandle(t);
+    g_fw_busy = 1;
+    EnableWindow(g_btn_fw, FALSE);
+    if (fix) { g_fw_kind = 0; SetWindowTextA(g_fw_status, "Windows is asking for permission: click Yes in its prompt."); InvalidateRect(g_fw_status, NULL, TRUE); }
+}
+
+static void fw_show(const fw_status *s)
+{
+    char m[600], name[140];
+    if (s->network[0]) {                                  /* UTF-8 name -> this window's ANSI text */
+        WCHAR wn[128];
+        MultiByteToWideChar(CP_UTF8, 0, s->network, -1, wn, 128);
+        char an[128];
+        WideCharToMultiByte(CP_ACP, 0, wn, -1, an, sizeof an, "?", NULL);
+        snprintf(name, sizeof name, "\"%s\"", an);
+    } else snprintf(name, sizeof name, "your home network");
+    int fix = 0;
+    if (!s->checked) snprintf(m, sizeof m, "%s", s->error[0] ? s->error : "Windows Firewall could not be checked.");
+    else if (s->ok) snprintf(m, sizeof m, "Windows Firewall lets phones reach pvsapp on %s.", name);
+    else if (s->profile == 4) {
+        fix = 1;
+        snprintf(m, sizeof m, "Windows treats %s as a Public network, so its firewall keeps phones out of pvsapp. "
+                 "The button asks Windows for permission once, marks %s as a Private (home) network and "
+                 "lets pvsapp in on home networks only.", name, name);
+    } else {
+        fix = 1;
+        snprintf(m, sizeof m, "Windows Firewall %s, so it keeps phones out. The button asks Windows for permission once "
+                 "and lets pvsapp in on home networks only.", s->blocked ? "has a rule blocking pvsapp" : "has no rule letting pvsapp in");
+    }
+    g_fw_kind = !s->checked ? 0 : s->ok ? 1 : 2;
+    SetWindowTextA(g_fw_status, m);
+    InvalidateRect(g_fw_status, NULL, TRUE);
+    EnableWindow(g_btn_fw, fix);
+}
+
 /* ------------------------------------------------------------------ */
 /* window                                                             */
 /* ------------------------------------------------------------------ */
@@ -432,8 +502,13 @@ static void save(void)
     char vals[NF][1024];
     for (int i = 0; i < NF; i++) {
         field *f = &F[i];
+        if (f->kind == K_AWAY) {
+            snprintf(vals[i], 1024, "%s", IsDlgButtonChecked(g_w, ID_AWAY) == BST_CHECKED ? "1" : "0");
+            continue;
+        }
         if (f->kind == K_BIND) {
             int on = IsDlgButtonChecked(g_w, ID_BIND) == BST_CHECKED;
+            if (IsDlgButtonChecked(g_w, ID_AWAY) == BST_CHECKED) on = 1;   /* pairing a phone needs it */
             snprintf(vals[i], 1024, "%s", on ? "0.0.0.0" : !strcmp(g_bind_orig, "0.0.0.0") || !g_bind_orig[0] ? "127.0.0.1" : g_bind_orig);
             continue;
         }
@@ -488,6 +563,24 @@ static void build(HWND w, const char *note)
     for (int i = 0; i < NF; i++) {
         field *f = &F[i];
         int y = page_y[f->page];
+        if (f->kind == K_AWAY) {
+            add("BUTTON", "Let the Solar phone app reach this computer when I'm away from home",
+                WS_TABSTOP | BS_AUTOCHECKBOX | (settings_remote_built ? 0 : WS_DISABLED), x0, y, 480, 24, ID_AWAY, f->page, NULL);
+            CheckDlgButton(w, ID_AWAY, settings_remote_built && atoi(vals[i]) ? BST_CHECKED : BST_UNCHECKED);
+            y += 28;
+            add("STATIC", settings_remote_built ? f->hint
+                : "This copy of pvsapp was built without remote access (building it needs Go).",
+                0, x0 + 20, y, 460, 84, ID_HINT + i, f->page, NULL);
+            y += 96;
+            /* Windows Firewall: read when the window opens, fixed with one Windows prompt */
+            add("STATIC", "Windows Firewall", 0, x0, y, 460, 20, -1, f->page, g_font_bold);
+            y += 24;
+            g_fw_status = add("STATIC", "Checking whether Windows Firewall lets phones in...", 0, x0, y, 460, 70, ID_FWSTATUS, f->page, NULL);
+            y += 76;
+            g_btn_fw = add("BUTTON", "Allow through Windows Firewall", WS_TABSTOP | BS_PUSHBUTTON | WS_DISABLED, x0, y, 230, 30, ID_FWFIX, f->page, NULL);
+            page_y[f->page] = y + 40;
+            continue;
+        }
         if (f->kind == K_BIND) {
             add("BUTTON", "Let phones and other computers on my network open the dashboard",
                 WS_TABSTOP | BS_AUTOCHECKBOX, x0, y, 480, 24, ID_BIND, f->page, NULL);
@@ -536,7 +629,7 @@ static void build(HWND w, const char *note)
     g_tabs = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
                              S(20), S(y0), S(520), S(tab_h), w, (HMENU)(INT_PTR)ID_TABS, GetModuleHandleA(NULL), NULL);
     SendMessageA(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
-    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Advanced" };
+    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Away from home", "Advanced" };
     for (int p = 0; p < N_PAGES; p++) {
         TCITEMA it = { TCIF_TEXT, 0, 0, (char *)names[p], 0, 0, 0 };
         TabCtrl_InsertItem(g_tabs, p, &it);
@@ -556,6 +649,8 @@ static void build(HWND w, const char *note)
     AdjustWindowRectEx(&r, GetWindowLongA(w, GWL_STYLE), FALSE, GetWindowLongA(w, GWL_EXSTYLE));
     SetWindowPos(w, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
     show_page(P_PVS);
+    g_fw_busy = 0;
+    fw_start(0);
     if (!vals[0][0]) set_status(0, "Tip: click Find automatically. The password can usually stay empty.");
 }
 
@@ -569,6 +664,10 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_COMMAND:
         switch (LOWORD(wp)) {
         case ID_FIND: if (!g_busy) start_check(1); break;
+        case ID_FWFIX: fw_start(1); break;
+        case ID_AWAY:                 /* pairing a phone needs the dashboard on the network */
+            if (IsDlgButtonChecked(h, ID_AWAY) == BST_CHECKED) CheckDlgButton(h, ID_BIND, BST_CHECKED);
+            break;
         case ID_TEST: if (!g_busy) start_check(0); break;
         case ID_SAVE: case IDOK: if (!g_busy) save(); break;
         case ID_CANCEL: case IDCANCEL: DestroyWindow(h); break;
@@ -583,12 +682,32 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         set_busy(0);
         return 0;
     }
+    case WM_FW_CHECKED: {
+        fw_status *s = (fw_status *)lp;
+        g_fw_busy = 0;
+        fw_show(s);
+        free(s);
+        return 0;
+    }
+    case WM_FW_FIXED: {
+        char *msg = (char *)lp;
+        g_fw_busy = 0;
+        if ((int)wp != 0) {           /* declined or failed: say so, offer the button again */
+            g_fw_kind = 2;
+            SetWindowTextA(g_fw_status, msg);
+            InvalidateRect(g_fw_status, NULL, TRUE);
+            EnableWindow(g_btn_fw, TRUE);
+        } else fw_start(0);           /* done: show the new state */
+        free(msg);
+        return 0;
+    }
     case WM_CTLCOLORSTATIC: {
         HDC dc = (HDC)wp;
         HWND c = (HWND)lp;
         int id = GetDlgCtrlID(c);
         SetBkMode(dc, TRANSPARENT);
-        if (id == ID_STATUS) SetTextColor(dc, g_status_kind == 1 ? RGB(22, 128, 58) : g_status_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
+        if (id == ID_FWSTATUS) SetTextColor(dc, g_fw_kind == 1 ? RGB(22, 128, 58) : g_fw_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
+        else if (id == ID_STATUS) SetTextColor(dc, g_status_kind == 1 ? RGB(22, 128, 58) : g_status_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
         else if (id == ID_HINT + 99) SetTextColor(dc, RGB(196, 92, 14));
         else if (id >= ID_HINT) SetTextColor(dc, RGB(110, 109, 104));
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);

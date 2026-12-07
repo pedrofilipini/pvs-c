@@ -70,6 +70,7 @@ Stopping commits pending rows to the database first.
 | **Your PVS** | PVS address, password. **Find automatically** searches this computer's networks for a PVS (see below). **Test connection** logs in and reports the PVS serial (last 5 characters) and how many panels are registered. |
 | **Panels** | Number of panels; roof layout, one row of panels per line. |
 | **Dashboard** | Port; *Let phones and other computers on my network open the dashboard* (`http_bind = 0.0.0.0`). |
+| **Away from home** | *Let the Solar phone app reach this computer when I'm away from home* (`remote_access`; ticking it also ticks the Dashboard tab's network option, which pairing needs), and whether Windows Firewall lets phones in, with **Allow through Windows Firewall** (see [Windows Firewall](#windows-firewall)). |
 | **Advanced** | Database file, log file, login user, poll and save intervals, compaction age, monthly history folder. |
 
 **Save and restart** writes `pvsapp.ini` and restarts pvsapp so the new values take effect
@@ -311,10 +312,14 @@ may lose the collector after a router restart.
 The phone app can reach pvsapp away from home through WireGuard built into pvsapp
 (design and decisions: [REMOTE.md](REMOTE.md)). Off by default. To turn it on:
 
-1. Set `remote_access = 1` in `pvsapp.ini` and restart pvsapp. It listens on UDP port
-   `remote_port` (51820) and, with `remote_upnp = 1`, asks the router to forward that port.
-   If the router has no UPnP, forward UDP 51820 to this computer by hand and set
-   `remote_upnp = 0`.
+1. Set `remote_access = 1` in `pvsapp.ini` (on Windows: Settings > *Away from home*) and
+   restart pvsapp. It listens on UDP port `remote_port` (51820) and, with `remote_upnp = 1`,
+   asks the router to forward that port. The router is asked both with the usual network-wide
+   search and directly at the first address of each home network (192.168.1.1 and the like),
+   because a firewall can drop the router's answer to the network-wide search (Windows does
+   on a network it treats as Public). If the router has no UPnP, forward UDP 51820 to this
+   computer by hand and set `remote_upnp = 0`.
+   On Windows, the firewall must also let pvsapp in (see *Windows Firewall* below).
 2. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
    the home's public address. If it warns that the address is not public, the internet provider
    uses CGNAT and remote access can't work.
@@ -323,6 +328,29 @@ The phone app can reach pvsapp away from home through WireGuard built into pvsap
 
 Only that UDP port is reachable from outside, and only paired phones get an answer. Through the
 tunnel the dashboard is read-only and pairing is refused.
+
+### Windows Firewall
+
+Phones reach pvsapp from outside the computer, so Windows Firewall must allow pvsapp in: the
+dashboard (TCP `http_port`) for phones on the home network, and WireGuard (UDP `remote_port`)
+for Away from home. Windows asks once, when pvsapp first listens on the network; clicking
+**Allow** is enough. Without that (the prompt was cancelled, or the rule doesn't cover the
+network's type, often because Windows treats the home network as **Public**), Settings >
+*Away from home* and the dashboard's *Away from home* card say so and offer **Allow through
+Windows Firewall** (`windows/app/firewall.c`):
+
+* The check reads the firewall rules and the type of the network that leads to the internet;
+  it needs no admin rights.
+* The button starts `pvsapp.exe --allow-firewall` as administrator, which shows one Windows
+  prompt. That copy only changes the firewall and exits: it marks the home network as Private
+  if Windows has it as Public, switches off (does not delete) any rule blocking pvsapp, and
+  adds one rule, *pvsapp (dashboard and Away from home)*, allowing pvsapp.exe in on Private
+  and domain networks only, never Public.
+* The dashboard's button works only when the dashboard is opened on the computer running
+  pvsapp (`http://localhost`), since the prompt appears on that computer's screen.
+
+To undo: Windows Security > Firewall & network protection > Allow an app through firewall,
+or `wf.msc`, and delete the rule.
 
 ## Database
 

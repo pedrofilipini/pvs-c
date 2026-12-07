@@ -37,6 +37,7 @@
 #include "httpd.h"
 #include "sqlite_dyn.h"
 #include "tray.h"
+#include "firewall.h"
 
 #include <ctype.h>
 #include <signal.h>
@@ -1903,8 +1904,17 @@ static DWORD WINAPI connect_thread(LPVOID u)
     return 0;
 }
 
+#ifdef PVS_REMOTE
+int settings_remote_built = 1;      /* settings.h: the Away from home tab */
+#else
+int settings_remote_built = 0;
+#endif
+
 int main(int argc, char **argv)
 {
+    /* started as administrator by the "Allow through Windows Firewall" button (firewall.c):
+     * do only that, touching neither pvsapp.ini nor the database */
+    if (argc == 2 && !_stricmp(argv[1], "--allow-firewall")) return fw_fix_elevated();
     InitializeCriticalSection(&g_log_lock);
     InitializeCriticalSection(&g_dbw_lock);
     InitializeCriticalSection(&g_dbr_lock);

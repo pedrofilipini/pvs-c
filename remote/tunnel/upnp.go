@@ -35,14 +35,23 @@ func discoverIGD(timeout time.Duration) (*igd, error) {
 		return nil, err
 	}
 	defer c.Close()
-	group := &net.UDPAddr{IP: net.IPv4(239, 255, 255, 250), Port: 1900}
+	// Asked twice: to the whole network (the usual SSDP search) and straight to the likely
+	// router addresses. A firewall such as Windows' on a network it treats as "Public" drops
+	// the router's answer to the network-wide search (it comes from an address the question
+	// wasn't sent to), but lets through the answer to a question sent to the router itself.
+	targets := []*net.UDPAddr{{IP: net.IPv4(239, 255, 255, 250), Port: 1900}}
+	for _, ip := range routerGuesses() {
+		targets = append(targets, &net.UDPAddr{IP: ip, Port: 1900})
+	}
 	for _, st := range []string{
 		"urn:schemas-upnp-org:device:InternetGatewayDevice:1",
 		"urn:schemas-upnp-org:device:InternetGatewayDevice:2",
 		"urn:schemas-upnp-org:service:WANIPConnection:1",
 	} {
-		msg := "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n"
-		c.WriteToUDP([]byte(msg), group)
+		for _, t := range targets {
+			msg := "M-SEARCH * HTTP/1.1\r\nHOST: " + t.String() + "\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n"
+			c.WriteToUDP([]byte(msg), t)
+		}
 	}
 	c.SetReadDeadline(time.Now().Add(timeout))
 	seen := map[string]bool{}
@@ -65,6 +74,40 @@ func discoverIGD(timeout time.Duration) (*igd, error) {
 		}
 		return g, nil
 	}
+}
+
+// routerGuesses returns the first address of each home (private IPv4) network this computer
+// is on, which is where home routers almost always sit (192.168.1.1, 192.168.0.1, 10.0.0.1).
+// Addresses of this computer itself are left out (virtual adapters often take the first one).
+func routerGuesses() []net.IP {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	own := map[string]bool{}
+	var nets []*net.IPNet
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() || n.IP.IsLoopback() {
+			continue
+		}
+		own[n.IP.To4().String()] = true
+		nets = append(nets, n)
+	}
+	var out []net.IP
+	seen := map[string]bool{}
+	for _, n := range nets {
+		ip := n.IP.To4().Mask(n.Mask)
+		if ip == nil {
+			continue
+		}
+		g := net.IPv4(ip[0], ip[1], ip[2], ip[3]+1).To4()
+		if s := g.String(); !own[s] && !seen[s] {
+			seen[s] = true
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 type xmlService struct {

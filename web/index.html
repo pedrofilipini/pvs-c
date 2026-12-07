@@ -122,6 +122,8 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .phone .how p { margin: 0 0 8px; }
 .remote p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.55; }
 .remote .warnbox { border: 1px solid var(--border); border-left: 3px solid #d97706; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+.remote .okbox { border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+.remote .warnbox p { margin: 0 0 6px; } .remote .warnbox p:last-child { margin: 0; }
 .remote table { margin-top: 6px; }
 .remote .invite { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
 .muted { color: var(--text-muted); }
@@ -1775,6 +1777,40 @@ async function renderPhone() {
 let REMOTE = null, INVITE = null, INVITE_TIMER = null;
 const agoS = t => { if (!t) return "never"; const d = Date.now() / 1000 - t; return d < 90 ? "just now" : d < 5400 ? Math.round(d / 60) + " min ago" : d < 129600 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"; };
 const bytes = n => n < 1e6 ? (n / 1e3).toFixed(0) + " KB" : (n / 1e6).toFixed(1) + " MB";
+/* Windows only: is Windows Firewall letting phones in? (windows/app/firewall.c) */
+let FW_POLL = null;
+function fwBox(R) {
+  const f = R.firewall;
+  if (!f) return "";
+  const name = f.network ? `“${esc(f.network)}”` : "your home network";
+  let res = "";
+  if (f.fix_result === 0) res = `<p class="okbox">${esc(f.fix_message)}</p>`;
+  else if (f.fix_result === 1 || f.fix_result === -1) res = `<p class="warnbox">${esc(f.fix_message)}</p>`;
+  if (f.fixing) return `<p class="warnbox"><b>Waiting for Windows' permission prompt on this computer…</b> Click <b>Yes</b> to allow pvsapp. If no prompt appears, look for a flashing shield icon on the taskbar.</p>`;
+  if (!f.checked) return f.error ? `<p class="note">${esc(f.error)}</p>` : "";
+  if (f.ok) return f.fix_result === 0 ? res : `<p class="note">Windows Firewall lets phones reach pvsapp on ${name}.</p>`;
+  const why = f.network_type === "public"
+    ? `Windows treats ${name} as a <b>Public</b> network, so its firewall keeps phones out of pvsapp`
+    : `Windows Firewall ${f.blocked ? "has a rule blocking pvsapp" : "has no rule letting pvsapp in"}, so it keeps phones out`;
+  const what = f.network_type === "public"
+    ? `pvsapp then marks ${name} as a Private (home) network and adds one rule letting pvsapp in on home networks only.`
+    : `pvsapp then ${f.blocked ? "switches off the rule blocking it and " : ""}adds one rule letting pvsapp in on home networks only.`;
+  const btn = R.local
+    ? `<button class="btn-sm" id="fw-fix">Allow through Windows Firewall</button>`
+    : `<span class="note">Open the dashboard on the computer running pvsapp (<code>http://localhost:${location.port || 80}/</code>) to fix this: Windows asks for permission there.</span>`;
+  return `${res}<div class="warnbox"><p><b>Phones can't reach this computer yet.</b> ${why}: the dashboard on the home Wi‑Fi and Away from home both need it.</p><p>${btn}</p><p class="note">Windows asks for permission once. ${what}</p></div>`;
+}
+function fwWire() {
+  const b = $("fw-fix");
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    const r = await fetch(`/api/remote/firewall?token=${encodeURIComponent(REMOTE.token)}`), j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || "Couldn't start."); b.disabled = false; return; }
+    renderRemote();
+  };
+  clearTimeout(FW_POLL);
+  if (REMOTE?.firewall?.fixing) FW_POLL = setTimeout(renderRemote, 2000);   /* until the prompt is answered */
+}
 async function renderRemote(fresh) {
   const box = $("remote");
   box.className = "remote";
@@ -1784,9 +1820,10 @@ async function renderRemote(fresh) {
   if (!R.built) { box.innerHTML = `<p>This copy of pvsapp was built without remote access (building it needs Go; see <code>remote/README.md</code>).</p>`; return; }
   if (!R.enabled || !R.running) {
     $("remote-ctrls").innerHTML = "";
-    box.innerHTML = (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
+    box.innerHTML = fwBox(R) + (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
       `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP; set <code>remote_upnp = 0</code> to forward it by hand instead).</p>
       <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard is read-only. Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
+    fwWire();
     return;
   }
   const t = R.tunnel || {}, u = t.upnp, peers = {};
@@ -1806,8 +1843,9 @@ async function renderRemote(fresh) {
       return `<tr><td>${esc(name)} <span class="note">${esc(ip)}</span></td><td>${esc(dt(isoT(at)))}</td><td>${agoS(p.last_handshake)}${p.endpoint ? ` <span class="note">from ${esc(p.endpoint.replace(/:\d+$/, ""))}</span>` : ""}</td><td class="num">${p.rx_bytes || p.tx_bytes ? bytes((p.rx_bytes || 0) + (p.tx_bytes || 0)) : "–"}</td><td><button class="btn-sm" data-rm="${esc(pub)}" data-name="${esc(name)}">Remove</button></td></tr>`;
     }).join("")}</table></div>` : `<p class="note">No phones paired yet.</p>`;
   $("remote-ctrls").innerHTML = `<button class="btn-sm" id="remote-add">Add a phone</button>`;
-  box.innerHTML = `${warn}<p><b>On.</b> ${router} ${addr}</p><div id="remote-invite"></div>${phones}`;
+  box.innerHTML = `${warn}${fwBox(R)}<p><b>On.</b> ${router} ${addr}</p><div id="remote-invite"></div>${phones}`;
   $("remote-add").onclick = remoteInvite;
+  fwWire();
   box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
     if (!confirm(`Remove "${b.dataset.name}"? That phone can no longer connect from outside the home (it can be paired again).`)) return;
     await fetch(`/api/remote/remove?token=${encodeURIComponent(R.token)}&pub=${encodeURIComponent(b.dataset.rm)}`);
