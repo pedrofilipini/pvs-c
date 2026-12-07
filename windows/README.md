@@ -13,7 +13,41 @@ data into the same database format and show the same dashboard.
 Full documentation of the app (setup, every setting, the dashboard, the JSON API, the database
 tables): [docs/APP.md](../docs/APP.md).
 
-## Install the compiler
+There are two ways to get it: **download it ready to use** (easiest, about a minute), or
+[build it yourself](#build-it-yourself) from the source code.
+
+## Download and run (easiest)
+
+You don't need to install anything else.
+
+1. **Download:** [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)
+   (about 270 KB).
+   If your browser says the file *isn't commonly downloaded*, choose **Keep**. In Microsoft
+   Edge: point at the download, click the **…** (three dots) button, then **Keep**.
+2. **Unzip it:** open your Downloads folder, right-click `pvsapp-windows-x64.zip`, choose
+   **Extract All…**, then **Extract**. A folder named `pvsapp-windows` opens. You can move this
+   folder anywhere, for example to Documents; keep its files together.
+   Don't start the program from inside the ZIP without extracting it: it won't find its
+   dashboard files there.
+3. **Start it:** in the `pvsapp-windows` folder, double-click `pvsapp.exe`.
+4. **Allow it the first time:** Windows may show a blue box titled **Windows protected your
+   PC**. This is normal for a free program that is not from a large company. Click **More
+   info**, then click **Run anyway**. Windows asks only once.
+   If you prefer not to run a downloaded program, [build it yourself](#build-it-yourself)
+   instead: you get the same program, made on your own computer from the source code.
+5. **Connect to your PVS:** the Settings window opens. Click **Find automatically** (or type
+   your PVS's IP address), then click **Save and restart**.
+6. **See your solar data:** click **Open dashboard**, or open http://localhost:8080/ in your
+   browser.
+
+Also read [Before the first run: fixed addresses](#before-the-first-run-fixed-addresses).
+
+The download doesn't include remote access for the phone app (seeing your data away from home),
+which needs the Go compiler at build time; everything else is the same.
+
+## Build it yourself
+
+### Install the compiler
 
 Building needs the MinGW-w64 C compiler, `gcc`, and Windows must be able to find it (it must be
 on `PATH`). You do this once. To check whether you already have it, open PowerShell and run
@@ -63,12 +97,12 @@ other than **MSYS2 UCRT64**.
 **Another option:** [WinLibs](https://winlibs.com/) offers the same compiler as a ZIP file with
 no installer. Extract it and add its `mingw64\bin` folder to `PATH` as in step 3.
 
-## Get the source
+### Get the source
 
 On the GitHub page click the green **Code** button, then **Download ZIP**, and extract it, for
 example to `C:\pvs-c`. You don't need git. (If you use git: `git clone` the repository instead.)
 
-## Build
+### Build
 
 In PowerShell, go to the `pvs-c` folder (the one containing `windows`, `src` and `web`) and run
 the build:
@@ -98,7 +132,7 @@ address") for the PVS and for this computer. pvsapp finds the PVS by its IP addr
 router hands it a new one, collection stops until you change it in Settings. Phones and
 bookmarks that open the dashboard use this computer's address.
 
-## Run
+## Run a copy you built
 
 Double-click `windows\build\pvsapp.exe`. On the first start the Settings window opens: click
 **Find automatically**, then **Save and restart**. The dashboard is at http://localhost:8080/.

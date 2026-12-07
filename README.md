@@ -12,6 +12,10 @@ API, written in C. There are three versions of the collector app:
 All three collect the same data into the same database format (a database can be copied between
 them) and serve the same dashboard. Everything else in this folder is shared by all three.
 
+> **On Windows? Download it ready to use:
+> [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)**
+> (no install needed). Step-by-step help: [Download and run](windows/README.md#download-and-run-easiest).
+
 | Component | Description | Documentation |
 |---|---|---|
 | **pvsapp** | Data collector and web dashboard. Stores live power, per-panel and meter readings in SQLite and serves a dashboard on your local network. | [docs/APP.md](docs/APP.md) (Windows), [linux/README.md](linux/README.md) (Linux), [macos/README.md](macos/README.md) (macOS) |
@@ -52,7 +56,8 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 * A PVS5 or PVS6 on the same network as the computer, with firmware that supports the local API
   (`ssm_owner` login). You need its IP address. The password (the last 5 characters of its
   serial number) is worked out automatically.
-* **Windows version:** Windows 10 or 11 (x64). To build: MinGW-w64 `gcc` on `PATH` (step-by-step
+* **Windows version:** Windows 10 or 11 (x64). Nothing to install if you
+  [download it](windows/README.md#download-and-run-easiest). To build: MinGW-w64 `gcc` on `PATH` (step-by-step
   with MSYS2 in [windows/README.md](windows/README.md#install-the-compiler), or use
   [WinLibs](https://winlibs.com/)).
 * **Linux version:** Linux with systemd. To build: `gcc`, `make`, libcurl and SQLite development
@@ -62,7 +67,20 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 
 ## Quick start
 
-**Windows:**
+**Windows, the easiest way (download):**
+
+1. Download [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip).
+2. Right-click it, choose **Extract All…**, then **Extract**.
+3. In the folder that opens, double-click `pvsapp.exe`.
+4. If Windows shows **Windows protected your PC**: click **More info**, then **Run anyway**.
+   This is normal for a free program that is not from a large company, and Windows asks only
+   once. If you prefer not to run a downloaded program, build it yourself (below).
+5. In Settings, click **Find automatically**, then **Save and restart**. Then click **Open
+   dashboard**.
+
+More help, with every step explained: [Download and run](windows/README.md#download-and-run-easiest).
+
+**Windows, building it yourself:**
 
 1. **Install the C compiler** (once). Skip this if `gcc --version` already works in PowerShell.
    Otherwise follow [Install the compiler](windows/README.md#install-the-compiler): install

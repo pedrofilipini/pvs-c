@@ -20,8 +20,9 @@ schema and adds tables of its own, so existing history appears in the dashboard.
 
 ## Installation
 
-1. Build with `windows\build.bat` (output in `windows\build\`, see the [README](../README.md#quick-start)), or copy a release's
-   `pvsapp.exe`, `web\` folder and `pvsapp.ini.example` into a folder of your choice.
+1. [Download the ready-made ZIP](../windows/README.md#download-and-run-easiest) and extract it
+   into a folder of your choice, or build with `windows\build.bat` (output in `windows\build\`,
+   see [Build it yourself](../windows/README.md#build-it-yourself)).
 2. Double-click `pvsapp.exe`. On the first start the **Settings** window opens: click
    **Find automatically** (or type the PVS's IP address), then **Save and restart**.
    The password can usually stay empty. Settings creates `pvsapp.ini` next to the exe.
