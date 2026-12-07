@@ -35,7 +35,8 @@ it differs from the design below, which is kept as the reasoning behind it.
   device transfer. Settings shows whether remote access is set up, with a way to stop it.
 * Tested: Go unit tests (tunnel, read-only proxy, removed and unknown phones cut off) and
   `remote/cmd/pairtest`, which pairs like the phone and reads the summary through the tunnel,
-  against pvsapp on the Pi over the home network. Not yet tested from outside the home.
+  against pvsapp on the Pi over the home network. Also tested from outside the home: the phone app
+  over 4G mobile data, away from the home network.
 
 ## Goal
 

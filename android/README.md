@@ -260,8 +260,7 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 ## Not done yet
 
-* **Remote access:** not yet tested from outside a real home network; no NAT-PMP/PCP or IPv6
-  yet (UPnP or a manual port forward only).
+* **Remote access:** no NAT-PMP/PCP or IPv6 yet (UPnP or a manual port forward only).
 * **Google Play:** the app is published as a download on GitHub only.
 * **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
   service, so no Google dependency).
