@@ -36,7 +36,7 @@ it differs from the design below, which is kept as the reasoning behind it.
 * Tested: Go unit tests (tunnel, read-only proxy, removed and unknown phones cut off) and
   `remote/cmd/pairtest`, which pairs like the phone and reads the summary through the tunnel,
   against pvsapp on the Pi over the home network. Also tested from outside the home: the phone app
-  over 4G mobile data, away from the home network.
+  and its home-screen widgets over 4G mobile data, away from the home network.
 
 ## Goal
 
