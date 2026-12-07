@@ -20,7 +20,9 @@ import org.pvsc.solar.data.parseHistory
 import org.pvsc.solar.ui.ThemeMode
 import org.pvsc.solar.data.parseSummary
 import org.pvsc.solar.data.RemoteConfig
+import org.pvsc.solar.data.HomeLink
 import org.pvsc.solar.data.RemoteTunnel
+import org.pvsc.solar.widget.Widgets
 import org.pvsc.solar.data.ServerError
 import org.pvsc.solar.data.loadRemote
 import org.pvsc.solar.data.pairPath
@@ -109,8 +111,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     data class PairOffer(val base: String, val secret: String)
 
-    private var tunnel: RemoteTunnel? = null
-    private var endpointIndex = 0
     private var directSkips = 0
     private var endpointsChecked = false
 
@@ -128,9 +128,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         for (direct in if (directFirst) listOf(true, false) else listOf(false, true)) {
             try {
                 val text = withContext(Dispatchers.IO) {
-                    if (direct) Client(base, connectMs = 2_500).get(path) else throughTunnel(r, path)
+                    if (direct) Client(base, connectMs = 2_500).get(path) else HomeLink.throughTunnel(r, path)
                 }
-                if (direct && viaInternet) withContext(Dispatchers.IO) { stopTunnel() }
+                if (direct && viaInternet) withContext(Dispatchers.IO) { HomeLink.stopTunnel() }
                 viaInternet = !direct
                 return text
             } catch (e: ServerError) { throw e } catch (e: TooOldException) { throw e } catch (e: Exception) { last = e }
@@ -138,29 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         throw last!!
     }
 
-    @Synchronized
-    private fun throughTunnel(r: RemoteConfig, path: String): String {
-        val t = tunnel ?: try {
-            RemoteTunnel.start(r, endpointIndex).also { tunnel = it }
-        } catch (e: UnsatisfiedLinkError) {
-            throw IOException("Remote access doesn't work on this phone (its processor type isn't supported).")
-        }
-        try {
-            return Client(t.base, connectMs = 4_000, readMs = 15_000).get(path)
-        } catch (e: ServerError) { throw e } catch (e: TooOldException) { throw e } catch (e: IOException) {
-            // try the next of home's addresses next time
-            stopTunnel()
-            if (r.endpoints.size > 1) endpointIndex = (endpointIndex + 1) % r.endpoints.size
-            throw e
-        }
-    }
-
-    @Synchronized
-    private fun stopTunnel() {
-        val t = tunnel ?: return
-        tunnel = null
-        runCatching { t.stop() }
-    }
+    private fun stopTunnel() = HomeLink.stopTunnel()
 
     /** Home's public address may change: pvsapp tells the current one, also through the tunnel. */
     private suspend fun checkEndpoints() {
@@ -238,6 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startPolling() {
         if (pollJob?.isActive == true) return
+        HomeLink.screensActive = true
         pollJob = viewModelScope.launch {
             while (isActive) {
                 refresh()
@@ -249,9 +228,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun stopPolling() {
         pollJob?.cancel()
         pollJob = null
-        // nothing runs in the background: the tunnel stops with the app
+        HomeLink.screensActive = false
+        // the tunnel stops with the app (a widget update opens it again only for its request)
         viewModelScope.launch(Dispatchers.IO) { stopTunnel() }
         endpointsChecked = false
+        // home-screen widgets show what the app just saw
+        viewModelScope.launch { Widgets.redrawAll(getApplication()) }
     }
 
     fun refreshNow() {
@@ -345,6 +327,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         problem = null
         prefs.edit { putString("address", base); putString("summary_json", text); putLong("summary_at", summaryAt) }
         loadHistory()
+        viewModelScope.launch { Widgets.redrawAll(getApplication()) }
         return null
     }
 }

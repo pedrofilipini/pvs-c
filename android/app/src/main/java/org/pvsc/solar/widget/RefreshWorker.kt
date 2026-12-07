@@ -1,0 +1,55 @@
+package org.pvsc.solar.widget
+
+import android.content.Context
+import androidx.core.content.edit
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.pvsc.solar.data.HomeLink
+import org.pvsc.solar.data.TooOldException
+import org.pvsc.solar.data.loadRemote
+import org.pvsc.solar.data.parseSummary
+
+/**
+ * One widget update: fetch the summary (home address first, then the tunnel when away from home
+ * and remote access is set up), save it where the app keeps it, redraw the widgets. When the
+ * app isn't open, the tunnel is closed again right after: nothing stays connected between
+ * updates. About 3 KB on the home network, about 10 KB through the tunnel.
+ */
+class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        if (!Widgets.anyPlaced(ctx)) {
+            Widgets.unschedule(ctx)
+            return Result.success()
+        }
+        val prefs = ctx.getSharedPreferences(Widgets.PREFS, Context.MODE_PRIVATE)
+        val base = prefs.getString("address", null)
+        try {
+            if (base != null) {
+                val remote = loadRemote(prefs)
+                val (text, viaInternet) = withContext(Dispatchers.IO) { HomeLink.getOnce(base, remote, "/api/mobile/summary") }
+                parseSummary(text)   // only save an answer the widgets can show
+                prefs.edit {
+                    putString("summary_json", text)
+                    putLong("summary_at", System.currentTimeMillis())
+                    putBoolean("widget_via_internet", viaInternet)
+                    remove("widget_error")
+                }
+            }
+        } catch (e: TooOldException) {
+            prefs.edit { putString("widget_error", "Update pvsapp") }
+        } catch (e: JSONException) {
+            prefs.edit { putString("widget_error", "Not pvsapp") }
+        } catch (e: Exception) {
+            prefs.edit { putString("widget_error", "Can't reach") }
+        } finally {
+            if (!HomeLink.screensActive) withContext(Dispatchers.IO) { HomeLink.stopTunnel() }
+            prefs.edit { putBoolean("widget_refreshing", false) }
+            Widgets.redrawAll(ctx)
+        }
+        return Result.success()
+    }
+}

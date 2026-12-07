@@ -2,4 +2,5 @@
     <color name="ic_bg">#1C2256</color>
     <color name="splash_light">#FFFBF5</color>
     <color name="splash_dark">#14161A</color>
+    <color name="widget_bg">#F7F1E8</color>
 </resources>

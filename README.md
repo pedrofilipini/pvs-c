@@ -28,7 +28,7 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 | **libpvs** | C library: a port of SunStrong's [pypvs](https://github.com/SunStrong-Management/pypvs) 0.2.9 with the same API and behaviour, plus access to the PVS's full device list. | [docs/LIBRARY.md](docs/LIBRARY.md) |
 | **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
-| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map. Home network for now. | [android/README.md](android/README.md) |
+| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
 | **Remote access (design)** | Planned: the dashboard on a phone from anywhere through WireGuard built into pvsapp and the phone app; self-hosted, free, no separate VPN app. | [docs/REMOTE.md](docs/REMOTE.md) |
 | **To do** | Open work, such as verifying the macOS version on a real Mac. | [TODO.md](TODO.md) |
 

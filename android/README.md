@@ -4,9 +4,10 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.3.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.4.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
-see [Away from home](#away-from-home).
+see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
+solar power at a glance.
 
 | Now | History | One day | Panels |
 |---|---|---|---|
@@ -59,6 +60,33 @@ can't be reached, how old the data on screen is. Pull down to refresh.
 **Settings** (the gear): the collector, and **Appearance**: *Auto* follows the phone's dark
 mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the app opens the
 same way next time.
+
+## Home-screen widgets
+
+To add one: touch and hold an empty spot on the home screen, tap **Widgets**, find **Solar**,
+and drag the widget onto the screen. Both can be resized.
+
+* **Solar now** (2x1): solar power right now in large type, the energy produced today, the time
+  of the data, and a **⟳** button.
+* **Solar today** (3x2): solar power now and the energy produced today; today's curve (solar as
+  an amber area, home use as a blue line, yesterday's solar dashed for comparison); home use
+  now; the time of the data and **⟳**.
+
+**Updating:** every 15 minutes while a widget is on the home screen. Android may wait longer
+when the phone is idle or the battery is low, so the time next to ⟳ always says when the data
+is from. Tap **⟳** to update right away ("Updating…" shows meanwhile). Tap anywhere else to
+open the app. Leaving the app also refreshes the widgets with what it last showed.
+
+**At home and away:** each update first asks the collector on the home network. Away from home,
+with remote access set up, it opens the tunnel for that one request and closes it again, so
+nothing stays connected between updates. Android's VPN isn't used (no key icon, no effect on
+other apps). An update moves about 3 KB at home and about 10 KB over the internet: well under
+1 MB a day.
+
+**What the colours mean:** a red or orange dot next to the power appears when the app has an
+alert (panels not reporting, the collector can't read the PVS). The time turns orange with
+*Can't reach* when the last update failed; the numbers are then the last ones received. The
+widgets follow **Appearance** in Settings.
 
 ## Install
 
@@ -118,7 +146,8 @@ it says so.
    once a minute, so it switches back by itself.
 
 The phone makes its own key, which never leaves it (the app is excluded from backups). The
-tunnel runs only while the app is on screen; it reaches the dashboard read-only. Settings shows
+tunnel runs only while the app is on screen, and for a few seconds during a
+[widget](#home-screen-widgets) update; it reaches the dashboard read-only. Settings shows
 whether it is set up and can stop it; remove the phone on the dashboard too.
 
 | Settings, paired |
@@ -205,6 +234,10 @@ android/
       data/Client.kt             HTTP GET to pvsapp; turns what the user typed into an address
       data/Discovery.kt          finds pvsapp on the network (Android's NsdManager, _pvsapp._tcp)
       data/Remote.kt             remote access: the pairing kept on the phone, starting the tunnel
+      data/HomeLink.kt           the one tunnel per app, shared by the screens and the widgets
+      widget/Widgets.kt          widget updates: every 15 minutes (WorkManager) and the ⟳ button
+      widget/RefreshWorker.kt    one widget update: home first, then the tunnel; saves the summary
+      widget/WidgetUi.kt         the two widgets (Jetpack Glance) and the curve image
       ui/NowScreen.kt            Now tab
       ui/HistoryScreen.kt        History tab, with the range picker
       ui/DayScreen.kt            one day: curve, each panel's power, roof, ranking
@@ -214,7 +247,8 @@ android/
       ui/Charts.kt               day curve, panel curves, history bars (drawn directly, no chart library)
       ui/Format.kt               numbers, dates, the plain-language sentences
       ui/Theme.kt                colours (amber = solar, blue = home, green = sent, violet = bought)
-    res/                         icon (pvsapp's sunrise), theme, network security config
+    res/                         icon (pvsapp's sunrise), theme, network security config,
+                                 widget definitions (xml/widget_*.xml) and backgrounds
   app/libs/solar-remote.aar      the WireGuard tunnel (Go, built from ../remote/mobile, see ../remote/README.md)
   app/src/test/                  unit and screenshot tests, made-up test data (Fixtures.kt)
   docs/screenshots/              images used in this README
@@ -228,7 +262,8 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 * **Remote access:** not yet tested from outside a real home network; no NAT-PMP/PCP or IPv6
   yet (UPnP or a manual port forward only).
-* **Release builds** signed with a real key, and publishing (GitHub releases, then Google Play).
-* **Home-screen widget** and **notifications** for alerts (checked when the app connects; no
-  push service, so no Google dependency).
+* **Google Play:** the app is published as a download on GitHub only.
+* **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
+  service, so no Google dependency).
+* **Widget previews** in the widget picker (it shows the app icon for now).
 * **iPhone** app (later, in `ios/`).

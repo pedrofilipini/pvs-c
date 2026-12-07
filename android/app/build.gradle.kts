@@ -15,8 +15,8 @@ android {
         applicationId = "org.pvsc.solar"
         minSdk = 26          // Android 8.0
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // Release signing: the key stays outside the repo. Build a signed release with
@@ -74,6 +74,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    // home-screen widgets (Glance) and their 15-minute updates (WorkManager)
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
     // remote access: WireGuard in Go (pvs-c/remote/mobile), built with gomobile (README.md)
     implementation(files("libs/solar-remote.aar"))
 

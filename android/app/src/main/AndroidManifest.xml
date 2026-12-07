@@ -31,5 +31,29 @@
                 <data android:scheme="pvsc" android:host="pair" />
             </intent-filter>
         </activity>
+
+        <!-- home-screen widgets (widget/WidgetUi.kt) -->
+        <receiver
+            android:name=".widget.SmallWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_small_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_small" />
+        </receiver>
+        <receiver
+            android:name=".widget.CurveWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_curve_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_curve" />
+        </receiver>
     </application>
 </manifest>

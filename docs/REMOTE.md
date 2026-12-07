@@ -12,7 +12,8 @@ it differs from the design below, which is kept as the reasoning behind it.
   The C side is `src/pvsapp_remote.inc`, shared by the three `pvsapp.c` files.
 * **Phone:** the same Go code (`remote/mobile`) as an Android library made with gomobile
   (`android/app/libs/solar-remote.aar`). It runs in userspace: no VPN permission, other apps
-  are not affected, and it runs only while the app is on screen. The app stays a native app
+  are not affected, and it runs only while the app is on screen (and for one request during a
+  home-screen widget update). The app stays a native app
   (no WebView): each request first tries the home address, then the tunnel.
 * **Inside the tunnel** there is one address, `10.77.0.1:80`: a proxy to the dashboard that
   allows GET/HEAD only and refuses `/api/remote/`. Phones get `10.77.0.2` upwards.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget background: rounded corners on every Android version (Glance's cornerRadius needs
+     Android 12). Day and night colours: values/colors.xml and values-night/colors.xml. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_bg" />
+    <corners android:radius="22dp" />
+</shape>

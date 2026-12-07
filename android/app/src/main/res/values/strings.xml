@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Solar</string>
+    <string name="widget_small_label">Solar now</string>
+    <string name="widget_small_description">Solar power now and energy today</string>
+    <string name="widget_curve_label">Solar today</string>
+    <string name="widget_curve_description">Solar power now and today\'s curve</string>
 </resources>
