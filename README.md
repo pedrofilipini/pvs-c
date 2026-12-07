@@ -52,8 +52,9 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 * A PVS5 or PVS6 on the same network as the computer, with firmware that supports the local API
   (`ssm_owner` login). You need its IP address. The password (the last 5 characters of its
   serial number) is worked out automatically.
-* **Windows version:** Windows 10 or 11 (x64). To build: MinGW-w64 `gcc` on `PATH` (for example
-  from [WinLibs](https://winlibs.com/) or MSYS2).
+* **Windows version:** Windows 10 or 11 (x64). To build: MinGW-w64 `gcc` on `PATH` (step-by-step
+  with MSYS2 in [windows/README.md](windows/README.md#install-the-compiler), or use
+  [WinLibs](https://winlibs.com/)).
 * **Linux version:** Linux with systemd. To build: `gcc`, `make`, libcurl and SQLite development
   files (see [linux/README.md](linux/README.md)).
 * **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
@@ -63,16 +64,37 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 
 **Windows:**
 
-1. Build:
+1. **Install the C compiler** (once). Skip this if `gcc --version` already works in PowerShell.
+   Otherwise follow [Install the compiler](windows/README.md#install-the-compiler): install
+   MSYS2, run `pacman -S mingw-w64-ucrt-x86_64-gcc` in **MSYS2 UCRT64**, and add
+   `C:\msys64\ucrt64\bin` to `PATH`.
+
+2. **Get the source:** on GitHub click **Code › Download ZIP** and extract it, for example to
+   `C:\pvs-c` (no git needed). In PowerShell, go to that folder, the one that contains
+   `windows`, `src` and `web`:
+
+   ```powershell
+   cd C:\pvs-c
+   ```
+
+3. **Build:**
 
    ```powershell
    .\windows\build.bat
    ```
 
-2. Double-click `windows\build\pvsapp.exe`. The Settings window opens: click **Find
+   It ends with `Build OK`. "Go not found: building pvsapp without remote access" is fine: Go
+   is only needed for [remote access](docs/REMOTE.md) from the phone app. SQLite needs no
+   install (Windows 10/11 include it).
+
+4. **Give the PVS and this computer fixed addresses:** in your router, add a *DHCP reservation*
+   (also called "reserved IP", "static lease" or "fixed address") for both. pvsapp finds the PVS
+   by its IP address, so if the router hands it a new one, collection stops.
+
+5. Double-click `windows\build\pvsapp.exe`. The Settings window opens: click **Find
    automatically** (or type your PVS's IP address), then **Save and restart**.
 
-3. Click **Open dashboard**, or open http://localhost:8080/.
+6. Click **Open dashboard**, or open http://localhost:8080/.
 
 All settings, including the roof map, can be changed later from **Settings** in the app.
 They are stored in `pvsapp.ini` next to the exe (see

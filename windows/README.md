@@ -13,17 +13,90 @@ data into the same database format and show the same dashboard.
 Full documentation of the app (setup, every setting, the dashboard, the JSON API, the database
 tables): [docs/APP.md](../docs/APP.md).
 
+## Install the compiler
+
+Building needs the MinGW-w64 C compiler, `gcc`, and Windows must be able to find it (it must be
+on `PATH`). You do this once. To check whether you already have it, open PowerShell and run
+`gcc --version`: if it prints a version number, skip to [Build](#build).
+
+The steps below use MSYS2, a free installer for open-source tools on Windows.
+
+**1. Install MSYS2.** Download the installer from [msys2.org](https://www.msys2.org/) and run
+it, keeping the default folder `C:\msys64`. When it finishes, untick *Run MSYS2 now*.
+
+MSYS2 on its own is only the package manager: the compiler comes in the next step.
+
+**2. Install gcc.** From the Start menu open **MSYS2 UCRT64**. Use that one, not "MSYS2 MSYS"
+or the others, which install a different compiler. In that window type:
+
+```
+pacman -S mingw-w64-ucrt-x86_64-gcc
+```
+
+and press Enter, then Enter again (or `Y`) to confirm. When the prompt comes back, close the
+window.
+
+**3. Add gcc to `PATH`.** The compiler is now in `C:\msys64\ucrt64\bin`, but Windows doesn't look
+there yet.
+
+1. Press Start, type **environment variables**, and open **Edit the system environment
+   variables**.
+2. Click **Environment Variables…**.
+3. Under *User variables for (your name)*, select **Path** and click **Edit…**.
+4. Click **New**, paste `C:\msys64\ucrt64\bin`, and click **OK** on all three windows.
+
+**4. Check it.** Close any PowerShell windows you have open (they keep the old `PATH`), open a
+new one, and run:
+
+```powershell
+gcc --version
+```
+
+It should print a line starting with `gcc.exe (Rev…, Built by MSYS2 project)` and a version
+number.
+
+If it says *gcc is not recognized*: the `PATH` entry is missing or misspelled, or this
+PowerShell window was opened before you changed it. Also check that the folder
+`C:\msys64\ucrt64\bin` exists and contains `gcc.exe`; if it doesn't, step 2 was run in a window
+other than **MSYS2 UCRT64**.
+
+**Another option:** [WinLibs](https://winlibs.com/) offers the same compiler as a ZIP file with
+no installer. Extract it and add its `mingw64\bin` folder to `PATH` as in step 3.
+
+## Get the source
+
+On the GitHub page click the green **Code** button, then **Download ZIP**, and extract it, for
+example to `C:\pvs-c`. You don't need git. (If you use git: `git clone` the repository instead.)
+
 ## Build
 
-Requires MinGW-w64 `gcc` on `PATH` (for example from [WinLibs](https://winlibs.com/) or MSYS2).
-From the `pvs-c` folder:
+In PowerShell, go to the `pvs-c` folder (the one containing `windows`, `src` and `web`) and run
+the build:
+
+```powershell
+cd C:\pvs-c
+```
 
 ```powershell
 .\windows\build.bat
 ```
 
-This produces `windows\build\pvsapp.exe`, `pvs-cli.exe`, `test_unit.exe`, the dashboard files in
-`windows\build\web\`, and a `pvsapp.ini` on the first build.
+It ends with `Build OK`. This produces `windows\build\pvsapp.exe`, `pvs-cli.exe`,
+`test_unit.exe`, the dashboard files in `windows\build\web\`, and a `pvsapp.ini` on the first
+build.
+
+* *Go not found: building pvsapp without remote access* is fine. Go is only needed for
+  [remote access](../docs/REMOTE.md) from the phone app; install it from
+  [go.dev](https://go.dev/dl/) and build again if you want that.
+* SQLite needs no install: pvsapp uses the copy built into Windows 10 and 11.
+* *'gcc' is not recognized*: see step 4 of [Install the compiler](#install-the-compiler).
+
+## Before the first run: fixed addresses
+
+In your router, add a **DHCP reservation** (also called "reserved IP", "static lease" or "fixed
+address") for the PVS and for this computer. pvsapp finds the PVS by its IP address, so if the
+router hands it a new one, collection stops until you change it in Settings. Phones and
+bookmarks that open the dashboard use this computer's address.
 
 ## Run
 
