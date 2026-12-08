@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.pvsc.solar.data.Fixtures
+import org.pvsc.solar.data.Live
 import org.pvsc.solar.data.parseSummary
 import org.pvsc.solar.ui.ThemeMode
 import org.robolectric.Robolectric
@@ -76,4 +77,20 @@ class WidgetPreviewTest {
 
     @Test fun day() = both(ThemeMode.Light, nightRes = false)
     @Test fun night() = both(ThemeMode.Dark, nightRes = true)
+
+    /** After sunset ("daylight": false): home use now and the last 24 hours, docs/screenshots/widget-*-nosun*.png */
+    private fun noSun(theme: ThemeMode) {
+        val d = data(theme)
+        val s = d.summary!!.copy(
+            daylight = false, now = d.summary!!.todayStart + 21 * 3600 + 40 * 60, alerts = emptyList(),
+            live = Live(solarKw = 0.0, homeKw = 0.62, gridKw = 0.62, batteryKw = null, batterySoc = null),
+        )
+        val n = WidgetData(connected = true, summary = s, at = s.now * 1000, error = null, refreshing = false, theme = theme)
+        val doc = if (theme == ThemeMode.Dark) "-night" else ""
+        save(render(small) { SmallContent(n) }, "../docs/screenshots/widget-small-nosun$doc.png")
+        save(render(curve) { CurveContent(n) }, "../docs/screenshots/widget-curve-nosun$doc.png")
+    }
+
+    @Test fun noSunDay() = noSun(ThemeMode.Light)
+    @Test fun noSunNight() = noSun(ThemeMode.Dark)
 }

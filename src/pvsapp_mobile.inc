@@ -19,7 +19,11 @@
 
 /* thresholds for the alerts */
 #define M_STALE_S        120     /* no live reading for this long = can't reach the PVS */
-#define M_PANEL_STALE_S  (3 * 3600) /* a reporting panel whose last report is older than this counts as silent */
+#define M_PANEL_BEHIND_S 3600    /* a panel whose last report is this much older than the newest
+                                    report of any panel counts as silent (panels stop together at
+                                    night, so night never makes one silent) */
+#define M_DAYLIGHT_S     3600    /* "daylight": some panel reported within this long */
+#define M_DAYLIGHT_KW    0.02    /* ... or solar is producing at least this much right now */
 #define M_NO_SUN_KW      0.05    /* "not producing" */
 #define M_SHOULD_SUN_KW  0.5     /* yesterday at this time produced at least this much */
 
@@ -78,6 +82,42 @@ static double m_live_avg(const char *col, int64_t t0, int64_t t1)
     }
     APP_UNLOCK(&g_dbr_lock);
     return r;
+}
+
+/* energy over [t0, now]: the lifetime counters of the newest live_data row minus those of the
+ * oldest one in the window (solar, home and net grid; grid > 0 = bought more than sent out).
+ * *from is when the oldest row is from: later than t0 when there is less data than that. */
+static m_energy m_window_energy(int64_t t0, int64_t *from)
+{
+    m_energy e = { 0, 0, 0, 0 };
+    double a[3] = { 0 }, z[3] = { 0 };
+    int64_t ta = 0, tz = 0;
+    APP_LOCK(&g_dbr_lock);
+    for (int k = 0; k < 2; k++) {
+        sqlite3_stmt *st = prep(g_dbr, k ? "SELECT pv_en, site_load_en, net_en, pvs_timestamp FROM live_data"
+                                           " WHERE pvs_timestamp >= ?1 AND pv_en IS NOT NULL ORDER BY pvs_timestamp DESC LIMIT 1"
+                                         : "SELECT pv_en, site_load_en, net_en, pvs_timestamp FROM live_data"
+                                           " WHERE pvs_timestamp >= ?1 AND pv_en IS NOT NULL ORDER BY pvs_timestamp LIMIT 1");
+        if (!st) continue;
+        sqlite3_bind_int64(st, 1, t0);
+        if (sqlite3_step(st) == SQLITE_ROW) {
+            double *v = k ? z : a;
+            for (int c = 0; c < 3; c++)
+                v[c] = sqlite3_column_type(st, c) == SQLITE_NULL ? PVS_NONE : sqlite3_column_double(st, c);
+            if (k) tz = sqlite3_column_int64(st, 3); else ta = sqlite3_column_int64(st, 3);
+        }
+        sqlite3_finalize(st);
+    }
+    APP_UNLOCK(&g_dbr_lock);
+    if (!ta || tz <= ta) return e;
+    e.ok = 1;
+    e.solar = z[0] - a[0];
+    e.grid = PVS_IS_NONE(z[2]) || PVS_IS_NONE(a[2]) ? PVS_NONE : z[2] - a[2];
+    e.home = !PVS_IS_NONE(z[1]) && !PVS_IS_NONE(a[1]) ? z[1] - a[1]
+           : PVS_IS_NONE(e.grid) ? PVS_NONE : e.solar + e.grid;
+    if (e.solar < 0) e.solar = 0;              /* a counter reset: don't show nonsense */
+    *from = ta;
+    return e;
 }
 
 /* 10-minute averages of solar and home power in [t0, t1), buckets counted from t0 (local
@@ -177,8 +217,13 @@ static void api_mobile_summary(sb *b)
     }
     APP_UNLOCK(&g_state_lock);
     expected = CFG.expected_panels > (int)np ? CFG.expected_panels : (int)np;
-    for (size_t i = 0; i < np; i++)            /* still listed, but its last report is hours old */
-        if (P[i].reporting && P[i].last_report && now - P[i].last_report > M_PANEL_STALE_S) P[i].reporting = 0;
+    /* still listed, but behind the others: panels report only while the sun is up, so a panel is
+     * compared with the newest report of any panel, not with the clock */
+    int64_t newest = 0;
+    for (size_t i = 0; i < np; i++)
+        if (P[i].reporting && P[i].last_report > newest) newest = P[i].last_report;
+    for (size_t i = 0; i < np; i++)
+        if (P[i].reporting && P[i].last_report && newest - P[i].last_report > M_PANEL_BEHIND_S) P[i].reporting = 0;
     qsort(P, np, sizeof P[0], m_cmp);
 
     /* each panel's energy today: lifetime counter now minus at its first report today */
@@ -207,6 +252,8 @@ static void api_mobile_summary(sb *b)
     m_energy yday = m_energy_row("energy_daily", "day", kyday);
     m_energy month = m_energy_row("energy_monthly", "month", kmonth);
     m_energy year = m_energy_row("energy_yearly", "year", kyear);
+    int64_t from24 = 0;
+    m_energy last24 = m_window_energy(now - 86400, &from24);
 
     /* ---- status ---- */
     int64_t live_at = have_ld && ld.has_time ? (int64_t)ld.time : 0;
@@ -239,6 +286,17 @@ static void api_mobile_summary(sb *b)
     m_energy_json(b, "yesterday", "date", kyday, yday, 1);
     m_energy_json(b, "this_month", "month", kmonth, month, 1);
     m_energy_json(b, "this_year", "year", kyear, year, 1);
+    sb_puts(b, "\"last_24h\":");
+    if (!last24.ok) sb_puts(b, "null,");
+    else {
+        sb_printf(b, "{\"from\":%lld,", (long long)from24);
+        j_kv_n(b, "solar_kwh", last24.solar, 1); j_kv_n(b, "home_kwh", last24.home, 1); j_kv_n(b, "grid_kwh", last24.grid, 0);
+        sb_puts(b, "},");
+    }
+    /* the same rule as the silent panels: the sun is up while panels report (or solar produces) */
+    int daylight = (newest && now - newest <= M_DAYLIGHT_S) ||
+                   (live_fresh && !PVS_IS_NONE(ld.pv_p) && ld.pv_p >= M_DAYLIGHT_KW);
+    sb_printf(b, "\"daylight\":%s,", daylight ? "true" : "false");
 
     /* ---- today's and yesterday's curves ---- */
     sb_printf(b, "\"curve\":{\"bucket_s\":600,\"today_start\":%lld,\"yesterday_start\":%lld,"

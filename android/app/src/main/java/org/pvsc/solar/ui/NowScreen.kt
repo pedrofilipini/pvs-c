@@ -144,31 +144,46 @@ private fun TodayCard(s: Summary) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text("Today", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text("Produced", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            // two columns with a divider between them, each: label, big number, then a short
+            // note in two lines (what, and compared with what), so the notes never run together
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                val note = MaterialTheme.typography.bodySmall
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Produced", style = MaterialTheme.typography.labelMedium, color = muted)
                     Text(kwh(s.today?.solarKwh), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     vsYesterday(s)?.let { r ->
                         val d = r - 1
-                        val txt = when {
-                            abs(d) < 0.03 -> "about the same as yesterday by now"
-                            d > 0 -> "${pct(d)} more than yesterday by now"
-                            else -> "${pct(-d)} less than yesterday by now"
-                        }
-                        Text(txt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            when {
+                                abs(d) < 0.03 -> "About the same"
+                                d > 0 -> "▲ ${pct(d)} more"
+                                else -> "▼ ${pct(-d)} less"
+                            },
+                            style = note, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text("than yesterday by now", style = note, color = muted)
                     }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Home used", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text("Home used", style = MaterialTheme.typography.labelMedium, color = muted)
                     val home = homeKwhMeasured(s.today?.solarKwh, s.today?.homeKwh)
                     Text(kwh(home), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    if (home == null && s.today != null) Text("not measured", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (home == null && s.today != null) Text("not measured", style = note, color = muted)
+                    // net to grid, signed and coloured like the dashboard: + = more made than used (in
+                    // solar's colour), − = more used than made (in the home's)
                     if (home != null) s.today?.gridKwh?.let { g ->
+                        val net = -g
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            if (g < 0) "${kwh(-g)} more than it used" else "${kwh(g)} bought from the grid",
-                            style = MaterialTheme.typography.bodySmall, color = if (g < 0) Pal.export else MaterialTheme.colorScheme.onSurfaceVariant,
+                            (if (abs(net) < 0.05) "" else if (net > 0) "+" else "−") + kwh(abs(net)),
+                            style = note, fontWeight = FontWeight.SemiBold,
+                            color = if (abs(net) < 0.05) MaterialTheme.colorScheme.onSurface else if (net > 0) Pal.solar else Pal.home,
                         )
+                        Text("net to grid", style = note, color = muted)
                     }
                 }
             }

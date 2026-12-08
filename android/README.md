@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.5.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.5.1.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance, and the app can [notify](#notifications) about problems.
@@ -70,6 +70,16 @@ same way next time.
 
 *The same made-up site as the screenshots above, at 1:30 PM. The orange dot is the silent panel.*
 
+**After sunset** the widgets switch to a night look (a moon in the corner), since there is no
+solar to show:
+
+| Day | Night |
+|---|---|
+| <img src="docs/screenshots/widget-small-nosun.png" width="255" alt="Solar now widget after sunset, day"> | <img src="docs/screenshots/widget-small-nosun-night.png" width="255" alt="Solar now widget after sunset, night"> |
+| <img src="docs/screenshots/widget-curve-nosun.png" width="375" alt="Solar today widget after sunset, day"> | <img src="docs/screenshots/widget-curve-nosun-night.png" width="375" alt="Solar today widget after sunset, night"> |
+
+*The same site at 9:40 PM.*
+
 To add one: touch and hold an empty spot on the home screen, tap **Widgets**, find **Solar**,
 and drag the widget onto the screen. Both can be resized.
 
@@ -78,6 +88,17 @@ and drag the widget onto the screen. Both can be resized.
 * **Solar today** (3x2): solar power now and the energy produced today; today's curve (solar as
   an amber area, home use as a blue line, yesterday's solar dashed for comparison); home use
   now; the time of the data and **⟳**.
+
+**Day and night:** the widgets use the collector's own rule for daylight: the sun is up while
+the panels report (some panel reported in the last hour) or solar is producing. After sunset
+they show home use right now (at night the home's power all comes from the grid, so it isn't
+shown twice) and the last 24 hours: solar produced, home used, and **Net** to grid, signed as on
+the dashboard: **+** (in solar's colour) = more made than used, so more sent out than bought;
+**−** (in the home's colour) = more used than made. It is net, so less than what was actually
+sent out. 24 hours rather than "today", so
+the numbers don't drop to zero at midnight. With the first panel report in the morning the
+widgets go back to power and the curve. A collector older than 0.4.1 doesn't send the rule,
+and the widgets then keep the day look.
 
 **Updating:** every 15 minutes while a widget is on the home screen. Android may wait longer
 when the phone is idle or the battery is low, so the time next to ⟳ always says when the data

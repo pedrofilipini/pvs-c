@@ -104,6 +104,8 @@ object Fixtures {
             .put("yesterday", energy("date", "2026-06-14", kwh(yesterday, 1), kwh(yesterday, 2)))
             .put("this_month", energy("month", "2026-06", 412.6, 251.9))
             .put("this_year", energy("year", "2026", 3810.2, 2655.0))
+            .put("last_24h", JSONObject().put("from", now - 86400).put("solar_kwh", 24.6).put("home_kwh", 9.8).put("grid_kwh", -14.8))
+            .put("daylight", true)
             .put("curve", JSONObject().put("bucket_s", 600).put("today_start", todayStart).put("yesterday_start", yesterdayStart)
                 .put("columns", JSONArray(listOf("t", "solar_kw", "home_kw"))).put("today", today).put("yesterday", yesterday))
             .put("panels", JSONObject().put("expected", PANELS).put("registered", PANELS).put("reporting", PANELS - 1)

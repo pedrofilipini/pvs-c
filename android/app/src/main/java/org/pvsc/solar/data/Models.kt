@@ -40,6 +40,10 @@ data class Summary(
     val yesterday: Energy?,
     val thisMonth: Energy?,
     val thisYear: Energy?,
+    /** Over the last 24 hours (key: when the data starts, unix seconds); null from an older pvsapp. */
+    val last24h: Energy? = null,
+    /** true while the panels report (the sun is up), false at night; null from an older pvsapp. */
+    val daylight: Boolean? = null,
     val todayStart: Long,
     val yesterdayStart: Long,
     val curveToday: List<CurvePoint>,
@@ -94,6 +98,8 @@ fun parseSummary(text: String): Summary {
         yesterday = energy(o, "yesterday", "date"),
         thisMonth = energy(o, "this_month", "month"),
         thisYear = energy(o, "this_year", "year"),
+        last24h = energy(o, "last_24h", "from"),
+        daylight = if (o.has("daylight") && !o.isNull("daylight")) o.getBoolean("daylight") else null,
         todayStart = cv.getLong("today_start"),
         yesterdayStart = cv.getLong("yesterday_start"),
         curveToday = curve(cv.optJSONArray("today")),

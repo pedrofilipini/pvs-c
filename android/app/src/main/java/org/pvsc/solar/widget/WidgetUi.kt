@@ -35,6 +35,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -58,6 +59,9 @@ import org.pvsc.solar.ui.ThemeMode
 import org.pvsc.solar.ui.homeMeasured
 import org.pvsc.solar.ui.kw
 import org.pvsc.solar.ui.kwh
+import org.pvsc.solar.ui.kwhParts
+import org.pvsc.solar.ui.num
+import kotlin.math.abs
 import androidx.glance.color.ColorProvider as DayNight
 
 /**
@@ -115,6 +119,7 @@ private class Colors(private val mode: ThemeMode) {
     val muted = c(0xFF6E6359, 0xFFA8A29B)
     val solar = c(0xFFB45309, 0xFFFBBF24)
     val home = c(0xFF2563EB, 0xFF7FB0F8)
+    val moon = c(0xFF8A94A6, 0xFFF3E3A6)
     val warning = ColorProvider(Pal.warning)
     val critical = ColorProvider(Pal.critical)
 }
@@ -207,6 +212,7 @@ internal fun SmallContent(d: WidgetData) {
     if (!d.connected) return NotConnected(col)
     val s = d.summary
     val tall = LocalSize.current.height >= SMALL_TALL.height
+    if (isNight(s)) return SmallNight(d, col, tall)
     val today = s?.today?.solarKwh?.let { "${kwh(it)} today" } ?: ""
     Column(
         GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 2.dp).clickable(openApp),
@@ -247,6 +253,7 @@ internal fun CurveContent(d: WidgetData) {
     if (!d.connected) return NotConnected(col)
     val s = d.summary
     val l = s?.live
+    if (isNight(s)) return CurveNight(d, col)
     Column(GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, top = 10.dp, bottom = 2.dp).clickable(openApp)) {
         // top: power now (left), energy today (right)
         Row(GlanceModifier.fillMaxWidth().padding(end = 14.dp), verticalAlignment = Alignment.Bottom) {
@@ -345,6 +352,114 @@ private fun curveBitmap(ctx: Context, s: Summary, w: Dp, h: Dp, mode: ThemeMode)
     }
     sPts.lastOrNull()?.let { cv.drawCircle(x(it.t, s.todayStart), y(it.solarKw!!), 3 * dens, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = solarCol }) }
     return bmp
+}
+
+
+/* ---------------- night: the panels have stopped, so show the home and the last 24 hours ----------------
+ * Night is the summary's "daylight": false, the same rule pvsapp uses for silent panels: the sun
+ * is down when no panel has reported for an hour (and solar isn't producing). An older pvsapp
+ * doesn't send it, and then the widgets stay as in the day. */
+
+internal fun isNight(s: Summary?): Boolean = s?.daylight == false
+
+/** Home power now: big number in the home's blue, small unit, and the attention dot. */
+@Composable
+private fun HomeNow(s: Summary?, col: Colors, big: Int, unit: String, unitSize: Int, dot: Boolean = true) {
+    val l = s?.live
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (homeMeasured(l)) kw(l?.homeKw) else "–", style = TextStyle(color = col.home, fontSize = big.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(unit, style = TextStyle(color = col.home, fontSize = unitSize.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        if (dot) attention(s, col)?.let { Dot(it) }
+    }
+}
+
+/**
+ * Net to grid over the last 24 hours, signed like the dashboard's "Net to grid" tiles:
+ * + = more made than used (sent out), − = more used than made (bought), no sign near 0.
+ */
+private fun signOf(net: Double): String = if (abs(net) < 0.05) "" else if (net > 0) "+" else "−"
+
+/** Like the dashboard: solar's colour when +, the home's when −. */
+private fun netColor(net: Double?, col: Colors): ColorProvider =
+    if (net == null || abs(net) < 0.05) col.text else if (net > 0) col.solar else col.home
+
+
+@Composable
+private fun SmallNight(d: WidgetData, col: Colors, tall: Boolean) {
+    val ctx = LocalContext.current
+    val s = d.summary
+    val net = s?.last24h?.gridKwh?.let { -it }   // grid_kwh is + when bought
+    Column(
+        GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 2.dp).clickable(openApp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // home use now, and the moon in the corner
+        Row(GlanceModifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight()) { HomeNow(s, col, big = 24, unit = " kW home", unitSize = 13) }
+            Image(ImageProvider(R.drawable.ic_widget_moon), contentDescription = "Night", colorFilter = ColorFilter.tint(col.moon), modifier = GlanceModifier.size(20.dp))
+        }
+        // net to grid over the last 24 hours, signed and coloured like the dashboard
+        if (tall && net != null) Row(verticalAlignment = Alignment.Bottom) {
+            Text("${signOf(net)}${kwh(abs(net))}", style = TextStyle(color = netColor(net, col), fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(" net to grid, 24 h", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+        }
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!tall && net != null) {
+                Text("${signOf(net)}${kwh(abs(net))}", style = TextStyle(color = netColor(net, col), fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(" net · ", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            }
+            Text(statusText(ctx, d), style = TextStyle(color = statusColor(d, col), fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            RefreshButton(col, touch = 26)
+        }
+    }
+}
+
+@Composable
+private fun CurveNight(d: WidgetData, col: Colors) {
+    val ctx = LocalContext.current
+    val s = d.summary
+    val e = s?.last24h
+    Column(GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, top = 10.dp, bottom = 2.dp).clickable(openApp)) {
+        // top: home use now (at night the grid power is the same, so it isn't repeated), and a moon
+        Row(GlanceModifier.fillMaxWidth().padding(end = 12.dp)) {
+            Column(GlanceModifier.defaultWeight()) {
+                HomeNow(s, col, big = 28, unit = " kW", unitSize = 14)
+                Text("Home now", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            }
+            Image(
+                ImageProvider(R.drawable.ic_widget_moon), contentDescription = "Night",
+                colorFilter = ColorFilter.tint(col.moon), modifier = GlanceModifier.size(26.dp),
+            )
+        }
+        // middle: the last 24 hours in three even columns, so nothing drops to zero at midnight.
+        // Net to grid, signed like the dashboard: + = more made than used (sent out), − = more
+        // used than made (bought); in solar's colour when +, the home's when −.
+        Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Last 24 hours, kWh", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            Spacer(GlanceModifier.height(3.dp))
+            if (e != null) Row(GlanceModifier.fillMaxWidth()) {
+                Stat(e.solarKwh, "Solar", col.solar, col, Alignment.Start)
+                Stat(e.homeKwh, "Home", col.home, col, Alignment.CenterHorizontally)
+                val net = e.gridKwh?.let { -it }   // grid_kwh is + when bought
+                Stat(net, "Net", netColor(net, col), col, Alignment.End, sign = true)
+            } else Text("No data yet", style = TextStyle(color = col.muted, fontSize = 12.sp), maxLines = 1)
+        }
+        // bottom: time and ⟳
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(GlanceModifier.defaultWeight())
+            Text(statusText(ctx, d), style = TextStyle(color = statusColor(d, col), fontSize = 11.sp), maxLines = 1)
+            RefreshButton(col)
+        }
+    }
+}
+
+/** One of the night widget's three columns (left, centred, right: lined up with the widget's edges): the kWh (unit in the heading) in its colour, a small label under it. */
+@Composable
+private fun RowScope.Stat(v: Double?, label: String, color: ColorProvider, col: Colors, align: Alignment.Horizontal, sign: Boolean = false) {
+    Column(GlanceModifier.defaultWeight(), horizontalAlignment = align) {
+        Text(if (v == null) "–" else (if (sign) signOf(v) else "") + num(abs(v), if (abs(v) >= 100) 0 else 1), style = TextStyle(color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(label, style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+    }
 }
 
 /** Starts the 15-minute updates when the first widget is placed, and fills it right away. */

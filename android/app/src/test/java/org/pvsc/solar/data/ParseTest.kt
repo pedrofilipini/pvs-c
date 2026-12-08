@@ -23,6 +23,11 @@ class ParseTest {
         assertTrue(s.curveToday.all { it.t >= s.todayStart })
         assertEquals("panels_silent", s.alerts.single().code)
         assertNotNull(s.today?.solarKwh)
+        assertEquals(true, s.daylight)
+        assertEquals(-14.8, s.last24h?.gridKwh!!, 1e-9)
+        // an older pvsapp sends neither: the widgets then stay in their day look
+        val old = parseSummary(Fixtures.summaryJson().replace("\"daylight\":true", "\"x\":0"))
+        assertNull(old.daylight)
     }
 
     @Test fun history() {
