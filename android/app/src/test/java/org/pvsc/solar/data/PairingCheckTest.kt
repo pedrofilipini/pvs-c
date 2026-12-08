@@ -2,9 +2,11 @@ package org.pvsc.solar.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The phone keeps one pairing: it must notice when that pairing is with another collector. */
+/** At another place, another collector may answer at a place's address: the app must notice. */
 class PairingCheckTest {
     private val home = "SG9tZSBjb2xsZWN0b3IncyBrZXkgZm9yIHRlc3RzIQ=="
     private val other = "Q2l0aGVyIGNvbGxlY3RvcidzIGtleSBmb3IgdGVzdHM="
@@ -20,7 +22,10 @@ class PairingCheckTest {
     }
 
     @Test fun otherCollector() {
-        assertEquals(PairingProblem.OtherCollector, pairingProblem(r, parseEndpointsInfo(answer("true", "\"$other\""))))
+        val i = parseEndpointsInfo(answer("true", "\"$other\""))
+        assertTrue(isOtherCollector(r, i))
+        assertNull(pairingProblem(r, i))       // not a problem: the app goes through the tunnel
+        assertFalse(isOtherCollector(r, parseEndpointsInfo(answer("true", "\"$home\""))))
     }
 
     @Test fun remoteOff() {
@@ -33,6 +38,7 @@ class PairingCheckTest {
         val i = parseEndpointsInfo(answer(null, null))
         assertNull(i.remoteOn)
         assertNull(pairingProblem(r, i))
+        assertFalse(isOtherCollector(r, i))
         assertEquals(listOf("203.0.113.7"), parseEndpoints(answer(null, null)))
     }
 }

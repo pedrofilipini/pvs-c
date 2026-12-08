@@ -4,10 +4,11 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.5.3.** Works on the home network, and away from home once the phone is
+Status: **version 0.6.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
-solar power at a glance, and the app can [notify](#notifications) about problems.
+solar power at a glance, and the app can [notify](#notifications) about problems. One phone can
+follow [several places](#several-places), such as your home and a relative's.
 
 | Now | History | One day | Panels |
 |---|---|---|---|
@@ -175,8 +176,8 @@ reservation"). Otherwise the router may hand out a new address after a restart a
 pvsapp) can't find them anymore.
 
 The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
-it says so. The pairing check (see [Away from home](#away-from-home)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
-updated that day); with an older one the app just doesn't warn. The dashboard knows a phone used only at
+it says so. Telling places apart (see [Several places](#several-places)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
+updated that day) with Away from home on; with an older one the app takes whichever pvsapp answers at the address. The dashboard knows a phone used only at
 home is still in use from pvsapp 0.4.0 on.
 
 ## Away from home
@@ -200,13 +201,9 @@ tunnel runs only while the app is on screen, and for a few seconds during a
 [widget](#home-screen-widgets) update; it reaches the dashboard read-only. Settings shows
 whether it is set up and can stop it; remove the phone on the dashboard too.
 
-**A phone keeps one pairing.** Pairing it with another computer running pvsapp (a second
-collector, a test copy) replaces the first pairing, and away from home the app then can't reach
-the first collector any more. The app checks this whenever it reaches a collector at home: if
-the collector it uses isn't the one it is paired with, or Away from home is turned off there,
-the status line says *Away from home won't work: see Settings*, and Settings explains what to
-do. To fix it, on the home Wi‑Fi: **Stop using it on this phone** in Settings, then **Add a
-phone** on that collector's dashboard and scan the code again.
+**Each place pairs on its own** (see [Several places](#several-places)). If Away from home is
+turned off on the collector, the status line says *Away from home won't work: see Settings*,
+and Settings explains what to do.
 
 **When it can't connect:**
 
@@ -223,6 +220,33 @@ phone** on that collector's dashboard and scan the code again.
 | Settings, paired |
 |---|
 | <img src="docs/screenshots/settings-remote.png" width="260"> |
+
+## Several places
+
+One phone can follow more than one collector: your home, a relative's, a holiday house. The
+name at the top of the app ("Home") is the place shown; tap it to switch, to **Add a place**,
+or to **Rename** or **Remove** the place shown. Each place keeps its own collector address,
+its own pairing for away from home and its own saved data; switching shows that place's last
+data at once and then refreshes. The [widgets](#home-screen-widgets) and
+[notifications](#notifications) follow the place shown in the app.
+
+To add one: **Add a place**, give it a name, then connect to its collector (on that place's
+Wi‑Fi, or with its dashboard's code). Pairing for away from home works as in
+[Away from home](#away-from-home); the pairing dialog asks for the place's name, and a code
+from a collector no place uses yet adds a new place by itself. An app from before 0.6.0 keeps
+its collector as the place "Home".
+
+**Being at another place.** Most home networks use the same addresses (192.168.1.x and so on),
+so at your relative's house, the address of your own collector may belong to some other device
+there, even to their pvsapp. Before using a place's address, the app asks the pvsapp that
+answers for its key (`server_public_key` in `/api/mobile/endpoints`); if it isn't the collector
+the place is paired with, the app goes through the tunnel instead, as if away from home. This
+needs the place to be paired and Away from home on at both collectors (a pvsapp with it off
+doesn't say its key).
+
+| The place menu |
+|---|
+| <img src="docs/screenshots/places.png" width="260"> |
 
 ## How it works
 
@@ -308,11 +332,12 @@ android/
     AndroidManifest.xml
     java/org/pvsc/solar/
       MainActivity.kt            tabs, top bar with the live status, pull to refresh, pvsc://connect links
-      MainViewModel.kt           address, refresh every 10 s while open, data and settings kept on the phone
+      MainViewModel.kt           address, refresh every 10 s while open, data and settings kept on the phone, places
       data/Models.kt             the API's data and how it's read (summary, history, one day)
       data/Client.kt             HTTP GET to pvsapp; turns what the user typed into an address
       data/Discovery.kt          finds pvsapp on the network (Android's NsdManager, _pvsapp._tcp)
       data/Remote.kt             remote access: the pairing kept on the phone, starting the tunnel
+      data/Profiles.kt           several places: each one's address, pairing and saved data, one active
       data/HomeLink.kt           the one tunnel per app, shared by the screens and the widgets
       data/Online.kt             is the phone online; its network (IPv4, IPv6, NAT64) for the tunnel
       widget/Widgets.kt          widget updates: every 15 minutes (WorkManager) and the ⟳ button
@@ -324,6 +349,7 @@ android/
       ui/PanelsScreen.kt         Panels tab (roof map, ranking, panel details)
       ui/Roof.kt                 the roof map, shared by the Panels tab and the day screen
       ui/SetupScreen.kt          first start and Settings: the collector, appearance
+      ui/Places.kt               the place name at the top and its menu (switch, add, rename, remove)
       ui/Charts.kt               day curve, panel curves, history bars (drawn directly, no chart library)
       ui/Format.kt               numbers, dates, the plain-language sentences
       ui/Theme.kt                colours (amber = solar, blue = home, green = sent, violet = bought)
@@ -341,9 +367,8 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 ## Limits
 
-* **One home per phone:** a phone keeps one pairing; pairing with a second collector replaces
-  it. A list of homes was kept possible in the design
-  ([docs/REMOTE.md](../docs/REMOTE.md#the-phone-app)).
+* **Widgets follow the place shown:** a widget can't be set to one place while the app shows
+  another, and notifications come only from the place shown.
 * **Away from home over IPv6** is built but not yet tried over a real IPv6 connection
   ([details](../docs/REMOTE.md#as-built)).
 

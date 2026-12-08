@@ -441,11 +441,12 @@ Only that UDP port is reachable from outside, and only paired phones get an answ
 tunnel the dashboard is read-only and pairing is refused.
 
 The key (`pvsapp-remote.key`, next to the database) and the paired phones (`remote_peers` in
-the database) survive updates and reinstalls, so phones stay paired. **A phone keeps one
-pairing:** pairing it with a second computer running pvsapp replaces the first pairing. The
-app notices this on the home network (`/api/mobile/endpoints` carries this collector's
-`server_public_key`) and warns: *Away from home won't work: see Settings*. To fix it, stop
-using it on the phone (app Settings), then *Add a phone* again on the right collector.
+the database) survive updates and reinstalls, so phones stay paired. **Several collectors:**
+the app (0.6.0 on) keeps one place per collector, each with its own pairing, so a phone can be
+paired with a second computer running pvsapp too. `/api/mobile/endpoints` carries this
+collector's `server_public_key`: before the app uses a place's LAN address it checks that the
+pvsapp answering there is that place's collector, and otherwise goes through the tunnel (at
+another place the same private address can belong to another collector).
 
 ### Windows Firewall
 

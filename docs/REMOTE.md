@@ -81,12 +81,11 @@ done differently say so.
   below called this `/api/remote/endpoints`.)
 * **Pairing check:** `/api/mobile/endpoints` also carries `remote` (whether Away from home is
   running) and `server_public_key` (this collector's WireGuard public key, `null` when off;
-  public, not a secret). A phone keeps one pairing, so pairing it with a second collector or a
-  test copy replaces the first. Whenever the app reaches a collector on the home network it
-  compares the key with the one it is paired with; if they differ, or Away from home is off
-  there, its status line says *Away from home won't work: see Settings*, and Settings says
-  how to fix it (stop using it on the phone, then add the phone again on the right
-  collector).
+  public, not a secret). The app follows several places, each with its own pairing. Before it
+  uses a place's LAN address it compares that key with the one the place is paired with: at
+  another place the same private address can belong to another collector, and then the app
+  goes through the tunnel instead. If Away from home is off there, its status line says
+  *Away from home won't work: see Settings*.
 * **Phone app:** the key is stored in the app's private settings, excluded from backups and
   device transfer. Settings shows whether remote access is set up, with a way to stop it.
   The status line says *Live via internet* while it goes through the tunnel. Pairing uses the
@@ -284,8 +283,10 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
   goes to the background. Nothing runs when the app is closed, except a few seconds during
   each home-screen widget update.
 * **Several homes:** keep the design open for more than one paired home (a list), but ship
-  with one. As built: one pairing per phone; a new pairing replaces it (the app warns when
-  the pairing doesn't match the collector it uses).
+  with one. As built (app 0.6.0): several places, each with its own collector and pairing,
+  one shown at a time; widgets and notifications follow it. Nothing changed in pvsapp: each
+  collector sees the phone as one more paired phone, with a key made for that place
+  ([android/README.md](../android/README.md#several-places)).
 * **Distribution:** APK on the GitHub releases page only. No Google Play listing (it charges
   a developer fee; decided 2026-12-07).
 

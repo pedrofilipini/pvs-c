@@ -334,8 +334,8 @@ and a router that lets one UDP port in. To turn it on:
    code with the phone's camera, and confirm in the app. Away from home, the app's status line
    says *Live via internet*.
 
-A phone keeps one pairing: pairing it with another computer running pvsapp replaces this one
-(the app warns when that happens). How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
+A phone can follow several collectors (your home, a relative's): each is a place in the app,
+paired on its own; tap the name at the top of the app to switch. How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
 
 ## Updating to a new version
 

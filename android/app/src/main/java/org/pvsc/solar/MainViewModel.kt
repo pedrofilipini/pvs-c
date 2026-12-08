@@ -34,6 +34,8 @@ import org.pvsc.solar.data.parseEndpointsInfo
 import org.pvsc.solar.data.endpointsPath
 import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
+import org.pvsc.solar.data.Profile
+import org.pvsc.solar.data.Profiles
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,10 +54,19 @@ import org.json.JSONException
  * With remote access set up ([remote]), every request first tries the home address and, when
  * that doesn't answer, goes through the WireGuard tunnel to home ([fetch]). The tunnel runs
  * only while the app is on screen.
+ *
+ * Several places ("Home", "Dad's house") can be set up, each with its own collector and pairing;
+ * one is active at a time ([place], see data/Profiles.kt) and the widgets and alerts follow it.
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     init { HomeLink.appContext = app.applicationContext }
     private val prefs = app.getSharedPreferences("pvsc", Context.MODE_PRIVATE)
+
+    /** The places set up on this phone, and the one the app shows. */
+    var places by mutableStateOf(Profiles.list(prefs))
+        private set
+    var place by mutableStateOf(Profiles.active(prefs))
+        private set
 
     var address by mutableStateOf(prefs.getString("address", null))
         private set
@@ -128,10 +139,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var pairDone by mutableStateOf<String?>(null)
         private set
 
-    data class PairOffer(val base: String, val secret: String)
+    /**
+     * A pairing waiting for the user: [placeId] is the place it belongs to (the one using that
+     * collector), or null for a new place; [name] is what the dialog suggests calling it.
+     */
+    data class PairOffer(val base: String, val secret: String, val placeId: String?, val name: String)
 
     private var directSkips = 0
     private var endpointsChecked = false
+    /** The pvsapp at [address] was checked to be this place's (see [isOtherCollector]). */
+    private var directChecked = false
+    /** At the last check, another collector answered at [address]: the phone is somewhere else. */
+    var otherCollectorHere by mutableStateOf(false)
+        private set
+    /** Counts place switches: an answer that arrives after a switch belongs to the old place. */
+    private var generation = 0
 
     /**
      * GET [path] from the collector: on the home network, or through the tunnel when the home
@@ -147,7 +169,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         for (direct in if (directFirst) listOf(true, false) else listOf(false, true)) {
             try {
                 val text = withContext(Dispatchers.IO) {
-                    if (direct) Client(base, connectMs = 2_500).get(path) else HomeLink.throughTunnel(r, path)
+                    if (direct) {
+                        // most home networks use the same addresses: at another place, someone
+                        // else's collector may answer at this one's, and then it's the tunnel
+                        if (!directChecked) {
+                            val own = try { HomeLink.isOwnCollector(base, r) } catch (e: Exception) { directChecked = false; throw e }
+                            otherCollectorHere = !own
+                            if (!own) throw IOException("another collector answers at $base")
+                            directChecked = true
+                        }
+                        try { Client(base, connectMs = 2_500).get(path) } catch (e: IOException) { directChecked = false; throw e }
+                    } else HomeLink.throughTunnel(r, path)
                 }
                 if (direct && viaInternet) withContext(Dispatchers.IO) { HomeLink.stopTunnel() }
                 viaInternet = !direct
@@ -179,17 +211,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A pvsc://pair link: ask the user before pairing. */
     fun offerPair(base: String, secret: String) {
-        pairOffer = PairOffer(base, secret)
         pairError = null
+        val byAddress = places.firstOrNull { Profiles.address(prefs, it.id) == base }
+        val target = byAddress ?: place.takeIf { address == null }
+        pairOffer = PairOffer(base, secret, target?.id, target?.name ?: "")
+        if (target != null) return
+        // a collector whose address changed: its key tells which place it is
+        viewModelScope.launch {
+            val key = runCatching { withContext(Dispatchers.IO) { parseEndpointsInfo(Client(base, connectMs = 2_500).get("/api/mobile/endpoints")) } }
+                .getOrNull()?.serverPublicKey ?: return@launch
+            val known = places.firstOrNull { Profiles.remote(prefs, it.id)?.serverPublicKey == key } ?: return@launch
+            pairOffer?.let { o -> if (o.base == base && o.placeId == null && !pairing) pairOffer = o.copy(placeId = known.id, name = known.name) }
+        }
     }
 
     fun dismissPair() { if (!pairing) { pairOffer = null; pairError = null } }
     fun dismissPairDone() { pairDone = null }
 
-    /** Pairs with the collector in [pairOffer]: on the home network, as the dashboard's code is. */
-    fun pair() {
+    /**
+     * Pairs with the collector in [pairOffer], on its network as the dashboard's code is, and
+     * keeps the pairing in its place (a new one if no place uses that collector), named [name].
+     */
+    fun pair(name: String) {
         val o = pairOffer ?: return
         if (pairing) return
+        if (name.isBlank()) { pairError = "Give this place a name, such as Home."; return }
         pairing = true
         pairError = null
         viewModelScope.launch {
@@ -198,16 +244,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val name = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Phone"
                 val text = withContext(Dispatchers.IO) { Client(o.base).get(pairPath(pub, name, mac)) }
                 val c = withContext(Dispatchers.Default) { parsePairAnswer(text, priv, System.currentTimeMillis()) }
+                if (o.placeId == null) addPlace(name) else { switchPlace(o.placeId); renamePlace(o.placeId, name) }
                 if (address != o.base) connect(o.base)?.let { throw IOException(it) }
                 withContext(Dispatchers.IO) { stopTunnel() }
                 viaInternet = false
+                otherCollectorHere = false
+                directChecked = true
                 remote = c
                 rememberPairingProblem(null)
                 saveRemote(prefs, c)
                 pairOffer = null
                 pairDone = if (c.endpoints.isEmpty())
                     "This phone is paired, but the collector doesn't know your home's internet address yet. The dashboard's System tab, under Away from home, says what to do."
-                else "Done. Away from home, the app now reaches your collector over the internet."
+                else "Done. Away from ${place.name}, the app now reaches its collector over the internet."
             } catch (e: ServerError) {
                 pairError = e.message
             } catch (e: TooOldException) {
@@ -218,6 +267,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 pairError = "Couldn't reach the collector at ${o.base.removePrefix("http://")}. Pairing works only on the home Wi‑Fi."
             } finally {
                 pairing = false
+                // a new place whose collector then didn't answer: don't leave it half set up
+                if (o.placeId == null && pairOffer != null && address == null) cancelNewPlace()
             }
         }
     }
@@ -225,6 +276,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Forgets this phone's pairing (the dashboard still lists it until removed there). */
     fun forgetRemote() {
         stopTunnel()
+        otherCollectorHere = false
         remote = null
         rememberPairingProblem(null)
         viaInternet = false
@@ -234,14 +286,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { stopTunnel() }
 
     init {
-        prefs.getString("summary_json", null)?.let { text ->
-            runCatching { parseSummary(text) }.getOrNull()?.let {
-                summary = it
-                summaryAt = prefs.getLong("summary_at", 0L)
-            }
-        }
-        prefs.getString("history_json", null)?.let { text -> history = runCatching { parseHistory(text) }.getOrNull() }
+        loadSaved()
         if (AlertNotifier.enabled(app)) Widgets.schedule(app)   // keeps the 15-minute check going
+    }
+
+    /** What the phone kept for the active place: shown at once, before the first refresh. */
+    private fun loadSaved() {
+        summary = prefs.getString("summary_json", null)?.let { text -> runCatching { parseSummary(text) }.getOrNull() }
+        summaryAt = if (summary != null) prefs.getLong("summary_at", 0L) else 0L
+        history = prefs.getString("history_json", null)?.let { text -> runCatching { parseHistory(text) }.getOrNull() }
+    }
+
+    /** Shows [id] instead of the current place: its own collector, pairing and saved data. */
+    fun switchPlace(id: String) {
+        if (id == place.id) return
+        Profiles.switchTo(prefs, id)
+        reloadPlace()
+    }
+
+    /** Adds a place with nothing set up yet and shows it: the setup screen asks for its collector. */
+    fun addPlace(name: String) {
+        Profiles.add(prefs, name)
+        reloadPlace()
+    }
+
+    fun renamePlace(id: String, name: String) {
+        Profiles.rename(prefs, id, name)
+        places = Profiles.list(prefs)
+        place = Profiles.active(prefs)
+    }
+
+    /** Forgets [id] on this phone; the active place switches to another one. */
+    fun removePlace(id: String) {
+        Profiles.remove(prefs, id)
+        reloadPlace()
+    }
+
+    /** A place was just added (its setup screen is open) and the user changed their mind. */
+    fun cancelNewPlace() {
+        if (address == null && places.size > 1) removePlace(place.id)
+    }
+
+    private fun reloadPlace() {
+        generation++
+        HomeLink.stopTunnel()
+        places = Profiles.list(prefs)
+        place = Profiles.active(prefs)
+        address = prefs.getString("address", null)
+        remote = loadRemote(prefs)
+        pairingProblem = prefs.getString("pairing_problem", null)?.let { n -> PairingProblem.entries.firstOrNull { it.name == n } }
+        loadSaved()
+        problem = null
+        historyProblem = null
+        refreshing = false
+        viaInternet = false
+        otherCollectorHere = false
+        directChecked = false
+        endpointsChecked = false
+        directSkips = 0
+        dayKey = null
+        day = null
+        offeredAddress = null
+        viewModelScope.launch { Widgets.redrawAll(getApplication()) }
+        if (address != null && pollJob?.isActive == true) refreshNow()
     }
 
     /** Alert notifications (Settings), off by default. */
@@ -271,6 +378,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the tunnel stops with the app (a widget update opens it again only for its request)
         viewModelScope.launch(Dispatchers.IO) { stopTunnel() }
         endpointsChecked = false
+        directChecked = false                      // back on screen, the phone may be somewhere else
         // home-screen widgets show what the app just saw
         viewModelScope.launch { Widgets.redrawAll(getApplication()) }
     }
@@ -281,10 +389,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refresh() {
         val base = address ?: return
+        val gen = generation
         refreshing = true
         try {
             val text = fetch("/api/mobile/summary")
             val s = withContext(Dispatchers.Default) { parseSummary(text) }
+            if (gen != generation) return
             summary = s
             AlertNotifier.markSeen(getApplication(), s.alerts)   // on screen now: no notification later
             if (!endpointsChecked && remote != null) { endpointsChecked = true; checkEndpoints() }
@@ -292,34 +402,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             problem = if (s.api > SUPPORTED_API) "Your collector is newer than this app. Update the app to see everything." else null
             prefs.edit { putString("summary_json", text); putLong("summary_at", summaryAt) }
         } catch (e: TooOldException) {
+            if (gen != generation) return
             problem = "The collector's pvsapp is too old for this app. Update pvsapp on the collector."
         } catch (e: JSONException) {
+            if (gen != generation) return
             problem = "Unexpected answer from $base. Is this the address of pvsapp?"
         } catch (e: Exception) {
+            if (gen != generation) return
             problem = when {
                 !isOnline(getApplication()) -> "This phone has no internet connection: Wi-Fi is off or not connected, and there's no mobile data."
                 remote == null -> "Can't reach your collector at ${base.removePrefix("http://")}."
-                pairingProblem == PairingProblem.OtherCollector ->
-                    "Can't reach your collector: this phone is paired with a different one for away from home. See Settings."
+                otherCollectorHere ->
+                    "Can't reach ${place.name}'s collector over the internet, and the one on this network is a different one."
                 pairingProblem == PairingProblem.RemoteOff ->
                     "Can't reach your collector: it has away from home turned off. See Settings."
                 else -> "Can't reach your collector, at home or over the internet."
             }
         } finally {
-            refreshing = false
+            if (gen == generation) refreshing = false
         }
     }
 
     fun loadHistory() {
         if (address == null) return
+        val gen = generation
         viewModelScope.launch {
             try {
                 val text = fetch("/api/energy/monthly")
-                history = withContext(Dispatchers.Default) { parseHistory(text) }
+                val h = withContext(Dispatchers.Default) { parseHistory(text) }
+                if (gen != generation) return@launch
+                history = h
                 historyProblem = null
                 prefs.edit { putString("history_json", text) }
             } catch (e: Exception) {
-                historyProblem = "Can't load the history right now."
+                if (gen == generation) historyProblem = "Can't load the history right now."
             }
         }
     }
@@ -365,6 +481,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (base != address) {
             endpointsChecked = false              // check the pairing against this collector
+            directChecked = false
             history = null
             prefs.edit { remove("history_json") }
         }

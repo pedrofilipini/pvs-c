@@ -69,20 +69,24 @@ fun parseEndpointsInfo(text: String): EndpointsInfo {
     )
 }
 
-/** Why this phone's pairing won't work with the collector it is connected to. */
+/** Why this phone's pairing won't work with its collector. */
 enum class PairingProblem {
-    /** Paired with another collector (a second computer, a test copy): pairing again replaced it. */
-    OtherCollector,
     /** The collector has remote access turned off. */
     RemoteOff,
 }
 
-/** Compares this phone's pairing [r] with what the collector it reached says; null = fine or can't tell. */
-fun pairingProblem(r: RemoteConfig, info: EndpointsInfo): PairingProblem? = when {
-    info.remoteOn == false -> PairingProblem.RemoteOff
-    info.serverPublicKey != null && info.serverPublicKey != r.serverPublicKey -> PairingProblem.OtherCollector
-    else -> null
-}
+/** Compares this phone's pairing [r] with what its collector says; null = fine or can't tell. */
+fun pairingProblem(r: RemoteConfig, info: EndpointsInfo): PairingProblem? =
+    if (info.remoteOn == false && !isOtherCollector(r, info)) PairingProblem.RemoteOff else null
+
+/**
+ * The pvsapp that answered isn't the one [r] is paired with: at another place, the home address
+ * can belong to someone else's collector (most home networks use the same addresses). The app
+ * then goes through the tunnel instead. A pvsapp with Away from home off, or older than
+ * 2026-12-07, doesn't say its key: then nothing can be told.
+ */
+fun isOtherCollector(r: RemoteConfig, info: EndpointsInfo): Boolean =
+    info.serverPublicKey != null && info.serverPublicKey != r.serverPublicKey
 
 fun pairPath(pub: String, name: String, mac: String): String {
     fun e(s: String) = URLEncoder.encode(s, "UTF-8")

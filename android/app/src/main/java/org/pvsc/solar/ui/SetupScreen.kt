@@ -84,6 +84,10 @@ fun SetupScreen(
     onForgetRemote: () -> Unit = {},
     notifyAlerts: Boolean = false,
     onNotifyAlerts: (Boolean) -> Unit = {},
+    /** The place being set up, when the phone has more than one (null: just one, say nothing). */
+    placeName: String? = null,
+    /** A place was just added and has no collector yet: lets the user go back instead. */
+    onCancelNewPlace: (() -> Unit)? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,7 +129,18 @@ fun SetupScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(if (current == null) "Connect to your solar collector" else "Collector", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            when {
+                current != null -> "Collector"
+                placeName != null -> "Connect to the collector at $placeName"
+                else -> "Connect to your solar collector"
+            },
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+        )
+        if (placeName != null && current != null) Text(
+            "For $placeName. To change places, tap the name at the top of the app.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         if (offered != null) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -196,6 +211,9 @@ fun SetupScreen(
             if (onDone != null && current != null) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDone) { Text("Cancel") }
+            } else if (onCancelNewPlace != null) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onCancelNewPlace) { Text("Cancel") }
             }
         }
 
@@ -260,21 +278,13 @@ fun SetupScreen(
                     Text(
                         "To see your solar data away from home too, pair this phone with the collector, once, on the home Wi‑Fi: " +
                             "open the dashboard on a computer, go to System › Away from home › Add a phone, and scan the code " +
-                            "with this phone's camera.",
+                            "with this phone's camera. Each place pairs with its own collector.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     var confirmForget by remember { mutableStateOf(false) }
                     val here = current?.removePrefix("http://") ?: "this collector"
                     when (remote.problem) {
-                        PairingProblem.OtherCollector -> Text(
-                            "This phone is paired with a different collector, not the one at $here, so away from home " +
-                                "the app can't reach it. That happens when the phone is paired with another computer " +
-                                "running pvsapp: a phone keeps one pairing. To fix it, on the home Wi‑Fi: tap " +
-                                "\"Stop using it on this phone\" below, then on $here's dashboard go to " +
-                                "System › Away from home › Add a phone and scan the code.",
-                            style = MaterialTheme.typography.bodySmall, color = Pal.warning,
-                        )
                         PairingProblem.RemoteOff -> Text(
                             "Away from home is turned off on the collector at $here, so the app can't reach it from " +
                                 "outside. Turn it on in pvsapp's settings on that computer (remote_access = 1 in pvsapp.ini).",

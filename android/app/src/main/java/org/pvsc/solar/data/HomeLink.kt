@@ -14,6 +14,8 @@ import java.io.IOException
 object HomeLink {
     private const val TAG = "SolarTunnel"
     private var tunnel: RemoteTunnel? = null
+    /** The pairing [tunnel] was started with: another place's pairing needs another tunnel. */
+    private var tunnelKey: String? = null
     private var endpointIndex = 0
 
     /** Set by the app and the widget update: lets the tunnel see the phone's network ([netState]). */
@@ -25,6 +27,9 @@ object HomeLink {
     /** GET [path] from pvsapp at home through the tunnel, starting it if needed. Background thread. */
     @Synchronized
     fun throughTunnel(r: RemoteConfig, path: String): String {
+        val key = r.privateKey + r.serverPublicKey
+        if (tunnel != null && tunnelKey != key) { stopTunnel(); endpointIndex = 0 }
+        tunnelKey = key
         val t = tunnel ?: try {
             appContext?.let { netState(it) }.let { net ->
                 RemoteTunnel.start(r, endpointIndex, net).also { tunnel = it; Log.i(TAG, "tunnel started towards ${it.endpoint} (${net ?: "no network"})") }
@@ -58,10 +63,23 @@ object HomeLink {
     fun getOnce(base: String, remote: RemoteConfig?, path: String): Pair<String, Boolean> {
         if (remote == null) return Client(base).get(path) to false
         try {
+            if (!isOwnCollector(base, remote)) throw IOException("another collector answers at $base")
             return Client(base, connectMs = 2_500).get(path) to false
         } catch (e: ServerError) { throw e } catch (e: TooOldException) { throw e } catch (e: IOException) {
-            // not at home: through the tunnel
+            // not at that place: through the tunnel
         }
         return throughTunnel(remote, path) to true
+    }
+
+    /**
+     * Whether the pvsapp answering at [base] is the one [r] is paired with (see [isOtherCollector]).
+     * Throws when nothing answers. A pvsapp that can't say counts as the right one.
+     */
+    fun isOwnCollector(base: String, r: RemoteConfig): Boolean {
+        val text = try {
+            Client(base, connectMs = 2_500).get(endpointsPath(r))
+        } catch (e: ServerError) { return true } catch (e: TooOldException) { return true }
+        val info = runCatching { parseEndpointsInfo(text) }.getOrNull() ?: return true
+        return !isOtherCollector(r, info)
     }
 }

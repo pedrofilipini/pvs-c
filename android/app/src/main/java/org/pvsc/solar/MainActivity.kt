@@ -26,6 +26,17 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +75,7 @@ import org.pvsc.solar.ui.HistoryScreen
 import org.pvsc.solar.ui.NowScreen
 import org.pvsc.solar.ui.Pal
 import org.pvsc.solar.ui.PanelsScreen
+import org.pvsc.solar.ui.PlacePicker
 import org.pvsc.solar.ui.PvscTheme
 import org.pvsc.solar.ui.RemoteInfo
 import org.pvsc.solar.ui.SetupScreen
@@ -163,6 +175,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 onForgetRemote = { vm.forgetRemote() },
                 notifyAlerts = vm.notifyAlerts,
                 onNotifyAlerts = { vm.changeNotifyAlerts(it) },
+                placeName = vm.place.name.takeIf { vm.places.size > 1 },
+                onCancelNewPlace = if (vm.address == null && vm.places.size > 1) ({ vm.cancelNewPlace() }) else null,
             )
         }
         return
@@ -179,7 +193,11 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
             TopAppBar(
                 title = {
                     Column {
-                        Text("Home solar", style = MaterialTheme.typography.titleLarge)
+                        PlacePicker(
+                            vm.place, vm.places, pairedHere = vm.remote != null,
+                            onSwitch = { vm.switchPlace(it) }, onAdd = { vm.addPlace(it) },
+                            onRename = { vm.renamePlace(vm.place.id, it) }, onRemove = { vm.removePlace(vm.place.id) },
+                        )
                         StatusLine(vm, nowMs)
                     }
                 },
@@ -222,6 +240,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
 @Composable
 private fun PairDialogs(vm: MainViewModel) {
     vm.pairOffer?.let { o ->
+        // the suggestion changes when the collector turns out to be a known place
+        var name by rememberSaveable(o.placeId) { mutableStateOf(o.name) }
         AlertDialog(
             onDismissRequest = { vm.dismissPair() },
             title = { Text("Use the app away from home?") },
@@ -232,11 +252,22 @@ private fun PairDialogs(vm: MainViewModel) {
                             "your collector at ${o.base.removePrefix("http://")}. Nothing can be changed from outside, and the " +
                             "phone can be removed on the dashboard at any time.",
                     )
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it }, singleLine = true, enabled = !vm.pairing,
+                        label = { Text("Name of this place") }, placeholder = { Text("Home, Dad's house…") },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                    Text(
+                        if (o.placeId == null && vm.address != null)
+                            "It's added as a new place. Switch between places by tapping the name at the top of the app."
+                        else "Tap the name at the top of the app to switch between places.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     vm.pairError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { vm.pair() }, enabled = !vm.pairing) {
+                TextButton(onClick = { vm.pair(name) }, enabled = !vm.pairing) {
                     if (vm.pairing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Text(if (vm.pairError != null) "Try again" else "Set up")
                 }

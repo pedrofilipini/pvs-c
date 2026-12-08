@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.pvsc.solar.data.HomeLink
+import org.pvsc.solar.data.Profiles
 import org.pvsc.solar.data.TooOldException
 import org.pvsc.solar.data.isOnline
 import org.pvsc.solar.data.loadRemote
@@ -30,11 +31,14 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
         val prefs = ctx.getSharedPreferences(Widgets.PREFS, Context.MODE_PRIVATE)
         val base = prefs.getString("address", null)
+        val place = Profiles.activeId(prefs)
         try {
             if (base != null) {
                 val remote = loadRemote(prefs)
                 val (text, viaInternet) = withContext(Dispatchers.IO) { HomeLink.getOnce(base, remote, "/api/mobile/summary") }
                 val s = parseSummary(text)   // only save an answer the widgets can show
+                // widgets and alerts follow the active place: if the user switched meanwhile, this answer is the old place's
+                if (Profiles.activeId(prefs) != place) return Result.success()
                 AlertNotifier.check(ctx, s.alerts)
                 prefs.edit {
                     putString("summary_json", text)
@@ -44,11 +48,11 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 }
             }
         } catch (e: TooOldException) {
-            prefs.edit { putString("widget_error", "Update pvsapp") }
+            if (Profiles.activeId(prefs) == place) prefs.edit { putString("widget_error", "Update pvsapp") }
         } catch (e: JSONException) {
-            prefs.edit { putString("widget_error", "Not pvsapp") }
+            if (Profiles.activeId(prefs) == place) prefs.edit { putString("widget_error", "Not pvsapp") }
         } catch (e: Exception) {
-            prefs.edit { putString("widget_error", if (isOnline(ctx)) "Can't reach" else "No internet") }
+            if (Profiles.activeId(prefs) == place) prefs.edit { putString("widget_error", if (isOnline(ctx)) "Can't reach" else "No internet") }
         } finally {
             if (!HomeLink.screensActive) withContext(Dispatchers.IO) { HomeLink.stopTunnel() }
             prefs.edit { putBoolean("widget_refreshing", false) }
