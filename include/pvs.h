@@ -416,6 +416,14 @@ const pvs_data_t *pvs_data(const pvs_t *p);
 
 const char *pvs_serial_number(const pvs_t *p);
 const pvs_firmware *pvs_get_firmware(const pvs_t *p);
+
+/* Not in pypvs (src/pvs_find.c): look for PVSs on this computer's local networks (each private
+ * /24, at most 4, plus 172.27.153.1). Fills up to `max` of `out` with the address and serial
+ * number of each PVS found and returns how many; *devices (if given) is how many devices
+ * answered on HTTPS. Takes a few seconds; call from a background thread. On Windows, Winsock
+ * must be started (WSAStartup). */
+typedef struct { char host[64]; char serial[64]; } pvs_found;
+int         pvs_find_on_network(pvs_found *out, int max, int *devices);
 /* supported_features; returns -1 if probe() was never run (Python asserts) */
 int         pvs_supported_features(const pvs_t *p);
 
@@ -486,6 +494,9 @@ int            pvs_ws_add_state_listener(pvs_websocket *ws, pvs_state_cb cb, voi
 void           pvs_ws_remove_state_listener(pvs_websocket *ws, int id);
 pvs_err        pvs_ws_connect(pvs_websocket *ws);
 pvs_err        pvs_ws_disconnect(pvs_websocket *ws);
+/* Not in pypvs: connect to `host` from the next (re)connection on, as when the PVS's
+ * address changed. */
+void           pvs_ws_set_host(pvs_websocket *ws, const char *host);
 
 /* ------------------------------------------------------------------ */
 /* Utility: parse "YYYY-MM-DDTHH:MM:SSZ" (the msmtEps format) to UTC

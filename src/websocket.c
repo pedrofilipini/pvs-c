@@ -80,6 +80,18 @@ void pvs_ws_free(pvs_websocket *ws)
     free(ws);
 }
 
+void pvs_ws_set_host(pvs_websocket *ws, const char *host)
+{
+    if (!ws || !host || !*host) return;
+    char *h = pvs_strdup(host);
+    if (!h) return;
+    pvs_mutex_lock(&ws->lock);
+    char *old = ws->host;
+    ws->host = h;
+    pvs_mutex_unlock(&ws->lock);
+    free(old);
+}
+
 int pvs_ws_live_data(pvs_websocket *ws, pvs_live_data_t *out)
 {
     pvs_mutex_lock(&ws->lock);
@@ -259,16 +271,20 @@ static void *run_websocket(void *arg)
             if (e) pvs_log(PVS_LOG_WARNING, LOGGER, "Failed to enable telemetry websocket: %s", pvs_last_error());
         }
         if (ws->stopping) break;
+        char host[256];
+        pvs_mutex_lock(&ws->lock);                /* pvs_ws_set_host may change it */
+        snprintf(host, sizeof host, "%s", ws->host ? ws->host : "");
+        pvs_mutex_unlock(&ws->lock);
         pvs_log(PVS_LOG_INFO, LOGGER, "Attempting WebSocket connection to ws://%s:%d (attempt %d)",
-                ws->host, ws->port, reconnect_count + 1);
-        pvs_wsconn *c = pvs_wsconn_open(ws->host, ws->port, 10000, 30000);
+                host, ws->port, reconnect_count + 1);
+        pvs_wsconn *c = pvs_wsconn_open(host, ws->port, 10000, 30000);
         if (!c) {
             reconnect_count++;
             pvs_log(PVS_LOG_ERROR, LOGGER, "WebSocket connection failed (attempt %d): %s", reconnect_count, pvs_last_error());
         } else {
             reconnect_count = 0;
             backoff_delay = 5.0;
-            pvs_log(PVS_LOG_INFO, LOGGER, "WebSocket connected to ws://%s:%d", ws->host, ws->port);
+            pvs_log(PVS_LOG_INFO, LOGGER, "WebSocket connected to ws://%s:%d", host, ws->port);
             pvs_mutex_lock(&ws->lock);
             pvs_live_data_init(&ws->live);
             ws->has_live = 1;

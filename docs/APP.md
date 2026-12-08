@@ -21,8 +21,10 @@ schema and adds tables of its own, so existing history appears in the dashboard.
 ## Installation
 
 Before you start: in your router, give the PVS and the computer that will run pvsapp fixed
-addresses (a **DHCP reservation**, also called "reserved IP" or "static lease"). pvsapp finds
-the PVS by its IP address, so a new address stops collection until `host` is changed; phones,
+addresses (a **DHCP reservation**, also called "reserved IP" or "static lease"). pvsapp reaches
+the PVS by its IP address; when that changes, pvsapp
+[looks for the same PVS on the network](#when-the-pvss-address-changes), but only after
+minutes without data, and only once it has connected to it before; phones,
 bookmarks and the port forward for [remote access](#remote-access) use the computer's address.
 
 1. [Download the ready-made ZIP](../windows/README.md#download-and-run-easiest) and extract it
@@ -89,6 +91,23 @@ computer cabled to it). It looks for devices answering on HTTPS (port 443), asks
 for a PVS serial number, which needs no login, then logs in to the PVS it finds. It takes
 a few seconds and sends nothing to devices that aren't on port 443. If the network is
 larger than a /24 and the PVS is outside this computer's /24, type the address instead.
+
+### When the PVS's address changes
+
+Without a DHCP reservation, the router may give the PVS a new address, after a power cut for
+example. Every version of pvsapp (Windows, Linux, macOS) then finds it again by itself:
+
+* Once connected, pvsapp remembers the PVS's serial number (in the database, `app_meta`).
+* When the PVS hasn't answered for 3 minutes, pvsapp searches the local network the same way
+  **Find automatically** does, at most once every 10 minutes.
+* It switches only to a PVS with the **same serial number**, never to another PVS on the
+  network, and logs `The PVS moved from … to …`. Data and live readings resume within seconds.
+* The new address is kept in the database, not written into `pvsapp.ini`: after a restart
+  pvsapp starts on it while `host` in `pvsapp.ini` still says the old address
+  (`Using the PVS's new address …`). Change `host` yourself and your setting wins again.
+
+It can't find a PVS outside this computer's /24 network, and it needs one successful
+connection first, so a DHCP reservation is still the reliable fix.
 
 pvsapp also opens Settings by itself when:
 
@@ -497,7 +516,7 @@ by double-click so it runs on its own. `pvsapp.exe --test-crash` crashes on purp
 |---|---|
 | Settings opens with *Welcome!* | No PVS address is set yet. Click **Find automatically**, then **Save and restart**. |
 | `host is not set` (terminal mode) | Set `host` in `pvsapp.ini`, or start pvsapp by double-click and use Settings. |
-| *Can't reach your PVS* / `Cannot reach PVS … Retrying in 60 s` | Wrong IP address (the router may have given the PVS a new one: use **Find automatically**), or the PC and the PVS are on different networks. **Test connection** shows the exact error. |
+| *Can't reach your PVS* / `Cannot reach PVS … Retrying in 60 s` | Wrong IP address (the router may have given the PVS a new one: pvsapp [looks for it](#when-the-pvss-address-changes) after 3 minutes, or use **Find automatically**), or the PC and the PVS are on different networks. **Test connection** shows the exact error. |
 | *No PVS found* | The PVS is on a different network or subnet than this computer. Find its address in your router's list of connected devices and type it. |
 | *the login failed* / `PVSAuthenticationError` | Wrong password. Leave it empty to derive it from the serial. |
 | `pvsapp is already running with database …` | Only one pvsapp can use a database at a time, so a second copy exits. The running one keeps collecting; open the dashboard address in the message. |

@@ -584,6 +584,10 @@ static void store_poll(const pvs_data_t *d)
     pvs_mutex_unlock(&g_state_lock);
 }
 
+/* the PVS's address may change: src/pvsapp_refind.inc, included further down */
+static void refind_ok(void);
+static int refind_failed(void);
+
 static void *poll_thread(void *u)
 {
     (void)u;
@@ -592,6 +596,7 @@ static void *poll_thread(void *u)
         pvs_err e = pvs_update(g_pvs, &d);
         if (e == PVS_OK) {
             store_poll(d);
+            refind_ok();
             if (S.polls == 1 || S.polls % 30 == 0)
                 LOG_INFO("Poll #%ld: %zu inverters, %zu meters, %zu ESS, %zu transfer switches", S.polls,
                          d->n_inverters, d->n_meters, d->n_ess, d->n_transfer_switches);
@@ -602,6 +607,7 @@ static void *poll_thread(void *u)
             utc_now_iso(S.last_error_at, sizeof S.last_error_at);
             pvs_mutex_unlock(&g_state_lock);
             LOG_ERR("Poll failed: %s", S.last_error);
+            refind_failed();         /* the PVS may have a new address */
         }
         pvs_sleep_ms((long)CFG.poll_interval * 1000);
     }
@@ -1565,6 +1571,7 @@ static void api_vars(sb *b, int *status)
 #include "pvsapp_mobile.inc"
 /* remote access over WireGuard, /api/remote/... */
 #include "pvsapp_remote.inc"
+#include "pvsapp_refind.inc"
 
 /* the network announcement (src/pvsapp_mdns.c) reports through the log */
 static void mdns_log(int error, const char *msg) { if (error) LOG_WARN("%s", msg); else LOG_INFO("%s", msg); }
@@ -1628,6 +1635,7 @@ static void *connect_thread(void *u)
         if (!e) e = pvs_probe(g_pvs);
         if (!e) break;
         LOG_ERR("Cannot reach PVS at %s (attempt %d): %s: %s. Retrying in 60 s", CFG.host, attempt, pvs_err_name(e), pvs_last_error());
+        if (refind_failed()) continue;  /* found at a new address: try it now */
         pvs_sleep_ms(60000);
     }
     const pvs_firmware *fw = pvs_get_firmware(g_pvs);
@@ -1638,6 +1646,7 @@ static void *connect_thread(void *u)
     S.features = pvs_supported_features(g_pvs);
     pvs_mutex_unlock(&g_state_lock);
     LOG_INFO("PVS serial %s, features %d", S.serial, S.features);
+    refind_connected(S.serial);
 
     g_ws = pvs_get_websocket(g_pvs, 9002);
     pvs_ws_add_listener(g_ws, on_live, NULL);
@@ -1729,6 +1738,7 @@ int main(int argc, char **argv)
 
     if (db_open()) return fail(1, "Cannot open the database %s (see the messages above).", CFG.database);
 
+    refind_init();                    /* the PVS's address found last time, if it moved */
     g_pvs = pvs_new(CFG.host, CFG.user, CFG.password[0] ? CFG.password : NULL);
     pvs_thread_start_detached(commit_thread, NULL);
     pvs_thread_start_detached(compact_thread, NULL);

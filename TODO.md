@@ -27,10 +27,3 @@ Without a Mac, a compile-only check is possible from Windows with the Zig compil
 
 When it's verified, remove the "not tested" notes from `macos/README.md`, the main `README.md` and
 `docs/PORTING.md`.
-
-## Find the PVS again when its address changes
-
-Every install guide, `pvsapp.ini.example` and setup screen now tells users to reserve fixed
-addresses for the PVS and the computer running pvsapp (done 2026-12-07). As a safety net: when
-the PVS stops answering, look for it again on the local network (like the Windows **Find
-automatically**) and log the new address instead of failing silently.

@@ -23,7 +23,7 @@ RUN_USER ?= $(SUDO_USER)
 
 # the shared library (../src) plus the macOS network transport
 LIBSRC   = ../src/compat.c ../src/util.c ../src/json.c ../src/fcgi.c ../src/models.c \
-           ../src/updaters.c ../src/pvs.c ../src/websocket.c ../src/devices.c http_curl.c
+           ../src/updaters.c ../src/pvs.c ../src/websocket.c ../src/devices.c ../src/pvs_find.c http_curl.c
 LIBOBJ   = $(patsubst %.c,$(B)/%.o,$(notdir $(LIBSRC)))
 HEADERS  = ../include/pvs.h ../src/pvs_internal.h ../src/compat.h httpd.h
 

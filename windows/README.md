@@ -147,8 +147,9 @@ build.
 ## Before the first run: fixed addresses
 
 In your router, add a **DHCP reservation** (also called "reserved IP", "static lease" or "fixed
-address") for the PVS and for this computer. pvsapp finds the PVS by its IP address, so if the
-router hands it a new one, collection stops until you change it in Settings. Phones and
+address") for the PVS and for this computer. pvsapp reaches the PVS by its IP address. If the
+router hands it a new one, pvsapp finds the same PVS again after a few minutes without data
+([how](../docs/APP.md#when-the-pvss-address-changes)), but a reservation avoids the gap. Phones and
 bookmarks that open the dashboard use this computer's address.
 
 ## Run a copy you built

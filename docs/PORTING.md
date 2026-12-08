@@ -66,7 +66,7 @@ configuration file.
 | SQLite loading | `app/sqlite_dyn.c` | `LoadLibrary`/`GetProcAddress` on `winsqlite3.dll` | link the system `libsqlite3` directly (or `dlopen`) | Small |
 | Collector main | `app/pvsapp.c` | threads, locks, console, mutex, paths | pthreads, signals, lock file, `/proc/self/exe` / `_NSGetExecutablePath` | Medium |
 | Window and tray icon | `app/tray.c`, `app/tray.h` | Win32 window and GDI drawing, `Shell_NotifyIcon` | optional; see [Desktop integration](#6-desktop-integration) | Large (optional) |
-| Settings window | `app/settings.c`, `app/settings.h` | Win32 controls; `GetAdaptersAddresses` (iphlpapi) for Find | optional: `pvsapp.ini` by hand, or a web settings page; Find via `getifaddrs` | Medium (optional) |
+| Settings window | `app/settings.c`, `app/settings.h` | Win32 controls; `GetAdaptersAddresses` (iphlpapi) for Find | optional: `pvsapp.ini` by hand, or a web settings page; Find itself is shared, in `src/pvs_find.c` (`getifaddrs` there) | Medium (optional) |
 | Icon, version, manifest | `app/pvsapp.rc`, `app/pvsapp.manifest`, `app/icon/*.ico` | Windows resources | not needed (see packaging) | None |
 | Build | `build.bat` | MinGW-w64, `windres` | a `Makefile` or CMake | Small |
 

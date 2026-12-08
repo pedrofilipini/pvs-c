@@ -169,6 +169,7 @@ include/pvs.h          public API, documented                         (shared)
 src/                   library implementation                         (shared)
   pvsapp_mobile.inc      /api/mobile/summary, day and pair, #included by all three pvsapp.c (not libpvs)
   pvsapp_panels.inc      panel energy per day (panel_daily), #included the same way
+  pvsapp_refind.inc      finds the PVS again when its address changes, #included the same way
   pvsapp_mdns.c, .h      announces pvsapp on the home network so the phone app finds it (pvsapp only)
   fcgi.c                 login and /vars requests          (pypvs: pvs_fcgi.py)
   pvs.c                  PVS object, firmware, probe       (pvs.py, firmware.py)
@@ -176,6 +177,7 @@ src/                   library implementation                         (shared)
   models.c               data models and live data         (models/*.py)
   websocket.c            live telemetry client             (pvs_websocket.py)
   devices.c              full device list via dl_cgi       (libpvs extension)
+  pvs_find.c             finds PVSs on the local networks  (libpvs extension)
   util.c                 errors, logging, Python-compatible number parsing
   json.c                 JSON parser
   compat.c, compat.h     locks, threads, events, sleep, time for Windows, Linux, macOS

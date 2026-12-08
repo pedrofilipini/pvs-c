@@ -93,8 +93,9 @@ This copies the program to `/usr/local/pvsapp` and installs the launchd service,
 **5. Set your PVS's address.** First, in your router, give the PVS and this Mac fixed
 addresses: add a **DHCP reservation** for each (also called "reserved IP", "static lease" or
 "fixed address"; in the Google Home app: *Wi-Fi > Settings > Advanced networking > DHCP IP
-reservations*). pvsapp finds the PVS by its IP address, so if the router hands the PVS a new
-one, collection stops until you change `host`. Phones, bookmarks to the dashboard and the
+reservations*). pvsapp reaches the PVS by its IP address. If the router hands the PVS a new
+one, pvsapp finds the same PVS again after a few minutes without data
+([how](../docs/APP.md#when-the-pvss-address-changes)), but a reservation avoids the gap. Phones, bookmarks to the dashboard and the
 router's port forward for [remote access](../docs/APP.md#remote-access) all use this Mac's
 address. A reservation in the router is better than typing a static IP on the device: the PVS
 has no setting for it, and a hand-set address can clash with the router's own range.

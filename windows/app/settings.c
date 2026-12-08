@@ -246,111 +246,21 @@ static int check_pvs(const char *host, const char *user, const char *password, c
     return ok;
 }
 
-typedef struct { char host[32]; int is_pvs; } probe;
-
-static DWORD WINAPI probe_thread(LPVOID a)
-{
-    probe *p = a;
-    pvs_t *x = pvs_new(p->host, NULL, NULL);
-    if (x) {
-        if (!pvs_discover(x) && pvs_serial_number(x) && *pvs_serial_number(x)) p->is_pvs = 1;
-        pvs_free(x);
-    }
-    return 0;
-}
-
-/* addresses answering on TCP 443 among `addrs` (host byte order), 64 at a time */
-static int scan_443(const unsigned long *addrs, int n, unsigned long *open, int max_open)
-{
-    int found = 0;
-    for (int b = 0; b < n; b += FD_SETSIZE) {
-        int m = n - b < FD_SETSIZE ? n - b : FD_SETSIZE;
-        SOCKET s[FD_SETSIZE];
-        for (int i = 0; i < m; i++) {
-            s[i] = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-            if (s[i] == INVALID_SOCKET) continue;
-            u_long nb = 1;
-            ioctlsocket(s[i], FIONBIO, &nb);
-            struct sockaddr_in sa = { 0 };
-            sa.sin_family = AF_INET;
-            sa.sin_port = htons(443);
-            sa.sin_addr.s_addr = htonl(addrs[b + i]);
-            connect(s[i], (struct sockaddr *)&sa, sizeof sa);
-        }
-        DWORD deadline = GetTickCount() + 900;
-        for (;;) {
-            fd_set wr, ex;
-            FD_ZERO(&wr); FD_ZERO(&ex);
-            int pending = 0;
-            for (int i = 0; i < m; i++) if (s[i] != INVALID_SOCKET) { FD_SET(s[i], &wr); FD_SET(s[i], &ex); pending++; }
-            long left = (long)(deadline - GetTickCount());
-            if (!pending || left <= 0) break;
-            struct timeval tv = { left / 1000, (left % 1000) * 1000 };
-            if (select(0, NULL, &wr, &ex, &tv) <= 0) break;
-            for (int i = 0; i < m; i++) {
-                if (s[i] == INVALID_SOCKET) continue;
-                if (FD_ISSET(s[i], &wr) && found < max_open) open[found++] = addrs[b + i];
-                if (FD_ISSET(s[i], &wr) || FD_ISSET(s[i], &ex)) { closesocket(s[i]); s[i] = INVALID_SOCKET; }
-            }
-        }
-        for (int i = 0; i < m; i++) if (s[i] != INVALID_SOCKET) closesocket(s[i]);
-    }
-    return found;
-}
-
-/* Search the local networks (each adapter's /24) for a PVS. */
+/* Search the local networks for a PVS (src/pvs_find.c). */
 static int find_pvs(char *found, size_t n, char *msg, size_t mn)
 {
-    static unsigned long addrs[4 * 254 + 1], open[64];
-    int na = 0, subnets = 0;
-    ULONG len = 32768;
-    IP_ADAPTER_ADDRESSES *aa = malloc(len);
-    if (aa && GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
-                                   NULL, aa, &len) == NO_ERROR) {
-        for (IP_ADAPTER_ADDRESSES *a = aa; a && subnets < 4; a = a->Next) {
-            if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
-            for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u && subnets < 4; u = u->Next) {
-                unsigned long ip = ntohl(((struct sockaddr_in *)u->Address.lpSockaddr)->sin_addr.s_addr);
-                int priv = (ip >> 24) == 10 || (ip >> 20) == 0xAC1 || (ip >> 16) == 0xC0A8;  /* 10/8 172.16/12 192.168/16 */
-                if (!priv) continue;
-                unsigned long base = ip & 0xFFFFFF00UL;
-                subnets++;
-                for (unsigned long h = 1; h < 255; h++) if ((base | h) != ip) addrs[na++] = base | h;
-            }
-        }
-    }
-    free(aa);
-    addrs[na++] = 0xAC1B9901UL;     /* 172.27.153.1: the PVS's own port, for a PC cabled to it */
-    int no = scan_443(addrs, na, open, 64);
-    if (!no) {
+    pvs_found f[8];
+    int devices = 0;
+    int pvs = pvs_find_on_network(f, 8, &devices);
+    if (pvs) { snprintf(found, n, "%s", f[0].host); return pvs; }
+    if (!devices)
         snprintf(msg, mn, "No PVS found on this computer's network. Make sure this computer is on the "
                  "same network as the PVS, or type its address (your router's list of connected "
                  "devices shows it).");
-        return 0;
-    }
-    probe *pr = calloc(no, sizeof *pr);
-    HANDLE th[64];
-    int nt = 0;
-    for (int i = 0; i < no; i++) {
-        struct in_addr ia;
-        ia.s_addr = htonl(open[i]);
-        snprintf(pr[i].host, sizeof pr[i].host, "%s", inet_ntoa(ia));
-        HANDLE t = CreateThread(NULL, 0, probe_thread, &pr[i], 0, NULL);
-        if (t) th[nt++] = t;
-    }
-    /* devices that hang are given up on; their threads finish on their own
-     * (pr is then leaked on purpose: they still write to it) */
-    DWORD r = WaitForMultipleObjects(nt, th, TRUE, 20000);
-    int pvs = 0;
-    for (int i = 0; i < no; i++) {
-        if (!pr[i].is_pvs) continue;
-        if (!pvs++) snprintf(found, n, "%s", pr[i].host);
-    }
-    for (int i = 0; i < nt; i++) CloseHandle(th[i]);
-    if (r != WAIT_TIMEOUT) free(pr);
-    if (!pvs) snprintf(msg, mn, "No PVS found among the %d devices on this computer's network. Type its "
-                       "address instead (your router's list of connected devices shows it).", no);
-    return pvs;
+    else
+        snprintf(msg, mn, "No PVS found among the %d devices on this computer's network. Type its "
+                 "address instead (your router's list of connected devices shows it).", devices);
+    return 0;
 }
 
 static DWORD WINAPI check_thread(LPVOID a)

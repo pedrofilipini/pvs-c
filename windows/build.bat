@@ -9,11 +9,11 @@ rem -Wno-format-truncation: snprintf cutting off a too-long value is intended (n
 rem warns about every bounded copy)
 set CFLAGS=-D__USE_MINGW_ANSI_STDIO=1 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -std=gnu11 -I..\include -I..\src
 rem the shared library (..\src) plus the Windows network transport (WinHTTP)
-set LIBSRC=..\src\compat.c ..\src\util.c ..\src\json.c ..\src\fcgi.c ..\src\models.c ..\src\updaters.c ..\src\pvs.c ..\src\websocket.c ..\src\devices.c http_win.c
+set LIBSRC=..\src\compat.c ..\src\util.c ..\src\json.c ..\src\fcgi.c ..\src\models.c ..\src\updaters.c ..\src\pvs.c ..\src\websocket.c ..\src\devices.c ..\src\pvs_find.c http_win.c
 for %%f in (%LIBSRC%) do (
   gcc %CFLAGS% -c %%f -o build\%%~nf.o || exit /b 1
 )
-ar rcs build\libpvs.a build\compat.o build\util.o build\json.o build\fcgi.o build\models.o build\updaters.o build\pvs.o build\websocket.o build\devices.o build\http_win.o || exit /b 1
+ar rcs build\libpvs.a build\compat.o build\util.o build\json.o build\fcgi.o build\models.o build\updaters.o build\pvs.o build\websocket.o build\devices.o build\pvs_find.o build\http_win.o || exit /b 1
 
 gcc %CFLAGS% ..\examples\pvs_cli.c build\libpvs.a -lwinhttp -static -o build\pvs-cli.exe || exit /b 1
 gcc %CFLAGS% ..\tests\test_unit.c build\libpvs.a -lwinhttp -static -o build\test_unit.exe || exit /b 1
