@@ -261,9 +261,11 @@ internal fun CurveContent(d: WidgetData) {
                 PowerNow(s, col, big = 28, unit = 14)
                 Text("Solar now", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(s?.today?.solarKwh?.let { kwh(it) } ?: "–", style = TextStyle(color = col.text, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                Text("today", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            // the unit goes in the label, so the number stays short and clear of the dot (13.8, not 13.8 kWh)
+            Column(GlanceModifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                val (n, u) = kwhParts(s?.today?.solarKwh)
+                Text(n, style = TextStyle(color = col.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text("$u today", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
             }
         }
         // middle: the curve fills what is left

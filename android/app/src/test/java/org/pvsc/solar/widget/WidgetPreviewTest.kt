@@ -91,6 +91,13 @@ class WidgetPreviewTest {
         save(render(curve) { CurveContent(n) }, "../docs/screenshots/widget-curve-nosun$doc.png")
     }
 
+    /** The 3x2 widget as narrow as on a 320 dp-wide phone (Mi A3), with 24.1 kWh today: the
+     *  number must stay clear of the attention dot. Written to build/, not to the README. */
+    @Test fun curveNarrow() {
+        val v = render(DpSize(190.dp, 178.dp)) { CurveContent(data(ThemeMode.Dark)) }
+        save(v, "build/widget-curve-narrow.png")
+    }
+
     @Test fun noSunDay() = noSun(ThemeMode.Light)
     @Test fun noSunNight() = noSun(ThemeMode.Dark)
 }

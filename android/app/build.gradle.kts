@@ -15,8 +15,8 @@ android {
         applicationId = "org.pvsc.solar"
         minSdk = 26          // Android 8.0
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.5.2"
+        versionCode = 11
+        versionName = "0.5.3"
     }
 
     // Release signing: the key stays outside the repo. Build a signed release with
