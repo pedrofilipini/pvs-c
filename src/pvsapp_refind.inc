@@ -75,8 +75,11 @@ static void refind_init(void)
     if (!found[0]) return;
     if (!strcmp(ini, CFG.host)) {
         if (strcmp(found, CFG.host)) {
-            LOG_INFO("Using the PVS's new address %s, found when it stopped answering at %s "
-                     "(pvsapp.ini still says %s)", found, ini, CFG.host);
+            if (!CFG.host[0])
+                LOG_INFO("Using the PVS address found on the local network before: %s", found);
+            else
+                LOG_INFO("Using the PVS's new address %s, found when it stopped answering at %s "
+                         "(pvsapp.ini still says %s)", found, ini, CFG.host);
             snprintf(CFG.host, sizeof CFG.host, "%s", found);
         }
     } else {                    /* host in pvsapp.ini was changed by hand: it wins */
@@ -143,3 +146,56 @@ static int refind_failed(void)
              "Still trying %s; searching again in %d min", devices, others, old, REFIND_EVERY_S / 60);
     return 0;
 }
+
+#ifndef _WIN32
+/* pvsapp.ini has no host (a fresh install from the Linux package, say): search the local
+ * network until a PVS answers, on the calling thread, before the first connection. The PVS
+ * collected from before (pvs_serial) is taken wherever it is now; otherwise only a lone PVS is
+ * taken, never one of several (on a shared network the user sets host). The address is kept
+ * like a moved PVS's (pvs_host_found, pvs_host_ini = ""), so the next start goes straight to
+ * it; refind_failed follows it if it moves. The dashboard shows the search in its banner. */
+static void refind_first(void)
+{
+    for (;;) {
+        LOG_INFO("No PVS address (host) in pvsapp.ini: looking for the PVS on the local network");
+        pvs_found f[16];
+        int devices = 0, n = pvs_find_on_network(f, 16, &devices), pick = -1;
+        for (int i = 0; i < n; i++)
+            if (PF.serial[0] && !strcmp(f[i].serial, PF.serial)) pick = i;
+        if (pick < 0 && !PF.serial[0] && n == 1) pick = 0;
+        if (pick >= 0) {
+            PF_LOCK(&g_state_lock);
+            snprintf(CFG.host, sizeof CFG.host, "%s", f[pick].host);
+            S.last_error[0] = 0;
+            PF_UNLOCK(&g_state_lock);
+            pvs_set_host(g_pvs, f[pick].host);
+            pf_meta_set("pvs_host_found", f[pick].host);
+            pf_meta_set("pvs_host_ini", "");
+            LOG_WARN("Found the PVS at %s (serial %s). Reserve this address for it in your router "
+                     "(DHCP reservation) so it doesn't change; pvsapp also looks for it again if it does",
+                     f[pick].host, f[pick].serial);
+            return;
+        }
+        char msg[512];
+        int wait_s = 60;
+        if (n > 1 && !PF.serial[0]) {
+            int k = snprintf(msg, sizeof msg, "Found %d PVSs on the local network (", n);
+            for (int i = 0; i < n && k < (int)sizeof msg - 80; i++)
+                k += snprintf(msg + k, sizeof msg - k, "%s%s", i ? ", " : "", f[i].host);
+            snprintf(msg + k, sizeof msg - k, "). Set host in pvsapp.ini to yours and restart pvsapp.");
+            wait_s = 600;
+        } else if (PF.serial[0])
+            snprintf(msg, sizeof msg, "The PVS collected from before (serial %s) isn't answering on the local network yet "
+                     "(%d devices answered). Is it on? Searching again every minute.", PF.serial, devices);
+        else
+            snprintf(msg, sizeof msg, "No PVS found on the local network yet (%d devices "
+                     "answered). Is this computer on the same network as the PVS? Searching again every minute, "
+                     "or set host in pvsapp.ini.", devices);
+        PF_LOCK(&g_state_lock);
+        snprintf(S.last_error, sizeof S.last_error, "%s", msg);
+        PF_UNLOCK(&g_state_lock);
+        LOG_WARN("%s", msg);
+        pvs_sleep_ms(wait_s * 1000);
+    }
+}
+#endif

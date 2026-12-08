@@ -1,0 +1,12 @@
+#!/bin/sh
+# Debian package: after the files are removed. "apt remove" keeps the settings
+# (/opt/pvsapp/pvsapp.ini) and the database (/var/lib/pvsapp); "apt purge" also
+# deletes the settings. The database is never deleted: remove /var/lib/pvsapp by hand.
+set -e
+[ -d /run/systemd/system ] && systemctl daemon-reload || true
+if [ "$1" = purge ]; then
+    rm -f /opt/pvsapp/pvsapp.ini /opt/pvsapp/pvsapp.ini.bak
+    rmdir /opt/pvsapp 2>/dev/null || true
+    echo "Kept the database in /var/lib/pvsapp: delete it by hand if you don't want it."
+fi
+exit 0

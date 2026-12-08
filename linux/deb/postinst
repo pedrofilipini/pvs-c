@@ -1,0 +1,35 @@
+#!/bin/sh
+# Debian package: after the files are in place (first install and every upgrade).
+set -e
+[ "$1" = configure ] || exit 0
+
+id -u pvsapp >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /var/lib/pvsapp --shell /usr/sbin/nologin pvsapp
+# the settings are not part of the package: made once from the example, never overwritten
+if [ ! -f /opt/pvsapp/pvsapp.ini ]; then
+    install -m 640 -g pvsapp /opt/pvsapp/pvsapp.ini.example /opt/pvsapp/pvsapp.ini
+fi
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if [ -z "$2" ]; then
+        systemctl enable --now pvsapp.service || true      # first install: start now and at every boot
+    elif systemctl is-enabled --quiet pvsapp.service; then
+        systemctl restart pvsapp.service || true           # upgrade: run the new version
+    fi
+fi
+
+if [ -z "$2" ]; then
+    name=$(hostname)
+    cat <<MSG
+
+pvsapp is installed and running. It looks for the PVS on the local network by itself.
+Dashboard:  http://$name.local:8080/  (or http://<this computer's address>:8080/)
+Settings:   /opt/pvsapp/pvsapp.ini, then: sudo systemctl restart pvsapp
+Log:        journalctl -u pvsapp -f
+
+Give this computer and the PVS fixed addresses in your router (a "DHCP reservation").
+If the router hands them new ones, phones and the dashboard's address stop working.
+
+MSG
+fi
+exit 0

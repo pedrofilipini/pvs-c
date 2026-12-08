@@ -31,6 +31,7 @@ Ideas, not planned: [below](#ideas-not-planned).
    the router's port forward, a phone pairs, and the Solar app works over mobile data.
 10. **Finding the PVS again:** `pvs_find_on_network` lists the PVS (the log line after 3
     minutes without data, or a short test program), using `getifaddrs` on macOS.
+    With `host` empty in `pvsapp.ini`, the first start finds the PVS (`Found the PVS at …`).
 11. **History import:** a folder in `history_dir` is imported at start (`opendir`), and the
     dashboard's *History › Add your history* card adds and removes files.
 

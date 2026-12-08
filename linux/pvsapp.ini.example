@@ -1,6 +1,7 @@
 # pvsapp configuration - minimal Linux version
 #
-# "sudo make install" puts a copy of this file at /opt/pvsapp/pvsapp.ini.
+# The Debian package and "sudo make install" put a copy of this file at
+# /opt/pvsapp/pvsapp.ini (and never overwrite it).
 # Edit it there, then restart:  sudo systemctl restart pvsapp
 #
 # Lines starting with # are comments. Put comments on their own line: text after
@@ -12,13 +13,16 @@
 # PVS connection
 # ---------------------------------------------------------------------------
 
-# REQUIRED. IP address or hostname of your PVS on the local network.
-# Find it in your router's list of connected devices (it usually appears as
-# "SunPower" or with a MAC address starting 00:22:F2). Example: host = 192.168.1.50
+# IP address or hostname of your PVS on the local network. Empty = pvsapp looks
+# for the PVS on the local network itself (when it finds more than one, set
+# host to yours). It is also in your router's list of connected devices (it
+# usually appears as "SunPower" or with a MAC address starting 00:22:F2).
+# Example: host = 192.168.1.50
 #
 # Give the PVS, and the computer running pvsapp, a fixed address in your router
 # (a "DHCP reservation", also called "reserved IP" or "static lease"). If the
-# router hands the PVS a new address, collection stops until host is changed;
+# router hands the PVS a new address, pvsapp finds it again, but only after a
+# few minutes without data;
 # phones and the router's port forward for remote access use this computer's.
 host =
 

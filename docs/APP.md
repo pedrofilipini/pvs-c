@@ -108,6 +108,13 @@ example. Every version of pvsapp (Windows, Linux, macOS) then finds it again by 
   pvsapp starts on it while `host` in `pvsapp.ini` still says the old address
   (`Using the PVS's new address …`). Change `host` yourself and your setting wins again.
 
+On Linux and macOS, `host` can also be left **empty** (the Linux package installs it that way):
+pvsapp then searches the local network at the first start, every minute until a PVS answers,
+and takes it if it is the only one (`Found the PVS at …`); with more than one, it waits for
+`host` to be set and the dashboard lists their addresses. The address found is kept the same
+way, so later starts go straight to it. (The Windows version does this with **Find
+automatically** in Settings.)
+
 It can't find a PVS outside this computer's /24 network, and it needs one successful
 connection first, so a DHCP reservation is still the reliable fix.
 
@@ -398,7 +405,7 @@ The phone app can reach pvsapp away from home through WireGuard built into pvsap
 
 It must be built in: the Windows download has it; a copy you build yourself has it only if
 [Go](https://go.dev/dl/) 1.26 or newer was installed when you built it (how to install Go:
-[Windows](../windows/README.md#build), [Linux](../linux/README.md#install),
+[Windows](../windows/README.md#build), [Linux](../linux/README.md#build-and-install-it-yourself),
 [macOS](../macos/README.md#install)). Without it, the dashboard's *Away from home* card
 says this copy was built without remote access. To turn it on:
 

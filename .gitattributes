@@ -19,3 +19,6 @@ gradlew   text eol=lf
 *.ico  binary
 *.jar  binary
 *.aar  binary
+
+# The Linux package's scripts (no extension) run on Linux too.
+linux/deb/* text eol=lf

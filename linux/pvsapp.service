@@ -1,5 +1,6 @@
 # systemd service for the minimal Linux version of pvsapp.
-# Installed by "sudo make install" to /etc/systemd/system/pvsapp.service.
+# The Debian package installs it to /lib/systemd/system/pvsapp.service and starts it;
+# "sudo make install" to /etc/systemd/system/pvsapp.service.
 #
 #   sudo systemctl enable --now pvsapp     start now and at every boot
 #   systemctl status pvsapp                is it running?

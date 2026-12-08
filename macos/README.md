@@ -122,7 +122,9 @@ router's port forward for [remote access](../docs/APP.md#remote-access) all use 
 address. A reservation in the router is better than typing a static IP on the device: the PVS
 has no setting for it, and a hand-set address can clash with the router's own range.
 
-Then open the configuration:
+With `host` empty, as installed, pvsapp looks for the PVS on the local network by itself at the
+first start. To give the address yourself (on a network with more than one PVS, say), open the
+configuration:
 
 ```bash
 nano /usr/local/pvsapp/pvsapp.ini
@@ -197,7 +199,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 
 | Key | Default | Meaning |
 |---|---|---|
-| `host` | (empty, required) | IP address or hostname of your PVS |
+| `host` | (empty) | IP address or hostname of your PVS. Empty = pvsapp looks for it on the local network |
 | `password` | (empty) | Empty = derived from the PVS serial number |
 | `http_bind` | `0.0.0.0` | `0.0.0.0` = dashboard open to your network; `127.0.0.1` = this Mac only |
 | `http_port` | `8080` | Dashboard port |
@@ -315,7 +317,7 @@ updating Go as in step 2 avoids that.
 | Symptom | What to check |
 |---|---|
 | `make` says `xcrun: error: invalid active developer path` | The Command Line Tools are missing: `xcode-select --install`. |
-| The log repeats a configuration error every 10 s | Exit code 2: often `host` is empty. Fix `pvsapp.ini`; it picks it up at the next retry. |
+| The log repeats a configuration error every 10 s | Exit code 2: often `pvsapp.ini` is missing or unreadable. Fix `pvsapp.ini`; it picks it up at the next retry. |
 | `pvsapp is already running` | Another pvsapp is already using the same database (exit code 3). |
 | `Cannot listen on 0.0.0.0:8080` | Another program uses port 8080: choose another `http_port`. AirPlay Receiver uses ports 5000 and 7000, not 8080. |
 | `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself, and after 3 minutes [looks for the same PVS](../docs/APP.md#when-the-pvss-address-changes) on the network (`The PVS moved from … to …`). |

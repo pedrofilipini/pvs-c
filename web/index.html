@@ -1327,7 +1327,8 @@ async function loadState() {
   const silent = allPanels().filter(p => !p.inv).length;
   $("tab-faq").innerHTML = "FAQ" + (silent ? '<span class="badge" title="Some panels are not reporting"></span>' : "");
   const err = s.collector.last_error;
-  $("banner").innerHTML = !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
+  $("banner").innerHTML = !s.config.host ? `<div class="banner"><b>Looking for your PVS on the local network…</b> ${esc(err || "")} Showing stored history meanwhile.</div>`
+    : !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
   if (TAB === "overview") { renderKpis(); renderPanelMap(); }
   $("pan-empty").innerHTML = s.collector.updated_at && !allPanels().length
     ? `<div class="banner"><b>The PVS hasn't listed any panels.</b> Per-panel data needs microinverters that are registered on the PVS. Systems with one central (string) inverter only report total production, and a replacement PVS may need its installer to register the panels again. Solar production and the other tiles still work. If your system has no per-panel inverters, set <code>expected_panels = 0</code> in <code>pvsapp.ini</code> and restart the app.</div>` : "";

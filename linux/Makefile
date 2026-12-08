@@ -4,6 +4,7 @@
 #   make test            build and run the offline unit tests
 #   sudo make install    install to /opt/pvsapp and set up the systemd service
 #   sudo make uninstall  remove the program and the service (keeps the database)
+#   make deb             build into ./build a Debian package (.deb) of the same files: see deb/
 #
 # Needs: gcc, make, libcurl and SQLite development files
 #   sudo apt install build-essential libcurl4-openssl-dev libsqlite3-dev
@@ -14,6 +15,9 @@ CFLAGS  ?= -O2 -g
 # -Wno-format-truncation: snprintf is used on purpose to cut over-long text to its buffer
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -D_GNU_SOURCE -I../include -I../src -pthread
 LDLIBS   = -lcurl -lm -pthread
+
+# pvsapp's version, also the Debian package's (the Windows app's is in ../windows/app/pvsapp.rc)
+VERSION  = 0.4.2
 
 B        = build
 PREFIX  ?= /opt/pvsapp
@@ -57,8 +61,8 @@ endif
 $(B)/libpvsremote.a: $(wildcard ../remote/*/*.go) ../remote/go.mod ../remote/go.sum | $(B)
 	cd ../remote && CGO_ENABLED=1 $(GO) build -buildmode=c-archive -trimpath -ldflags="-s -w" -o $(abspath $@) ./capi
 
-$(B)/pvsapp: pvsapp.c httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc ../src/pvsapp_refind.inc $(REMOTE_LIB)
-	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) -lsqlite3 $(LDLIBS) -o $@
+$(B)/pvsapp: pvsapp.c Makefile httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc ../src/pvsapp_refind.inc $(REMOTE_LIB)
+	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) -DPVSAPP_VERSION='"$(VERSION)"' pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) -lsqlite3 $(LDLIBS) -o $@
 
 $(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a
 	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
@@ -73,6 +77,10 @@ web: | $(B)
 
 test: $(B)/test_unit
 	./$(B)/test_unit
+
+# Debian package: build/pvsapp_$(VERSION)_<architecture>.deb (deb/make-deb.sh)
+deb: all
+	sh deb/make-deb.sh $(VERSION)
 
 # Program in $(PREFIX), database in $(DATADIR), run by the system user "pvsapp".
 # An existing $(PREFIX)/pvsapp.ini is never overwritten.
@@ -102,4 +110,4 @@ uninstall:
 clean:
 	rm -rf $(B)
 
-.PHONY: all web test install uninstall clean
+.PHONY: all web test deb install uninstall clean

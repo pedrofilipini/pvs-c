@@ -16,6 +16,10 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 >
 > * **Windows:** [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)
 >   (no install needed). Step-by-step help: [Download and run](windows/README.md#download-and-run-easiest).
+> * **Linux** (Raspberry Pi OS, Debian, Ubuntu; 64-bit):
+>   [pvsapp-linux-arm64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-arm64.deb)
+>   for a Raspberry Pi, [pvsapp-linux-amd64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-amd64.deb)
+>   for a PC or server. Step-by-step help: [Install the package](linux/README.md#install-the-package-easiest).
 > * **Android phone app:** [solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)
 >   (open this link on the phone). Step-by-step help: [Install](android/README.md#install).
 >
@@ -73,20 +77,22 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   **PVS6: 2025.06, build 61839**; **PVS5: 2025.11, build 5412**. Tested on a PVS6 with
   2025.10.20, build 61846. The firmware version is in the SunStrong Connect app (*Profile ›
   System Info › PVS Firmware Version*), and once pvsapp runs, on the dashboard's *System* tab.
-  You need its IP address. The password (the last 5 characters of its serial number) is worked
-  out automatically.
+  pvsapp finds its IP address on the local network (or you type it in). The password (the last
+  5 characters of its serial number) is worked out automatically.
 * **Windows version:** Windows 10 or 11 (x64). Nothing to install if you
   [download it](windows/README.md#download-and-run-easiest). To build: MinGW-w64 `gcc` on `PATH` (step-by-step
   with MSYS2 in [windows/README.md](windows/README.md#install-the-compiler), or use
   [WinLibs](https://winlibs.com/)).
-* **Linux version:** Linux with systemd. To build: `gcc`, `make`, libcurl and SQLite development
-  files (see [linux/README.md](linux/README.md)).
+* **Linux version:** Linux with systemd. Nothing to build with the
+  [package](linux/README.md#install-the-package-easiest) (Debian 12+, Ubuntu 22.04+, Raspberry Pi
+  OS 12+, 64-bit). To build: `gcc`, `make`, libcurl and SQLite development files (see
+  [linux/README.md](linux/README.md#build-and-install-it-yourself)).
 * **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
   (`xcode-select --install`); see [macos/README.md](macos/README.md).
 * **Away from home, when you build it yourself:** [Go](https://go.dev/dl/) 1.26 or newer, on
-  any of the three systems (the Windows download already includes it). Without Go, pvsapp is
-  built and works the same, only without Away from home. How to install Go is in each version's
-  README: [Windows](windows/README.md#build), [Linux](linux/README.md#install),
+  any of the three systems (the Windows and Linux downloads already include it). Without Go,
+  pvsapp is built and works the same, only without Away from home. How to install Go is in each version's
+  README: [Windows](windows/README.md#build), [Linux](linux/README.md#build-and-install-it-yourself),
   [macOS](macos/README.md#install). On Linux, Debian's and Raspberry Pi OS's `golang-go`
   package is too old: install Go from go.dev as described there.
 * **Away from home, to use it:** a router with UPnP (or one UDP port forwarded by hand) and a
@@ -149,14 +155,25 @@ All settings, including the roof map, can be changed later from **Settings** in 
 They are stored in `pvsapp.ini` next to the exe (see
 [windows/app/pvsapp.ini.example](windows/app/pvsapp.ini.example) and [docs/APP.md](docs/APP.md#configuration)).
 
-**Linux (Raspberry Pi or server):** follow the step-by-step [linux/README.md](linux/README.md):
+**Linux (Raspberry Pi or server), the easiest way:** on the server, download and install the
+package. It starts right away, finds the PVS by itself and starts at every boot:
+
+```bash
+A=$(dpkg --print-architecture)
+curl -LO "https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-$A.deb"
+sudo apt install "./pvsapp-linux-$A.deb"
+```
+
+Then open http://*server*:8080/ (http://pi.local:8080/, say). Step-by-step help:
+[Install the package](linux/README.md#install-the-package-easiest).
+
+**Linux, building it yourself:** follow [linux/README.md](linux/README.md#build-and-install-it-yourself):
 get the source (git clone or copy over SSH), install the build tools and, for Away from home,
-Go, then `make`, `sudo make install`, set `host` in `/opt/pvsapp/pvsapp.ini`, and
-`sudo systemctl enable --now pvsapp`.
+Go, then `make`, `sudo make install` and `sudo systemctl enable --now pvsapp`.
 
 **macOS:** follow [macos/README.md](macos/README.md): get the source on the Mac, install the
-Command Line Tools and, for Away from home, Go, then `make`, `sudo make install`, set `host` in
-`/usr/local/pvsapp/pvsapp.ini`, and start the launchd service.
+Command Line Tools and, for Away from home, Go, then `make`, `sudo make install`, and start the
+launchd service.
 
 ## pvs-cli
 
@@ -235,6 +252,7 @@ linux/                 MINIMAL LINUX VERSION (headless server) -> linux/README.m
   Makefile               make, make test, sudo make install / uninstall
   pvsapp.service         systemd service
   pvsapp.ini.example     configuration template with Linux defaults
+  deb/                   Debian package: make deb, build-release.sh (release build in Ubuntu 22.04)
 
 macos/                 MINIMAL MACOS VERSION (background)     -> macos/README.md
   http_curl.c            network transport (as linux/, with macOS socket options)

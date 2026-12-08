@@ -42,7 +42,7 @@ from a `history_dir` folder).
 | Windows feature | On the minimal Linux version |
 |---|---|
 | Window and tray icon | None. Check status with `systemctl status pvsapp`, or open the dashboard. |
-| Settings window, "Find automatically" | Edit `/opt/pvsapp/pvsapp.ini` over SSH, then restart. Find the PVS's address in your router's device list. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
+| Settings window, "Find automatically" | With `host` empty (as installed), pvsapp looks for the PVS on the local network by itself at the first start. Other settings: edit `/opt/pvsapp/pvsapp.ini` over SSH, then restart. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
 | Log file `pvsapp.log` with 5 MB rotation | Messages go to the **systemd journal**: `journalctl -u pvsapp`. The journal rotates by itself. |
 | Crash dumps, "previous run did not stop cleanly" warning | systemd records how the program ended (`systemctl status pvsapp`) and **restarts it** after 10 s. |
 | Restart after saving Settings | `sudo systemctl restart pvsapp` |
@@ -53,14 +53,51 @@ from a `history_dir` folder).
 * Linux with **systemd**: Raspberry Pi OS, Debian, Ubuntu and most others. 64-bit ARM
   (Raspberry Pi 3/4/5) or x86-64.
 * The PVS on the **same network** as the server.
-* To build: `gcc`, `make`, and the libcurl and SQLite development files (one `apt` command below).
-* For **Away from home** (the phone app reaching the server over the internet): **Go 1.26 or
-  newer**, only to build. Without it pvsapp works the same, except for that. Step 2 explains it.
+* **The ready-made package** (easiest): Debian 12 or newer, Ubuntu 22.04 or newer, Raspberry Pi
+  OS 12 ("bookworm") or newer, 64-bit, and the systems based on them (Linux Mint, say). Away from
+  home is built in.
+* **To build it yourself** (any other Linux, or 32-bit Raspberry Pi OS): `gcc`, `make`, and the
+  libcurl and SQLite development files (one `apt` command below). For **Away from home** (the
+  phone app reaching the server over the internet): **Go 1.26 or newer**, only to build. Without
+  it pvsapp works the same, except for that. Step 2 explains it.
 
 Tested on a Raspberry Pi 4B with Raspberry Pi OS Lite 64-bit (Debian 13 "trixie"), gcc 14.2,
-libcurl 8.14, SQLite 3.46 and Go 1.27.
+libcurl 8.14, SQLite 3.46 and Go 1.27. The package was tested on Ubuntu 26.04 (install, update,
+removal) and its programs on Ubuntu 22.04, the oldest system it is built for.
 
-## Install
+## Install the package (easiest)
+
+On the server (over SSH), this downloads the package for its processor (64-bit ARM or x86-64)
+and installs it:
+
+```bash
+A=$(dpkg --print-architecture)
+curl -LO "https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-$A.deb"
+sudo apt install "./pvsapp-linux-$A.deb"
+rm "pvsapp-linux-$A.deb"
+```
+
+(Or download `pvsapp-linux-arm64.deb` for a Raspberry Pi, `pvsapp-linux-amd64.deb` for a PC,
+from [Releases](https://github.com/pedrofilipini/pvs-c/releases/latest), copy it to the server,
+and run the `sudo apt install` line.) `apt` may add a note that the download was "performed
+unsandboxed as root": that's normal for a package file in your home folder.
+
+That's all: pvsapp is installed and **running**, and starts at every boot. It **looks for the
+PVS** on the local network by itself (`Found the PVS at …` in the log). Open
+**http://pi.local:8080/** (your server's name or IP address, port 8080) in a browser on your PC
+or phone. The places, settings and commands are the same as below: from
+[Everyday commands](#everyday-commands) on, everything applies.
+
+In your router, give the PVS and this server fixed addresses (a **DHCP reservation**; see
+[step 5](#build-and-install-it-yourself) below for why). If pvsapp finds more than one PVS
+(a shared network), it waits for you to set `host` in `/opt/pvsapp/pvsapp.ini`; the dashboard
+lists the ones it found.
+
+**Already installed with `sudo make install`?** The package uses the same places, and keeps your
+settings, database and paired phones. Remove the old service file first, so the package's is
+used: `sudo rm /etc/systemd/system/pvsapp.service`, then install as above.
+
+## Build and install it yourself
 
 The steps below use a Raspberry Pi called `pi`, with user `pi`, as an example. Replace these
 with your own server's name and user.
@@ -135,7 +172,9 @@ router's port forward for [remote access](../docs/APP.md#remote-access) all use 
 address. A reservation in the router is better than typing a static IP on the device: the PVS
 has no setting for it, and a hand-set address can clash with the router's own range.
 
-Then open the configuration:
+pvsapp **finds the PVS by itself** on the local network at the first start (`host` empty, as
+installed), so nothing needs to be set. To give the address yourself (on a network with more
+than one PVS, say), open the configuration:
 
 ```bash
 sudo nano /opt/pvsapp/pvsapp.ini
@@ -183,7 +222,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | Database | `/var/lib/pvsapp/pvs_data.db` (owned by the `pvsapp` user) |
 | Away from home key | `/var/lib/pvsapp/pvsapp-remote.key` (readable only by the service; paired phones are in the database) |
 | Log | the systemd journal: `journalctl -u pvsapp` |
-| Service definition | `/etc/systemd/system/pvsapp.service` |
+| Service definition | `/lib/systemd/system/pvsapp.service` (package), `/etc/systemd/system/pvsapp.service` (`make install`) |
 
 ## Configuration
 
@@ -192,7 +231,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 
 | Key | Default | Meaning |
 |---|---|---|
-| `host` | (empty, required) | IP address or hostname of your PVS |
+| `host` | (empty) | IP address or hostname of your PVS. Empty = pvsapp looks for it on the local network |
 | `password` | (empty) | Empty = derived from the PVS serial number |
 | `http_bind` | `0.0.0.0` | `0.0.0.0` = dashboard open to your network; `127.0.0.1` = only through an SSH tunnel |
 | `http_port` | `8080` | Dashboard port |
@@ -265,7 +304,7 @@ server by itself. The dashboard's *System* tab also has a **Phone app** card wit
 opens it with this server's address filled in.
 
 To offer the app on that QR code's page, so phones can download it from your own server, put
-the APK into pvsapp's `web` folder (`sudo make install` keeps it when you update):
+the APK into pvsapp's `web` folder (updates of the package and `sudo make install` keep it):
 
 ```bash
 curl -L -o solar.apk https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk
@@ -273,8 +312,9 @@ sudo install -m 644 solar.apk /opt/pvsapp/web/solar.apk && rm solar.apk
 ```
 
 **Away from home**, the app reaches the server over the internet, through WireGuard built
-into pvsapp: no VPN app, no account, nothing in the cloud. It needs a pvsapp built with Go
-([Install](#install), step 2) and a router that lets one UDP port in. To turn it on:
+into pvsapp: no VPN app, no account, nothing in the cloud. It needs Away from home built into
+pvsapp (the package has it; built yourself, it needs Go: [step 2](#build-and-install-it-yourself))
+and a router that lets one UDP port in. To turn it on:
 
 1. In `/opt/pvsapp/pvsapp.ini`, set `remote_access = 1` (and `http_bind = 0.0.0.0`, the
    default), then `sudo systemctl restart pvsapp`. pvsapp listens on UDP port 51820
@@ -295,8 +335,11 @@ A phone keeps one pairing: pairing it with another computer running pvsapp repla
 
 ## Updating to a new version
 
-Get the new source code: `cd ~/pvs-c && git pull` if you used git, or copy it again as in
-[Install](#install), step 1. Then on the server:
+**Installed from the package:** run the same lines as in
+[Install the package](#install-the-package-easiest). `apt` replaces the program and restarts it.
+
+**Built yourself:** get the new source code: `cd ~/pvs-c && git pull` if you used git, or copy it again as in
+[Install](#build-and-install-it-yourself), step 1. Then on the server:
 
 ```bash
 cd ~/pvs-c/linux
@@ -355,23 +398,27 @@ After that, `journalctl -u pvsapp -b -1` shows the log of the previous boot.
 
 | Symptom | What to check |
 |---|---|
-| `systemctl status` shows `failed`, exit code 2 | Configuration problem: the log (`journalctl -u pvsapp -n 20`) names it, often `host` is empty or the file is missing. Fix it, then `sudo systemctl restart pvsapp`. |
+| `systemctl status` shows `failed`, exit code 2 | Configuration problem: the log (`journalctl -u pvsapp -n 20`) names it, often a missing `pvsapp.ini`. Fix it, then `sudo systemctl restart pvsapp`. |
+| `No PVS found on the local network yet` | The server must be on the same network as the PVS (not a guest Wi-Fi, say). pvsapp keeps looking every minute; or set `host` in `pvsapp.ini`. |
+| `Found 2 PVSs on the local network` | Set `host` in `pvsapp.ini` to yours (the message lists their addresses), then restart. |
 | Exit code 3 | Another pvsapp is already using the same database. |
 | `Cannot listen on 0.0.0.0:8080` | Another program uses port 8080: choose another `http_port`. |
 | `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself, and after 3 minutes [looks for the same PVS](../docs/APP.md#when-the-pvss-address-changes) on the network (`The PVS moved from … to …`). |
 | Dashboard doesn't open from the PC | `http_bind` must be `0.0.0.0`; check the address and port; try the IP address instead of `pi.local`. |
 | Dashboard shows old data | `journalctl -u pvsapp -f` shows whether live data and polls are coming in. |
-| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#install), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
+| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#build-and-install-it-yourself), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
 | The phone says *Can't reach* away from home | On the dashboard, *System › Away from home*: the port must be forwarded and the address public. The phone must be paired with this server (the app's Settings warns if it is paired with another one). |
 
 ## Removing it
+
+Installed from the package: `sudo apt remove pvsapp`. Built yourself:
 
 ```bash
 cd ~/pvs-c/linux
 sudo make uninstall
 ```
 
-This removes the program and the service. Your settings (`/opt/pvsapp/pvsapp.ini`) and database
+Either removes the program and the service. (`sudo apt purge pvsapp` also deletes the settings.) Your settings (`/opt/pvsapp/pvsapp.ini`) and database
 (`/var/lib/pvsapp`) are kept. Delete them by hand if you no longer need them.
 
 ## For developers
@@ -384,6 +431,8 @@ This removes the program and the service. Your settings (`/opt/pvsapp/pvsapp.ini
 | `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/`; `install` / `uninstall`. With Go it also builds `../remote` (Away from home) into `build/libpvsremote.a`; `make REMOTE=0` leaves it out. |
 | `pvsapp.service` | systemd unit: runs as user `pvsapp`, database in `/var/lib/pvsapp`, restarts on failure, limited to the network and its own folder. |
 | `pvsapp.ini.example` | Configuration template with Linux defaults. |
+| `deb/make-deb.sh` | `make deb`: packs what `make` built into `build/pvsapp_VERSION_ARCH.deb` (same places as `make install`), with `deb/postinst`, `prerm` and `postrm` (user, settings, service). The version is `VERSION` in the `Makefile`. |
+| `deb/build-release.sh` | Builds the release package inside Ubuntu 22.04 (no root, no Docker), so it installs on older systems too: arm64 on a Raspberry Pi, amd64 on a PC (in WSL: `wsl -u root bash linux/deb/build-release.sh /root/pvsapp-release-build`). Released as `pvsapp-linux-ARCH.deb`. |
 
 The library (`../src`, `../include`), the dashboard (`../web`), `pvs-cli` and the unit tests are
 shared with the Windows version. How each Windows part was replaced: [docs/PORTING.md](../docs/PORTING.md).

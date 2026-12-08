@@ -52,6 +52,10 @@
 #include "httpd.h"
 #include "compat.h"
 
+#ifndef PVSAPP_VERSION
+#define PVSAPP_VERSION "0.4.2"   /* set by the Makefile (VERSION) */
+#endif
+
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -1602,6 +1606,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
 static void *connect_thread(void *u)
 {
     (void)u;
+    if (!CFG.host[0]) refind_first();   /* no host in pvsapp.ini: find the PVS */
     /* setup + probe with retry: the PVS may be offline when we start */
     for (int attempt = 1;; attempt++) {
         pvs_err e = pvs_discover(g_pvs);
@@ -1665,7 +1670,7 @@ int main(int argc, char **argv)
                    "Minimal headless collector for a SunStrong PVS, with a web dashboard. See README.md.\n", argv[0]);
             return 0;
         }
-        if (!strcmp(argv[i], "--version")) { printf("pvsapp for Linux (libpvs %s)\n", PVS_VERSION); return 0; }
+        if (!strcmp(argv[i], "--version")) { printf("pvsapp %s for Linux (libpvs %s)\n", PVSAPP_VERSION, PVS_VERSION); return 0; }
         snprintf(cfg, sizeof cfg, "%s", argv[i]);
     }
     {   /* full path in the log, whichever folder it was started from */
@@ -1683,7 +1688,6 @@ int main(int argc, char **argv)
     if (CFG.expected_panels < 0) CFG.expected_panels = 0;
     if (CFG.poll_interval < 2) CFG.poll_interval = 2;
     if (CFG.commit_interval < 1) CFG.commit_interval = 1;
-    if (!CFG.host[0]) return fail(2, "The PVS address (host) is not set in %s.", cfg);
 
     /* One copy per database: a second one would store every live reading twice.
      * The system releases the lock when the process ends, however it ends. */
@@ -1695,9 +1699,9 @@ int main(int argc, char **argv)
         return fail(3, "pvsapp is already running with database %s; this copy is exiting.", CFG.database);
 
     LOG_INFO("========================================");
-    LOG_INFO("PVS APP for Linux (libpvs %s)", PVS_VERSION);
+    LOG_INFO("PVS APP %s for Linux (libpvs %s)", PVSAPP_VERSION, PVS_VERSION);
     LOG_INFO("Config:   %s", cfg);
-    LOG_INFO("PVS:      %s", CFG.host);
+    LOG_INFO("PVS:      %s", CFG.host[0] ? CFG.host : "(not set: looking for it on the local network)");
     LOG_INFO("Database: %s", CFG.database);
     pvs_set_log_handler(lib_log, NULL);
 

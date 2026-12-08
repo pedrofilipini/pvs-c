@@ -1,0 +1,7 @@
+#!/bin/sh
+# Debian package: before the files are removed (not on upgrades: postinst restarts it then).
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now pvsapp.service >/dev/null 2>&1 || true
+fi
+exit 0
