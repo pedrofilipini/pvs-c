@@ -51,9 +51,37 @@ fun parsePairAnswer(text: String, privateKey: String, now: Long): RemoteConfig {
 }
 
 /** /api/mobile/endpoints: home's current public names/addresses. */
-fun parseEndpoints(text: String): List<String> {
-    val a = JSONObject(text).optJSONArray("endpoints") ?: return emptyList()
-    return List(a.length()) { a.getString(it) }
+fun parseEndpoints(text: String): List<String> = parseEndpointsInfo(text).endpoints
+
+/**
+ * /api/mobile/endpoints in full. [remoteOn] and [serverPublicKey] are null from a pvsapp
+ * older than 2026-12-07, which doesn't say them.
+ */
+data class EndpointsInfo(val endpoints: List<String>, val remoteOn: Boolean?, val serverPublicKey: String?)
+
+fun parseEndpointsInfo(text: String): EndpointsInfo {
+    val o = JSONObject(text)
+    val a = o.optJSONArray("endpoints")
+    return EndpointsInfo(
+        if (a == null) emptyList() else List(a.length()) { a.getString(it) },
+        if (o.has("remote")) o.optBoolean("remote") else null,
+        o.optString("server_public_key").takeIf { it.isNotEmpty() && it != "null" },
+    )
+}
+
+/** Why this phone's pairing won't work with the collector it is connected to. */
+enum class PairingProblem {
+    /** Paired with another collector (a second computer, a test copy): pairing again replaced it. */
+    OtherCollector,
+    /** The collector has remote access turned off. */
+    RemoteOff,
+}
+
+/** Compares this phone's pairing [r] with what the collector it reached says; null = fine or can't tell. */
+fun pairingProblem(r: RemoteConfig, info: EndpointsInfo): PairingProblem? = when {
+    info.remoteOn == false -> PairingProblem.RemoteOff
+    info.serverPublicKey != null && info.serverPublicKey != r.serverPublicKey -> PairingProblem.OtherCollector
+    else -> null
 }
 
 fun pairPath(pub: String, name: String, mac: String): String {

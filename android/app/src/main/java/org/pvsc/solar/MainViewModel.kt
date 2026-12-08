@@ -26,7 +26,9 @@ import org.pvsc.solar.widget.Widgets
 import org.pvsc.solar.data.ServerError
 import org.pvsc.solar.data.loadRemote
 import org.pvsc.solar.data.pairPath
-import org.pvsc.solar.data.parseEndpoints
+import org.pvsc.solar.data.PairingProblem
+import org.pvsc.solar.data.pairingProblem
+import org.pvsc.solar.data.parseEndpointsInfo
 import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
 import java.io.IOException
@@ -94,6 +96,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Remote access: this phone's pairing with home, null if not set up. */
     var remote by mutableStateOf(loadRemote(prefs))
         private set
+    /**
+     * Why [remote] won't work with the collector at [address], as last seen from it (kept, so
+     * the app can say why while away from home); null when fine or not known.
+     */
+    var pairingProblem by mutableStateOf(
+        prefs.getString("pairing_problem", null)?.let { n -> PairingProblem.entries.firstOrNull { it.name == n } })
+        private set
+
+    private fun rememberPairingProblem(p: PairingProblem?) {
+        pairingProblem = p
+        prefs.edit { if (p == null) remove("pairing_problem") else putString("pairing_problem", p.name) }
+    }
+
     /** The last data came through the internet (the tunnel), not the home network. */
     var viaInternet by mutableStateOf(false)
         private set
@@ -140,11 +155,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun stopTunnel() = HomeLink.stopTunnel()
 
-    /** Home's public address may change: pvsapp tells the current one, also through the tunnel. */
+    /**
+     * Home's public address may change: pvsapp tells the current one, also through the tunnel.
+     * Its answer also shows whether this phone's pairing is with this collector at all.
+     */
     private suspend fun checkEndpoints() {
         val r = remote ?: return
-        val eps = runCatching { parseEndpoints(fetch("/api/mobile/endpoints")) }.getOrNull() ?: return
-        if (eps.isNotEmpty() && eps != r.endpoints && remote == r) {
+        val info = runCatching { parseEndpointsInfo(fetch("/api/mobile/endpoints")) }.getOrNull() ?: return
+        if (remote != r) return
+        val p = pairingProblem(r, info)
+        if (p != pairingProblem) rememberPairingProblem(p)
+        if (p != null) return                     // its addresses belong to another collector
+        val eps = info.endpoints
+        if (eps.isNotEmpty() && eps != r.endpoints) {
             remote = r.copy(endpoints = eps)
             saveRemote(prefs, remote)
         }
@@ -175,6 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { stopTunnel() }
                 viaInternet = false
                 remote = c
+                rememberPairingProblem(null)
                 saveRemote(prefs, c)
                 pairOffer = null
                 pairDone = if (c.endpoints.isEmpty())
@@ -198,6 +222,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetRemote() {
         stopTunnel()
         remote = null
+        rememberPairingProblem(null)
         viaInternet = false
         saveRemote(prefs, null)
     }
@@ -256,8 +281,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: JSONException) {
             problem = "Unexpected answer from $base. Is this the address of pvsapp?"
         } catch (e: Exception) {
-            problem = if (remote == null) "Can't reach your collector at ${base.removePrefix("http://")}."
-            else "Can't reach your collector, at home or over the internet."
+            problem = when {
+                remote == null -> "Can't reach your collector at ${base.removePrefix("http://")}."
+                pairingProblem == PairingProblem.OtherCollector ->
+                    "Can't reach your collector: this phone is paired with a different one for away from home. See Settings."
+                pairingProblem == PairingProblem.RemoteOff ->
+                    "Can't reach your collector: it has away from home turned off. See Settings."
+                else -> "Can't reach your collector, at home or over the internet."
+            }
         } finally {
             refreshing = false
         }
@@ -317,6 +348,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return "Something answered at that address, but it isn't pvsapp."
         }
         if (base != address) {
+            endpointsChecked = false              // check the pairing against this collector
             history = null
             prefs.edit { remove("history_json") }
         }

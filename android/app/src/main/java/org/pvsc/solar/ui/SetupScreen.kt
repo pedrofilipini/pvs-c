@@ -43,13 +43,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.pvsc.solar.data.Found
+import org.pvsc.solar.data.PairingProblem
 import org.pvsc.solar.data.normalizeAddress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 
 /** What Settings shows about remote access. */
-data class RemoteInfo(val name: String?, val pairedAt: Long, val endpoints: List<String>, val viaInternet: Boolean)
+data class RemoteInfo(
+    val name: String?, val pairedAt: Long, val endpoints: List<String>, val viaInternet: Boolean,
+    val problem: PairingProblem? = null,
+)
 
 /**
  * First start (and Settings): which collector to use. The phone looks for pvsapp on the network
@@ -224,7 +228,24 @@ fun SetupScreen(
                     )
                 } else {
                     var confirmForget by remember { mutableStateOf(false) }
-                    Text(
+                    val here = current?.removePrefix("http://") ?: "this collector"
+                    when (remote.problem) {
+                        PairingProblem.OtherCollector -> Text(
+                            "This phone is paired with a different collector, not the one at $here, so away from home " +
+                                "the app can't reach it. That happens when the phone is paired with another computer " +
+                                "running pvsapp: a phone keeps one pairing. To fix it, on the home Wi‑Fi: tap " +
+                                "\"Stop using it on this phone\" below, then on $here's dashboard go to " +
+                                "System › Away from home › Add a phone and scan the code.",
+                            style = MaterialTheme.typography.bodySmall, color = Pal.warning,
+                        )
+                        PairingProblem.RemoteOff -> Text(
+                            "Away from home is turned off on the collector at $here, so the app can't reach it from " +
+                                "outside. Turn it on in pvsapp's settings on that computer (remote_access = 1 in pvsapp.ini).",
+                            style = MaterialTheme.typography.bodySmall, color = Pal.warning,
+                        )
+                        null -> {}
+                    }
+                    if (remote.problem == null) Text(
                         (if (remote.viaInternet) "Connected over the internet now. " else "Set up. ") +
                             "When the home network can't be reached, the app connects to " +
                             (remote.name ?: "your collector") + " over the internet, through an encrypted tunnel. " +

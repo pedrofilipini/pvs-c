@@ -227,10 +227,14 @@ static void r_fw_json(sb *b)
 #endif
 
 /* GET /api/mobile/endpoints: also answered through the tunnel, so a phone away from home
- * learns a new public address while it still works */
+ * learns a new public address while it still works. "remote" and "server_public_key" (public,
+ * not a secret) let a phone on the home network see whether its pairing is with this
+ * collector: pairing with another one (a second computer, a test copy) replaces it. */
 static void api_mobile_endpoints(sb *b)
 {
-    sb_printf(b, "{\"api\":%d,\"port\":%d,\"endpoints\":", MOBILE_API_VERSION, CFG.remote_port);
+    sb_printf(b, "{\"api\":%d,\"remote\":%s,", MOBILE_API_VERSION, R.running ? "true" : "false");
+    j_kv_s(b, "server_public_key", R.running ? R.pub : NULL, 1);
+    sb_printf(b, "\"port\":%d,\"endpoints\":", CFG.remote_port);
     r_endpoints(b);
     sb_puts(b, "}");
 }

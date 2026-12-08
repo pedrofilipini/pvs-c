@@ -255,7 +255,7 @@ All endpoints are `GET` and return JSON, for example
 | `/api/mobile/summary` | Everything the phone app's main screen needs in one request (~8 KB): see below. |
 | `/api/mobile/day?date=YYYY-MM-DD` | One local day in detail, for the phone app's day screen: see below. |
 | `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists). |
-| `/api/mobile/endpoints` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones. Also answered through the tunnel, so phones learn a new address. |
+| `/api/mobile/endpoints` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones. Also answered through the tunnel, so phones learn a new address. `remote` (on or off) and `server_public_key` let the app see whether its pairing is with this collector. |
 | `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic, UPnP result), `phones`, and the `token` the two calls below need. |
 | `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
 | `/api/remote/pair?pub=&name=&mac=` | Called by the phone app on the home network: pairs the phone's public key when `mac` = HMAC-SHA256(code, key). Returns `server_public_key`, `tunnel_ip`, `port`, `endpoints`. |

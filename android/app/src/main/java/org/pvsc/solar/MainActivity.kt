@@ -159,7 +159,7 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 onThemeMode = { vm.setTheme(it) },
                 offered = vm.offeredAddress,
                 onDismissOffer = { vm.clearOffer() },
-                remote = vm.remote?.let { r -> RemoteInfo(r.name, r.pairedAt, r.endpoints, vm.viaInternet) },
+                remote = vm.remote?.let { r -> RemoteInfo(r.name, r.pairedAt, r.endpoints, vm.viaInternet, vm.pairingProblem) },
                 onForgetRemote = { vm.forgetRemote() },
             )
         }
@@ -260,6 +260,8 @@ private fun StatusLine(vm: MainViewModel, nowMs: Long) {
     val (color, text) = when {
         vm.problem != null -> Pal.warning to "${vm.problem} Data from ${ago(ageS)}."
         s.state != "ok" -> Pal.critical to "Collector can't reach the PVS"
+        vm.remote != null && vm.pairingProblem != null ->
+            Pal.warning to "Live · updated ${if (ageS < 5) "now" else "${ageS}s ago"}. Away from home won't work: see Settings."
         else -> Pal.good to "Live${if (vm.viaInternet) " via internet" else ""} · updated ${if (ageS < 5) "now" else "${ageS}s ago"}"
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
