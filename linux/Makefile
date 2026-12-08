@@ -16,8 +16,11 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -D_GNU_SOURCE -I../include -I../src -pthread
 LDLIBS   = -lcurl -lm -pthread
 
-# pvsapp's version, also the Debian package's (the Windows app's is in ../windows/app/pvsapp.rc)
+# pvsapp's version (the Windows app's is in ../windows/app/pvsapp.rc)
 VERSION  = 0.4.2
+# the Debian package's revision: raise it when only the package changes (deb/), back to 1
+# with a new VERSION. The package's version is VERSION-DEB_REVISION (0.4.2-2).
+DEB_REVISION = 2
 
 B        = build
 PREFIX  ?= /opt/pvsapp
@@ -78,9 +81,9 @@ web: | $(B)
 test: $(B)/test_unit
 	./$(B)/test_unit
 
-# Debian package: build/pvsapp_$(VERSION)_<architecture>.deb (deb/make-deb.sh)
+# Debian package: build/pvsapp_$(VERSION)-$(DEB_REVISION)_<architecture>.deb (deb/make-deb.sh)
 deb: all
-	sh deb/make-deb.sh $(VERSION)
+	sh deb/make-deb.sh $(VERSION)-$(DEB_REVISION)
 
 # Program in $(PREFIX), database in $(DATADIR), run by the system user "pvsapp".
 # An existing $(PREFIX)/pvsapp.ini is never overwritten.

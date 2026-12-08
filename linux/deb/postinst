@@ -12,7 +12,10 @@ fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     if [ -z "$2" ]; then
-        systemctl enable --now pvsapp.service || true      # first install: start now and at every boot
+        # first install: start at every boot, and now. Restart, not just start: over an
+        # earlier "sudo make install", the old program may still be running
+        systemctl enable pvsapp.service || true
+        systemctl restart pvsapp.service || true
     elif systemctl is-enabled --quiet pvsapp.service; then
         systemctl restart pvsapp.service || true           # upgrade: run the new version
     fi
