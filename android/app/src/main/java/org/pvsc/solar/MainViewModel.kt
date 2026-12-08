@@ -25,6 +25,7 @@ import org.pvsc.solar.data.RemoteTunnel
 import org.pvsc.solar.widget.Widgets
 import org.pvsc.solar.widget.AlertNotifier
 import org.pvsc.solar.data.ServerError
+import org.pvsc.solar.data.isOnline
 import org.pvsc.solar.data.loadRemote
 import org.pvsc.solar.data.pairPath
 import org.pvsc.solar.data.PairingProblem
@@ -53,6 +54,7 @@ import org.json.JSONException
  * only while the app is on screen.
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    init { HomeLink.appContext = app.applicationContext }
     private val prefs = app.getSharedPreferences("pvsc", Context.MODE_PRIVATE)
 
     var address by mutableStateOf(prefs.getString("address", null))
@@ -295,6 +297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             problem = "Unexpected answer from $base. Is this the address of pvsapp?"
         } catch (e: Exception) {
             problem = when {
+                !isOnline(getApplication()) -> "This phone has no internet connection: Wi-Fi is off or not connected, and there's no mobile data."
                 remote == null -> "Can't reach your collector at ${base.removePrefix("http://")}."
                 pairingProblem == PairingProblem.OtherCollector ->
                     "Can't reach your collector: this phone is paired with a different one for away from home. See Settings."

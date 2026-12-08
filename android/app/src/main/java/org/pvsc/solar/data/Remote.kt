@@ -108,14 +108,21 @@ class RemoteTunnel private constructor(private val t: org.pvsc.solar.tunnel.remo
     fun stop() = t.stop()
 
     companion object {
-        /** Starts towards the first of [RemoteConfig.endpoints] (from [first]) that resolves. */
-        fun start(c: RemoteConfig, first: Int = 0): RemoteTunnel {
+        /** Starts towards the first of [RemoteConfig.endpoints] (from [first]) that resolves; [net]: see [netState]. */
+        fun start(c: RemoteConfig, first: Int = 0, net: NetState? = null): RemoteTunnel {
             var lastError: Exception = IllegalStateException("No internet address for home is known yet.")
             for (k in c.endpoints.indices) {
                 val host = c.endpoints[(first + k) % c.endpoints.size]
-                val ip = try {
+                var ip = try {
                     InetAddress.getAllByName(host).let { all -> all.firstOrNull { it is Inet4Address } ?: all.first() }
                 } catch (e: Exception) { lastError = e; continue }
+                // a mobile connection without IPv4 (it happens: the phone shows 4G and the browser
+                // works over IPv6) reaches an IPv4 home through the carrier's NAT64: the prefix
+                // Android found, else the well-known 64:ff9b::/96 (T-Mobile and most IPv6-only
+                // carriers; Android only looks for one when it sees an IPv6-only network)
+                if (ip is Inet4Address && net != null && !net.ipv4 && net.ipv6)
+                    (if (net.nat64 != null) nat64Address(net.nat64.address, net.nat64.prefixLength, ip)
+                     else nat64Address(WELL_KNOWN_NAT64, 96, ip))?.let { ip = it }
                 val ep = if (ip is Inet4Address) "${ip.hostAddress}:${c.port}" else "[${ip.hostAddress}]:${c.port}"
                 return RemoteTunnel(org.pvsc.solar.tunnel.remote.Remote.start(c.privateKey, c.serverPublicKey, ep, c.tunnelIp), ep)
             }

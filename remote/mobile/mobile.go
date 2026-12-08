@@ -8,7 +8,24 @@
 // Start / Stop around the time it is on screen (nothing runs in the background).
 package remote
 
-import "pvsc/remote/tunnel"
+import (
+	"log"
+	"strings"
+
+	"pvsc/remote/tunnel"
+)
+
+// The tunnel's handshakes and errors go to Go's log, which gomobile sends to logcat (tag
+// GoLog): what to look at when "Away from home" doesn't connect. WireGuard's routine messages
+// (workers starting, keepalives) are left out.
+func init() {
+	tunnel.ClientLog = func(s string) {
+		if strings.Contains(s, "Routine:") || strings.Contains(s, "keepalive") || strings.Contains(s, "UAPI:") {
+			return
+		}
+		log.Print("tunnel: ", s)
+	}
+}
 
 // KeyPair is a WireGuard key pair, base64.
 type KeyPair struct {

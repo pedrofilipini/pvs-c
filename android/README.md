@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.5.1.** Works on the home network, and away from home once the phone is
+Status: **version 0.5.2.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance, and the app can [notify](#notifications) about problems.
@@ -208,6 +208,18 @@ the status line says *Away from home won't work: see Settings*, and Settings exp
 do. To fix it, on the home Wi‑Fi: **Stop using it on this phone** in Settings, then **Add a
 phone** on that collector's dashboard and scan the code again.
 
+**When it can't connect:**
+
+* *This phone has no internet connection*: the phone itself is offline (Wi‑Fi off and no mobile
+  data, no signal). The 4G icon can show while mobile data is actually down; turning mobile data
+  off and on, or airplane mode on and off, gets a new connection.
+* **Mobile data without IPv4.** Some carriers (T-Mobile and its MVNOs) sometimes give the phone
+  a connection with only IPv6: the browser still works, but a home with only an IPv4 address
+  can't be reached directly. The app then goes through the carrier's NAT64 (the prefix Android
+  reports, else the well-known `64:ff9b::/96`), so it keeps working.
+* The app writes what the tunnel does to the phone's log: `adb logcat -s SolarTunnel GoLog`
+  shows each start, the phone's network (IPv4, IPv6, NAT64), handshakes and errors.
+
 | Settings, paired |
 |---|
 | <img src="docs/screenshots/settings-remote.png" width="260"> |
@@ -302,6 +314,7 @@ android/
       data/Discovery.kt          finds pvsapp on the network (Android's NsdManager, _pvsapp._tcp)
       data/Remote.kt             remote access: the pairing kept on the phone, starting the tunnel
       data/HomeLink.kt           the one tunnel per app, shared by the screens and the widgets
+      data/Online.kt             is the phone online; its network (IPv4, IPv6, NAT64) for the tunnel
       widget/Widgets.kt          widget updates: every 15 minutes (WorkManager) and the ⟳ button
       widget/RefreshWorker.kt    one widget update: home first, then the tunnel; saves the summary
       widget/WidgetUi.kt         the two widgets (Jetpack Glance) and the curve image

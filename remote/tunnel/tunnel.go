@@ -125,7 +125,11 @@ func MacOK(secret, msg, mac string) bool {
 
 // ---- WireGuard device ----
 
-func newDevice(addr string, errorf func(string)) (*device.Device, *netstack.Net, error) {
+// ClientLog, when set, receives the phone tunnel's WireGuard messages (handshakes, send errors)
+// and its own (failed dials). The Android library sends them to logcat.
+var ClientLog func(string)
+
+func newDevice(addr string, errorf func(string), verbosef func(string)) (*device.Device, *netstack.Net, error) {
 	a, err := netip.ParseAddr(addr)
 	if err != nil {
 		return nil, nil, err
@@ -141,6 +145,9 @@ func newDevice(addr string, errorf func(string)) (*device.Device, *netstack.Net,
 				errorf(fmt.Sprintf(f, args...))
 			}
 		},
+	}
+	if verbosef != nil {
+		logger.Verbosef = func(f string, args ...any) { verbosef(fmt.Sprintf(f, args...)) }
 	}
 	return device.NewDevice(tun, conn.NewDefaultBind(), logger), tnet, nil
 }
@@ -216,7 +223,7 @@ func StartServer(priv string, port int, target string) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{}
-	dev, tnet, err := newDevice(ServerIP, s.logError)
+	dev, tnet, err := newDevice(ServerIP, s.logError, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +326,7 @@ func StartClient(priv, serverPub, endpoint, tunnelIP string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	dev, tnet, err := newDevice(tunnelIP, nil)
+	dev, tnet, err := newDevice(tunnelIP, ClientLog, ClientLog)
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +362,9 @@ func StartClient(priv, serverPub, endpoint, tunnelIP string) (*Client, error) {
 				remote, err := tnet.DialContextTCPAddrPort(dctx, target)
 				dcancel()
 				if err != nil {
+					if ClientLog != nil {
+						ClientLog("dial home through the tunnel: " + err.Error())
+					}
 					return
 				}
 				defer remote.Close()

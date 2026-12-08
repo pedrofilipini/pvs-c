@@ -1,5 +1,6 @@
 package org.pvsc.solar.data
 
+import android.util.Log
 import java.io.IOException
 
 /**
@@ -11,8 +12,12 @@ import java.io.IOException
  * app is closed opens it for one request and closes it again (see widget/RefreshWorker.kt).
  */
 object HomeLink {
+    private const val TAG = "SolarTunnel"
     private var tunnel: RemoteTunnel? = null
     private var endpointIndex = 0
+
+    /** Set by the app and the widget update: lets the tunnel see the phone's network ([netState]). */
+    @Volatile var appContext: android.content.Context? = null
 
     /** True while the app's screens are polling: a widget update then leaves the tunnel running. */
     @Volatile var screensActive = false
@@ -21,13 +26,16 @@ object HomeLink {
     @Synchronized
     fun throughTunnel(r: RemoteConfig, path: String): String {
         val t = tunnel ?: try {
-            RemoteTunnel.start(r, endpointIndex).also { tunnel = it }
+            appContext?.let { netState(it) }.let { net ->
+                RemoteTunnel.start(r, endpointIndex, net).also { tunnel = it; Log.i(TAG, "tunnel started towards ${it.endpoint} (${net ?: "no network"})") }
+            }
         } catch (e: UnsatisfiedLinkError) {
             throw IOException("Remote access doesn't work on this phone (its processor type isn't supported).")
         }
         try {
             return Client(t.base, connectMs = 4_000, readMs = 15_000).get(path)
         } catch (e: ServerError) { throw e } catch (e: TooOldException) { throw e } catch (e: IOException) {
+            Log.w(TAG, "$path through the tunnel to ${t.endpoint} failed (last handshake ${t.lastHandshake}, ${appContext?.let { netState(it) } ?: "no network"}): $e")
             // try the next of home's addresses next time
             stopTunnel()
             if (r.endpoints.size > 1) endpointIndex = (endpointIndex + 1) % r.endpoints.size

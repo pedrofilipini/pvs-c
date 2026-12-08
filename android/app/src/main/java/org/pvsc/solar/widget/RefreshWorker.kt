@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.pvsc.solar.data.HomeLink
 import org.pvsc.solar.data.TooOldException
+import org.pvsc.solar.data.isOnline
 import org.pvsc.solar.data.loadRemote
 import org.pvsc.solar.data.parseSummary
 
@@ -21,6 +22,7 @@ import org.pvsc.solar.data.parseSummary
  */
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        HomeLink.appContext = applicationContext
         val ctx = applicationContext
         if (!Widgets.anyPlaced(ctx) && !AlertNotifier.enabled(ctx)) {
             Widgets.unschedule(ctx)
@@ -46,7 +48,7 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         } catch (e: JSONException) {
             prefs.edit { putString("widget_error", "Not pvsapp") }
         } catch (e: Exception) {
-            prefs.edit { putString("widget_error", "Can't reach") }
+            prefs.edit { putString("widget_error", if (isOnline(ctx)) "Can't reach" else "No internet") }
         } finally {
             if (!HomeLink.screensActive) withContext(Dispatchers.IO) { HomeLink.stopTunnel() }
             prefs.edit { putBoolean("widget_refreshing", false) }
