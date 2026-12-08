@@ -1,7 +1,7 @@
 # Remote access from a phone (design notes)
 
 Status: **implemented and in use** (since 2026-12-06): pvsapp on Linux and Windows (built into
-the Windows download since release 0.3.0; PCP, NAT-PMP and IPv6 since 0.4.0), Android app 0.5.0.
+the Windows download since release 0.3.0; PCP, NAT-PMP and IPv6 since 0.4.0), Android app 0.5.2.
 The macOS copy has the code but was
 never compiled. In the app and on the dashboard it is called **Away from home**. How to set it
 up: [docs/APP.md](APP.md#remote-access). [As built](#as-built) says what was done and where it
@@ -39,6 +39,15 @@ done differently say so.
   pvsapp asks the router's UPnP `WANIPv6FirewallControl` for a pinhole (`AddPinhole`, renewed
   with `UpdatePinhole`). Tested with unit tests and a tunnel over `::1`; not yet over a real
   IPv6 connection ([TODO.md](../TODO.md)).
+* **Phones without IPv4** (app 0.5.2, `android/.../data/Online.kt`): some carriers (T-Mobile and
+  its MVNOs) at times give the phone a mobile connection with only IPv6, while the 4G icon shows
+  and the browser works. An IPv4-only home is then unreachable (`sendmsg: network is
+  unreachable`). When the phone's network has no IPv4 default route but has IPv6, the app sends
+  to the home's IPv4 address through the carrier's NAT64: the prefix Android reports, else the
+  well-known `64:ff9b::/96` (RFC 6052). Tested over T-Mobile. A phone with no network at all is
+  told so (*This phone has no internet connection*) instead of blaming the collector. The
+  tunnel logs its starts, the phone's network, handshakes and errors to logcat
+  (`adb logcat -s SolarTunnel GoLog`).
 * **Phones that stopped connecting:** `remote_peers.last_seen` keeps each phone's latest
   handshake (WireGuard only knows it until a restart) and the time the app last asked
   `/api/mobile/endpoints?pub=<its key>` (it does on the home network too). The dashboard
