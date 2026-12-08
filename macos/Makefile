@@ -16,7 +16,7 @@ LDLIBS   = -lcurl -lsqlite3 -lm -pthread
 
 # pvsapp's version: the same as the Linux version's (../linux/Makefile); the Windows app's is
 # in ../windows/app/pvsapp.rc
-VERSION  = 0.4.2
+VERSION  = 0.4.3
 
 B        = build
 PREFIX  ?= /usr/local/pvsapp

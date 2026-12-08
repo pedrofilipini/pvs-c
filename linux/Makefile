@@ -17,10 +17,10 @@ CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation
 LDLIBS   = -lcurl -lm -pthread
 
 # pvsapp's version (the Windows app's is in ../windows/app/pvsapp.rc)
-VERSION  = 0.4.2
+VERSION  = 0.4.3
 # the Debian package's revision: raise it when only the package changes (deb/), back to 1
 # with a new VERSION. The package's version is VERSION-DEB_REVISION (0.4.2-2).
-DEB_REVISION = 2
+DEB_REVISION = 1
 
 B        = build
 PREFIX  ?= /opt/pvsapp

@@ -307,8 +307,10 @@ see [android/README.md](../android/README.md). Open it on the home Wi‑Fi and i
 server by itself. The dashboard's *System* tab also has a **Phone app** card with a QR code that
 opens it with this server's address filled in.
 
-To offer the app on that QR code's page, so phones can download it from your own server, put
-the APK into pvsapp's `web` folder (updates of the package and `sudo make install` keep it):
+That page also has a button to download the app: it always gets the newest version from this
+project's releases page. Only if phones at that place have no internet, put a copy of the APK
+into pvsapp's `web` folder as well, and the page offers it too (updates of the package and
+`sudo make install` keep it, so download it again after a new app release):
 
 ```bash
 curl -L -o solar.apk https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk

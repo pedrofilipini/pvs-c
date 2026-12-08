@@ -295,8 +295,10 @@ itself. The dashboard's *System* tab also has a **Phone app** card with a QR cod
 with this Mac's address filled in. There is no iPhone app; on an iPhone, use the dashboard in
 Safari.
 
-To offer the app on that QR code's page, so phones can download it from your own Mac, put the
-APK into pvsapp's `web` folder (`sudo make install` keeps it when you update):
+That page also has a button to download the app: it always gets the newest version from this
+project's releases page. Only if phones at that place have no internet, put a copy of the APK
+into pvsapp's `web` folder as well, and the page offers it too (`sudo make install` keeps it,
+so download it again after a new app release):
 
 ```bash
 curl -L -o solar.apk https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk

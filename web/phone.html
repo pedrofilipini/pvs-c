@@ -61,14 +61,13 @@ li { margin-bottom: 6px; }
 
   <div class="card" id="install">
     <h2>Getting the app</h2>
-    <div id="apk" hidden>
-      <a class="btn alt" href="solar.apk" download="solar.apk">Download the app (Android)</a>
-      <ol class="muted" style="margin-top:12px">
-        <li>Open the downloaded file. The first time, Android asks to allow installing apps from your browser: allow it.</li>
-        <li>Tap <b>Install</b>, then come back here.</li>
-      </ol>
-    </div>
-    <p id="noapk" class="muted" hidden>Ask whoever set up this collector for the app file (<code>solar.apk</code>). To offer it here, put it in pvsapp's <code>web</code> folder as <code>solar.apk</code>.</p>
+    <a class="btn alt" href="https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk">Download the app (Android)</a>
+    <ol class="muted" style="margin-top:12px">
+      <li>Open the downloaded file. The first time, Android asks to allow installing apps from your browser: allow it.</li>
+      <li>Tap <b>Install</b>, then come back here.</li>
+    </ol>
+    <p class="muted">That's always the newest version, from the project's releases page on GitHub.
+      <span id="apk" hidden>No internet? <a href="solar.apk" download="solar.apk">Download the copy on this collector</a> instead (it may be an older version).</span></p>
   </div>
 
   <div class="card" id="ios" hidden>
@@ -102,9 +101,10 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
   document.getElementById("install").hidden = true;
   document.getElementById("ios").hidden = false;
 }
+/* a copy of the app in pvsapp's web folder is offered as well, for a home without internet */
 fetch("/api/mobile/pair").then(r => r.json()).then(p => {
-  document.getElementById(p.apk ? "apk" : "noapk").hidden = false;
-}).catch(() => { document.getElementById("noapk").hidden = false; });
+  if (p.apk) document.getElementById("apk").hidden = false;
+}).catch(() => {});
 </script>
 </body>
 </html>

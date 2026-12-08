@@ -333,7 +333,7 @@ All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state
 | `/api/devices` | The PVS's full device list with every field, the last 500 device state changes, and data-logger counters. |
 | `/api/mobile/summary` | Everything the phone app's main screen needs in one request (~8 KB): see below. |
 | `/api/mobile/day?date=YYYY-MM-DD` | One local day in detail, for the phone app's day screen: see below. |
-| `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists). |
+| `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists: the phone page then offers that copy next to the GitHub download). |
 | `/api/mobile/endpoints[?pub=]` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones (IPv4, then the computer's public IPv6 addresses). With `pub` (the phone's public key) the phone's `last_seen` is set to now: the app sends it, so a phone used only at home isn't flagged as gone. Also answered through the tunnel, so phones learn a new address. `remote` (on or off) and `server_public_key` let the app see whether its pairing is with this collector. |
 | `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic; `upnp`: the port forward, with `method` UPnP, PCP or NAT-PMP; `ipv6`: this computer's public IPv6 `addresses` and those the router's firewall `opened`), `phones` (`[public_key, tunnel_ip, name, paired_at, last_seen]`), and the `token` the two calls below need. |
 | `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
@@ -388,10 +388,11 @@ There are three ways to get it there, and none involves anything outside the hom
 * **QR code.** The dashboard's System tab has a **Phone app** card with a QR code for
   `http://<address>:<port>/phone.html`. Scanned with the phone's camera, that page has an
   *Open in the Solar app* button (a `pvsc://connect?address=…` link): the app opens with the
-  address filled in and asks before connecting. If `web/solar.apk` exists (the app's APK
-  from the [releases page](https://github.com/pedrofilipini/pvs-c/releases/latest), saved
-  there under that name; the Linux and macOS READMEs show how), the page also offers the app
-  for download. The QR code is
+  address filled in and asks before connecting. Its *Download the app* button links to the
+  newest `solar.apk` on the [releases page](https://github.com/pedrofilipini/pvs-c/releases/latest),
+  so it never offers an old version. If `web/solar.apk` exists too (a copy saved there, for a
+  place without internet; the Linux and macOS READMEs show how), the page offers that copy as
+  well, marked as possibly older. The QR code is
   drawn in the browser by `web/qr.js`; nothing is fetched from outside.
 * **Typing it**, as shown on the same card.
 
