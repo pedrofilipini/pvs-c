@@ -323,8 +323,10 @@ There are three ways to get it there, and none involves anything outside the hom
 * **QR code.** The dashboard's System tab has a **Phone app** card with a QR code for
   `http://<address>:<port>/phone.html`. Scanned with the phone's camera, that page has an
   *Open in the Solar app* button (a `pvsc://connect?address=…` link): the app opens with the
-  address filled in and asks before connecting. If `web/solar.apk` exists (`app-debug.apk`
-  copied there under that name), the page also offers the app for download. The QR code is
+  address filled in and asks before connecting. If `web/solar.apk` exists (the app's APK
+  from the [releases page](https://github.com/pedrofilipini/pvs-c/releases/latest), saved
+  there under that name; the Linux and macOS READMEs show how), the page also offers the app
+  for download. The QR code is
   drawn in the browser by `web/qr.js`; nothing is fetched from outside.
 * **Typing it**, as shown on the same card.
 
@@ -334,7 +336,13 @@ may lose the collector after a router restart.
 ## Remote access
 
 The phone app can reach pvsapp away from home through WireGuard built into pvsapp
-(design and decisions: [REMOTE.md](REMOTE.md)). Off by default. To turn it on:
+(design and decisions: [REMOTE.md](REMOTE.md)). Off by default.
+
+It must be built in: the Windows download has it; a copy you build yourself has it only if
+[Go](https://go.dev/dl/) 1.26 or newer was installed when you built it (how to install Go:
+[Windows](../windows/README.md#build), [Linux](../linux/README.md#install),
+[macOS](../macos/README.md#install)). Without it, the dashboard's *Away from home* card says
+says this copy was built without remote access. To turn it on:
 
 1. Set `remote_access = 1` in `pvsapp.ini` (on Windows: Settings > *Away from home*) and
    restart pvsapp. It listens on UDP port `remote_port` (51820) and, with `remote_upnp = 1`,
@@ -352,6 +360,13 @@ The phone app can reach pvsapp away from home through WireGuard built into pvsap
 
 Only that UDP port is reachable from outside, and only paired phones get an answer. Through the
 tunnel the dashboard is read-only and pairing is refused.
+
+The key (`pvsapp-remote.key`, next to the database) and the paired phones (`remote_peers` in
+the database) survive updates and reinstalls, so phones stay paired. **A phone keeps one
+pairing:** pairing it with a second computer running pvsapp replaces the first pairing. The
+app notices this on the home network (`/api/mobile/endpoints` carries this collector's
+`server_public_key`) and warns: *Away from home won't work: see Settings*. To fix it, stop
+using it on the phone (app Settings), then *Add a phone* again on the right collector.
 
 ### Windows Firewall
 
@@ -395,7 +410,7 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 | `energy_daily`, `energy_monthly`, `energy_yearly` | every 5 minutes, and when the dashboard asks | this app's own energy per local day, month and year: solar, home and net grid kWh, and the first and last reading used; see [Energy totals](#energy-totals) |
 | `panel_daily` | every 5 minutes, and when the dashboard asks | each panel's energy per local day (`kwh`) and its lifetime counter at the day's last report; see [Energy totals](#energy-totals) |
 | `monthly_history` | at start, from `history_dir` | SunStrong's monthly totals: month (local `YYYY-MM`), solar, consumption and net grid kWh (NULL = no data), source file |
-| `app_meta` | by pvsapp's own maintenance | bookkeeping: `live_compacted_until` (the first UTC day whose live data is not yet compacted), `running` (1 while pvsapp runs, 0 after a clean stop) and `alive_at` (Unix time of the last commit) |
+| `app_meta` | by pvsapp's own maintenance | bookkeeping: `live_compacted_until` (the first UTC day whose live data is not yet compacted), `running` (1 while pvsapp runs, 0 after a clean stop), `alive_at` (Unix time of the last commit), `pvs_serial` (the serial number of the PVS pvsapp collects from), and while it uses an address it [found by itself](#when-the-pvss-address-changes): `pvs_host_found` (that address) and `pvs_host_ini` (the `host` in `pvsapp.ini` at that time; when you change `host` by hand, both are removed) |
 | `pvs_device_list` | every 60 seconds | one row per device in the PVS device list: state, `has_data`, last data time, all fields as JSON |
 | `device_state_log` | when a device's state or `has_data` changes | history of state changes (for example `error` → `working` at sunrise) |
 | `datalogger_stats` | when the PVS refreshes its own counters | `dl_comm_err` (failed device polls), uptime, scan time, and the number of working and silent inverters at that time |

@@ -138,9 +138,14 @@ It ends with `Build OK`. This produces `windows\build\pvsapp.exe`, `pvs-cli.exe`
 `test_unit.exe`, the dashboard files in `windows\build\web\`, and a `pvsapp.ini` on the first
 build.
 
-* *Go not found: building pvsapp without remote access* is fine. Go is only needed for
-  [remote access](../docs/REMOTE.md) from the phone app; install it from
-  [go.dev](https://go.dev/dl/) and build again if you want that.
+* *Go not found: building pvsapp without remote access* is fine: everything works except
+  **Away from home** ([remote access](../docs/REMOTE.md) for the Solar phone app). To build it
+  in, install Go 1.26 or newer: download the Windows installer (`.msi`, *amd64*) from
+  [go.dev/dl](https://go.dev/dl/) and run it; it puts Go on `PATH` by itself. Open a **new**
+  PowerShell window, check with `go version`, and run `.\windows\build.bat` again. The first
+  build with Go downloads the Go modules it needs (WireGuard), so it needs the internet once.
+  If your Go is older than the version in `remote\go.mod`, Go downloads the right version by
+  itself during the build.
 * SQLite needs no install: pvsapp uses the copy built into Windows 10 and 11.
 * *'gcc' is not recognized*: see step 4 of [Install the compiler](#install-the-compiler).
 

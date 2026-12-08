@@ -49,12 +49,17 @@ ifeq ($(REMOTE),1)
 REMOTE_LIB    = $(B)/libpvsremote.a
 REMOTE_CFLAGS = -DPVS_REMOTE -I$(B)
 REMOTE_LIBS   = $(REMOTE_LIB) -framework CoreFoundation -framework Security
+$(info Away from home: built in (Go $(patsubst go%,%,$(word 3,$(shell $(GO) version)))))
+else ifeq ($(GO),)
+$(info Away from home: not built in (Go not found, see README.md))
+else
+$(info Away from home: not built in (REMOTE=0))
 endif
 
 $(B)/libpvsremote.a: $(wildcard ../remote/*/*.go) ../remote/go.mod ../remote/go.sum | $(B)
 	cd ../remote && CGO_ENABLED=1 $(GO) build -buildmode=c-archive -trimpath -ldflags="-s -w" -o $(abspath $@) ./capi
 
-$(B)/pvsapp: pvsapp.c httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc $(REMOTE_LIB)
+$(B)/pvsapp: pvsapp.c httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc ../src/pvsapp_refind.inc $(REMOTE_LIB)
 	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) $(LDLIBS) -o $@
 
 $(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a

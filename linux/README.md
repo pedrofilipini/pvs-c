@@ -31,14 +31,16 @@ Use the Linux version when you want collection to keep running 24/7 without leav
 **The same as Windows:** the collector (live power about once per second, every panel and meter,
 the PVS device list, data-logger counters), the database (same tables, same format, so a database
 can be copied from one version to the other), the compaction of old live data, the daily, monthly
-and yearly energy totals, the JSON API and the dashboard itself (the same `web/` files).
+and yearly energy totals, the JSON API and the dashboard itself (the same `web/` files), the
+Solar phone app with [Away from home](#your-data-on-the-phone) (when built with Go), and
+[finding the PVS again](../docs/APP.md#when-the-pvss-address-changes) when its address changes.
 
 **Left out**, because a server has no desktop, or because Linux already does it better:
 
 | Windows feature | On the minimal Linux version |
 |---|---|
 | Window and tray icon | None. Check status with `systemctl status pvsapp`, or open the dashboard. |
-| Settings window, "Find automatically" | Edit `/opt/pvsapp/pvsapp.ini` over SSH, then restart. Find the PVS's address in your router's device list. |
+| Settings window, "Find automatically" | Edit `/opt/pvsapp/pvsapp.ini` over SSH, then restart. Find the PVS's address in your router's device list. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
 | Log file `pvsapp.log` with 5 MB rotation | Messages go to the **systemd journal**: `journalctl -u pvsapp`. The journal rotates by itself. |
 | Crash dumps, "previous run did not stop cleanly" warning | systemd records how the program ended (`systemctl status pvsapp`) and **restarts it** after 10 s. |
 | Restart after saving Settings | `sudo systemctl restart pvsapp` |
@@ -51,28 +53,54 @@ and yearly energy totals, the JSON API and the dashboard itself (the same `web/`
   (Raspberry Pi 3/4/5) or x86-64.
 * The PVS on the **same network** as the server.
 * To build: `gcc`, `make`, and the libcurl and SQLite development files (one `apt` command below).
+* For **Away from home** (the phone app reaching the server over the internet): **Go 1.26 or
+  newer**, only to build. Without it pvsapp works the same, except for that. Step 2 explains it.
 
 Tested on a Raspberry Pi 4B with Raspberry Pi OS Lite 64-bit (Debian 13 "trixie"), gcc 14.2,
-libcurl 8.14 and SQLite 3.46.
+libcurl 8.14, SQLite 3.46 and Go 1.27.
 
 ## Install
 
 The steps below use a Raspberry Pi called `pi`, with user `pi`, as an example. Replace these
 with your own server's name and user.
 
-**1. Copy the source code to the server.** In PowerShell on your PC, from the `pvs-c` folder:
+**1. Get the source code onto the server.** Either download it on the server with git:
 
-```powershell
-scp -r include src examples tests web linux pi@pi.local:pvs-c/
+```bash
+sudo apt install git
+git clone https://github.com/pedrofilipini/pvs-c.git ~/pvs-c
 ```
 
-Only these six folders are needed. The `windows` folder and the `docs` folder stay on the PC.
+or copy it from your PC: download it from GitHub (**Code › Download ZIP**), extract it, and in
+PowerShell, from the extracted `pvs-c` folder:
+
+```powershell
+scp -r include src examples tests web remote linux pi@pi.local:pvs-c/
+```
+
+Only these seven folders are needed (`remote` only for Away from home). The `windows`,
+`macos`, `android` and `docs` folders can stay on the PC.
 
 **2. On the server, install the build tools** (once):
 
 ```bash
 sudo apt install build-essential libcurl4-openssl-dev libsqlite3-dev
 ```
+
+**For Away from home, also install Go** (once). The `golang-go` package from `apt` is too old
+(Debian 13 has Go 1.24), so install the official one from [go.dev](https://go.dev/dl/) into
+`/usr/local/go`, where the build looks for it. On a Raspberry Pi (64-bit ARM):
+
+```bash
+GOV=$(curl -s 'https://go.dev/VERSION?m=text' | head -n 1)
+curl -LO "https://go.dev/dl/$GOV.linux-arm64.tar.gz"
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf "$GOV.linux-arm64.tar.gz"
+rm "$GOV.linux-arm64.tar.gz"
+/usr/local/go/bin/go version
+```
+
+On an x86-64 server, use `linux-amd64` instead of `linux-arm64` in the three places. The last
+line should print `go version go1.26` or newer. To update Go later, run the same lines again.
 
 **3. Build and run the tests:**
 
@@ -82,6 +110,9 @@ make
 make test
 ```
 
+`make` prints `Away from home: built in (Go …)` or, without Go,
+`Away from home: not built in (Go not found, see README.md)`. With Go, the first build also downloads the Go
+modules it needs (from the internet; a few MB) and takes a few minutes on a Raspberry Pi.
 `make test` should end with `PASS: 53/53 checks passed`.
 
 **4. Install:**
@@ -149,6 +180,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | Program, dashboard files, this README | `/opt/pvsapp/` |
 | Your settings | `/opt/pvsapp/pvsapp.ini` (readable only by root and the service, because it can hold the PVS password) |
 | Database | `/var/lib/pvsapp/pvs_data.db` (owned by the `pvsapp` user) |
+| Away from home key | `/var/lib/pvsapp/pvsapp-remote.key` (readable only by the service; paired phones are in the database) |
 | Log | the systemd journal: `journalctl -u pvsapp` |
 | Service definition | `/etc/systemd/system/pvsapp.service` |
 
@@ -166,6 +198,8 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `expected_panels` | `0` | Number of panels on your roof (0 = the number the PVS knows) |
 | `panel_layout` | (empty) | Roof map for the dashboard |
 | `compact_after_days` | `30` | Live data older than this keeps 2 readings per minute |
+| `remote_access` | `0` | `1` = [Away from home](#your-data-on-the-phone) for the phone app (needs a pvsapp built with Go) |
+| `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it; a fixed public name or address instead of the one the router reports |
 
 After any change: `sudo systemctl restart pvsapp`.
 
@@ -220,9 +254,47 @@ ssh -L 8080:localhost:8080 pi@pi.local
 
 then open http://localhost:8080/ on the PC while that SSH session is open.
 
+## Your data on the phone
+
+**On the home Wi‑Fi**, any phone can open the dashboard in its browser (above). The **Solar**
+Android app shows the same data with screens made for a phone, and two home-screen widgets:
+see [android/README.md](../android/README.md). Open it on the home Wi‑Fi and it finds this
+server by itself. The dashboard's *System* tab also has a **Phone app** card with a QR code that
+opens it with this server's address filled in.
+
+To offer the app on that QR code's page, so phones can download it from your own server, put
+the APK into pvsapp's `web` folder (`sudo make install` keeps it when you update):
+
+```bash
+curl -L -o solar.apk https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk
+sudo install -m 644 solar.apk /opt/pvsapp/web/solar.apk && rm solar.apk
+```
+
+**Away from home**, the app reaches the server over the internet, through WireGuard built
+into pvsapp: no VPN app, no account, nothing in the cloud. It needs a pvsapp built with Go
+([Install](#install), step 2) and a router that lets one UDP port in. To turn it on:
+
+1. In `/opt/pvsapp/pvsapp.ini`, set `remote_access = 1` (and `http_bind = 0.0.0.0`, the
+   default), then `sudo systemctl restart pvsapp`. pvsapp listens on UDP port 51820
+   (`remote_port`) and asks the router to forward it to this server (UPnP, `remote_upnp = 1`).
+   If the router has no UPnP, forward UDP 51820 to this server by hand and set `remote_upnp = 0`.
+   Never forward port 8080 or SSH.
+2. If the server has a firewall (Raspberry Pi OS has none by default; with `ufw`:
+   `sudo ufw allow 51820/udp` and `sudo ufw allow 8080/tcp`), let those ports in.
+3. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
+   the home's public address. If it warns that the address is not public, your internet
+   provider uses CGNAT and Away from home can't work.
+4. With the phone on the home Wi‑Fi: *System › Away from home › **Add a phone***, scan the QR
+   code with the phone's camera, and confirm in the app. Away from home, the app's status line
+   says *Live via internet*.
+
+A phone keeps one pairing: pairing it with another computer running pvsapp replaces this one
+(the app warns when that happens). How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
+
 ## Updating to a new version
 
-Copy the new source code as in [Install](#install), step 1, then on the server:
+Get the new source code: `cd ~/pvs-c && git pull` if you used git, or copy it again as in
+[Install](#install), step 1. Then on the server:
 
 ```bash
 cd ~/pvs-c/linux
@@ -231,7 +303,10 @@ sudo make install
 sudo systemctl restart pvsapp
 ```
 
-Your settings (`pvsapp.ini`) and your database are kept.
+Your settings (`pvsapp.ini`), your database (with the paired phones), the Away from home key
+(`/var/lib/pvsapp/pvsapp-remote.key`) and `web/solar.apk` are kept, so paired phones keep
+working. If a new version needs a newer Go than the one installed, Go downloads that version
+by itself during the build (it needs the internet); updating Go as in step 2 avoids that.
 
 ## Clock (Raspberry Pi)
 
@@ -281,9 +356,11 @@ After that, `journalctl -u pvsapp -b -1` shows the log of the previous boot.
 | `systemctl status` shows `failed`, exit code 2 | Configuration problem: the log (`journalctl -u pvsapp -n 20`) names it, often `host` is empty or the file is missing. Fix it, then `sudo systemctl restart pvsapp`. |
 | Exit code 3 | Another pvsapp is already using the same database. |
 | `Cannot listen on 0.0.0.0:8080` | Another program uses port 8080: choose another `http_port`. |
-| `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself. |
+| `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself, and after 3 minutes [looks for the same PVS](../docs/APP.md#when-the-pvss-address-changes) on the network (`The PVS moved from … to …`). |
 | Dashboard doesn't open from the PC | `http_bind` must be `0.0.0.0`; check the address and port; try the IP address instead of `pi.local`. |
 | Dashboard shows old data | `journalctl -u pvsapp -f` shows whether live data and polls are coming in. |
+| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#install), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
+| The phone says *Can't reach* away from home | On the dashboard, *System › Away from home*: the port must be forwarded and the address public. The phone must be paired with this server (the app's Settings warns if it is paired with another one). |
 
 ## Removing it
 
@@ -302,7 +379,7 @@ This removes the program and the service. Your settings (`/opt/pvsapp/pvsapp.ini
 | `pvsapp.c` | The collector, database, JSON API and `main`. Derived from `windows/app/pvsapp.c` with the desktop parts removed: **a change to the collector, the database or the API must be made in all three `pvsapp.c` files** (`windows/app/`, `linux/`, `macos/`). |
 | `http_curl.c` | Network transport for the shared library: HTTPS with libcurl, and a small WebSocket client for the PVS's unencrypted live data (`ws://<pvs>:9002/`). |
 | `httpd.c`, `httpd.h` | The dashboard's web server (POSIX sockets, one thread per connection). |
-| `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/`; `install` / `uninstall`. |
+| `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/`; `install` / `uninstall`. With Go it also builds `../remote` (Away from home) into `build/libpvsremote.a`; `make REMOTE=0` leaves it out. |
 | `pvsapp.service` | systemd unit: runs as user `pvsapp`, database in `/var/lib/pvsapp`, restarts on failure, limited to the network and its own folder. |
 | `pvsapp.ini.example` | Configuration template with Linux defaults. |
 

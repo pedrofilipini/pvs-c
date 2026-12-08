@@ -1,15 +1,20 @@
 # Remote access from a phone (design notes)
 
-Status: **implemented 2026-12-06** (pvsapp on Linux and Windows, Android app 0.3.0; the macOS
-copy has the code but was never compiled). [As built](#as-built) says what was done and where
-it differs from the design below, which is kept as the reasoning behind it.
+Status: **implemented and in use** (since 2026-12-06): pvsapp on Linux and Windows (built into
+the Windows download, release 0.3.0), Android app 0.4.3. The macOS copy has the code but was
+never compiled. In the app and on the dashboard it is called **Away from home**. How to set it
+up: [docs/APP.md](APP.md#remote-access). [As built](#as-built) says what was done and where it
+differs from the design below, which is kept as the reasoning behind it; sections that were
+done differently say so.
 
 ## As built
 
 * **Server:** wireguard-go + gVisor netstack (the second option in the table below), as a C
   library built from `remote/` (`remote/capi`, `go build -buildmode=c-archive`) and linked
-  into pvsapp when Go is installed; without Go pvsapp builds as before, without remote access.
-  The C side is `src/pvsapp_remote.inc`, shared by the three `pvsapp.c` files.
+  into pvsapp when Go (1.26 or newer) is installed; without Go pvsapp builds as before,
+  without remote access. The C side is `src/pvsapp_remote.inc`, shared by the three
+  `pvsapp.c` files. No lwIP or `third_party/` folder: the Go modules are listed in
+  `remote/go.mod` and their licences in `THIRD_PARTY_NOTICES.md`.
 * **Phone:** the same Go code (`remote/mobile`) as an Android library made with gomobile
   (`android/app/libs/solar-remote.aar`). It runs in userspace: no VPN permission, other apps
   are not affected, and it runs only while the app is on screen (and for one request during a
@@ -18,9 +23,19 @@ it differs from the design below, which is kept as the reasoning behind it.
 * **Inside the tunnel** there is one address, `10.77.0.1:80`: a proxy to the dashboard that
   allows GET/HEAD only and refuses `/api/remote/`. Phones get `10.77.0.2` upwards.
 * **Router:** UPnP-IGD only (no NAT-PMP, PCP or IPv6 pinholes yet), mapping renewed every
-  20 minutes. The public IPv4 address comes from the router; no outside service is asked.
-  An address in a private range or `100.64.0.0/10` is flagged on the dashboard (CGNAT or a
-  second router).
+  20 minutes. The router is found with an SSDP search sent both to the whole network
+  (`239.255.255.250`) and straight to the likely router addresses: a firewall such as Windows'
+  on a network it treats as *Public* drops the router's answer to the network-wide search,
+  but lets through the answer to a question sent to the router itself
+  (`remote/tunnel/upnp.go`). The public IPv4 address comes from the router; no outside service
+  is asked. An address in a private range or `100.64.0.0/10` is flagged on the dashboard
+  (CGNAT or a second router).
+* **Windows Firewall** (`windows/app/firewall.c`): Settings › *Away from home*, and the
+  dashboard's card when it is opened on that computer, show whether phones can reach pvsapp
+  and offer **Allow through Windows Firewall**. After Windows' admin prompt, pvsapp marks the
+  home network Private (if it was Public) and adds one rule, *pvsapp (dashboard and Away from
+  home)*, for pvsapp.exe on Private and domain networks, never Public. It uses Windows' own interfaces
+  (INetFwPolicy2, INetworkListManager); nothing else is run.
 * **Settings:** `remote_access` (0/1, default 0), `remote_port` (51820), `remote_upnp` (1),
   `remote_address` (a fixed public name/address; replaces `remote_hostname`). No DDNS update
   URL: use the router's own dynamic DNS and put that name in `remote_address`.
@@ -31,8 +46,26 @@ it differs from the design below, which is kept as the reasoning behind it.
   only to requests addressed by IP, a single-label name or a `.local`/`.lan`/`.home` name (stops
   DNS rebinding), and changes need a token only the dashboard page can read.
 * **Key:** `pvsapp-remote.key` next to the database, mode 0600. Peers: `remote_peers` table.
+* **How the phone learns where home is:** the pairing answer, then `GET /api/mobile/endpoints`
+  on every refresh (also answered through the tunnel, so a phone away from home picks up a
+  new public address while the old one still works). It lists
+  `remote_address` if set and the router's public address, plus the UDP port; the home LAN
+  address is the one the app already uses at home. (The design
+  below called this `/api/remote/endpoints`.)
+* **Pairing check:** `/api/mobile/endpoints` also carries `remote` (whether Away from home is
+  running) and `server_public_key` (this collector's WireGuard public key, `null` when off;
+  public, not a secret). A phone keeps one pairing, so pairing it with a second collector or a
+  test copy replaces the first. Whenever the app reaches a collector on the home network it
+  compares the key with the one it is paired with; if they differ, or Away from home is off
+  there, its status line says *Away from home won't work: see Settings*, and Settings says
+  how to fix it (stop using it on the phone, then add the phone again on the right
+  collector).
 * **Phone app:** the key is stored in the app's private settings, excluded from backups and
   device transfer. Settings shows whether remote access is set up, with a way to stop it.
+  The status line says *Live via internet* while it goes through the tunnel. Pairing uses the
+  phone's own camera, not a scanner in the app: the QR code opens `web/phone.html`, which
+  hands the address and secret to the app with a `pvsc://pair` link. There is no reachability
+  test after pairing; the dashboard's card reports the router and CGNAT checks instead.
 * Tested: Go unit tests (tunnel, read-only proxy, removed and unknown phones cut off) and
   `remote/cmd/pairtest`, which pairs like the phone and reads the summary through the tunnel,
   against pvsapp on the Pi over the home network. Also tested from outside the home: the phone app
@@ -56,6 +89,10 @@ Constraints:
 ## Decision
 
 **WireGuard, built into both ends, with no operating-system VPN on either side.**
+
+(The diagram is the original design. As built, both sides use wireguard-go with gVisor's
+network stack instead of wireguard-lwip and lwIP, and the phone app draws its own screens
+instead of a WebView; the shape is the same.)
 
 ```
 Phone app                                         Home server (pvsapp, 24/7)
@@ -101,18 +138,21 @@ closed. There are no passwords, no TLS certificates and no login page.
 | **wireguard-lwip + lwIP** (chosen to try first) | C, like the rest of pvs-c; BSD-3 licences; small, no malloc; used on ESP32 | Less widely reviewed than the official implementations; written for one peer per interface on microcontrollers, multi-peer use must be checked |
 | wireguard-go + gVisor netstack, linked into pvsapp (`go build -buildmode=c-archive`) | Official implementation, well reviewed; the same code as the phone | Adds the Go toolchain to every build; ~5 MB larger binary |
 
-A spike (see [Order of work](#order-of-work)) decides. If wireguard-lwip falls short on
-correctness, multiple peers or maintenance, switch to wireguard-go; the rest of the design is
-the same.
+A spike (see [Order of work](#order-of-work)) was to decide. **Outcome: wireguard-go** (see
+[As built](#as-built)): the official, well-reviewed implementation, and the same code as the
+phone side.
 
 ### Code layout
 
 Shared by all three pvsapp versions (the remote code must not be copied three times like
-`pvsapp.c` is): a new `src/remote/` (or `remote/`) with the WireGuard + lwIP glue, the
-in-tunnel proxy, peer storage and pairing; each `pvsapp.c` only starts it and passes the
-settings. Third-party code goes under `third_party/` and into `THIRD_PARTY_NOTICES.md`.
+`pvsapp.c` is). As built: `remote/` (Go: WireGuard, the in-tunnel proxy, UPnP) and
+`src/pvsapp_remote.inc` (C: settings, key file, peer storage, pairing, the `/api/remote/`
+endpoints), which each `pvsapp.c` `#include`s.
 
 ### Settings (`pvsapp.ini`)
+
+The design below; as built, the names are `remote_access` (0/1), `remote_port`, `remote_upnp`
+and `remote_address`, with no DDNS update URL (see [As built](#as-built)).
 
 ```ini
 # Remote access from the phone app. off = no UDP port is opened at all.
@@ -130,7 +170,9 @@ remote_ddns_update_url =
 ### Stored state
 
 * **Server private key:** generated on first start, in a file next to the database
-  (`/var/lib/pvsapp/remote.key` on Linux), readable only by pvsapp. Never shown, never sent.
+  (`pvsapp-remote.key`, for example `/var/lib/pvsapp/pvsapp-remote.key` on Linux), readable
+  only by pvsapp. Never shown, never sent. Reinstalling or updating pvsapp keeps it, so paired
+  phones keep working.
 * **Paired phones:** a `remote_peers` table in the database: public key, tunnel address,
   name ("Kitchen tablet"), paired at, last handshake.
 
@@ -147,7 +189,8 @@ remote_ddns_update_url =
    4. the router's public IPv4 address (from UPnP/NAT-PMP `GetExternalIPAddress`).
 
    No "what is my IP" service is used. pvsapp sends the current list to the phone on every
-   connection (`/api/remote/endpoints`), so the phone stays up to date while it can connect.
+   connection (as built: `/api/mobile/endpoints`), so the phone stays up to date while it can
+   connect. As built there is no IPv6 candidate yet.
 3. **When the public address changes while the user is away:** with `remote_hostname` plus
    `remote_ddns_update_url` (or the router's own DDNS), the phone keeps finding home.
    Without them, remote access stops until the phone is next on home Wi-Fi, where it picks
@@ -166,36 +209,38 @@ works as before.
 
 At home, once per phone. The phone's private key never leaves the phone.
 
-**Before the first pairing**, the Remote access screen reminds the user to give the server a
-fixed address in the router (DHCP reservation): the router's port forward points at it, so if
-the server's address changes, remote access breaks. (Also part of the install guides, see
-[TODO.md](../TODO.md).)
+**Before the first pairing**, the dashboard's *System › Away from home* card (and the Windows
+Settings tab) reminds the user to give the server a fixed address in the router (DHCP
+reservation): the router's port forward points at it, so if the server's address changes,
+remote access breaks. The install guides for every version say the same.
 
-1. On the dashboard: **Remote access → Add a phone.** pvsapp shows a QR code valid for 10
-   minutes containing: the server's public key, the home LAN address, the endpoint list, a
-   one-time pairing secret (32 random bytes), and the UDP port.
-2. The app scans it, generates its own key pair, and sends over the home network to
+1. On the dashboard: ***System › Away from home › Add a phone.*** pvsapp shows a QR code valid
+   for 10 minutes. As built it holds a link to `phone.html` on the home LAN address with a
+   one-time pairing secret; the app gets the server's public key, the endpoint list and the
+   UDP port in the pairing answer.
+2. The phone's camera opens the link, which hands it to the app; the app generates its own
+   key pair, and sends over the home network to
    `/api/remote/pair`: its public key, a name, and `HMAC(pairing secret, public key)`. The
    secret itself is never sent, so someone watching the Wi-Fi can't use it or swap in their
    own key.
 3. pvsapp checks the HMAC, adds the peer with the next free tunnel address and replies with
    that address. The secret is then spent.
-4. **Reachability test:** the app asks the user to switch the phone to mobile data and
-   connects through the tunnel. Success: "Remote access works." Failure: the app shows the
-   likely cause (port not forwarded, CGNAT, no IPv6 on the mobile network).
+4. **Reachability test:** not built. Instead the dashboard's card checks the router's port
+   forward and flags CGNAT before pairing, and the app's status line shows *via internet* the
+   first time it goes through the tunnel.
 
-**Removing a phone:** Remote access lists paired phones with their last connection time;
-**Remove** deletes the peer, which takes effect immediately.
+**Removing a phone:** *System › Away from home* lists paired phones with their last
+connection time; **Remove** deletes the peer, which takes effect immediately.
 
-**Who may pair:** anyone who can open the dashboard on the home network, the same trust the
-dashboard already has today. The phone list makes an unexpected phone visible. (Open
-question below.)
+**Who may pair:** as built, only someone who opens the dashboard and asks for a pairing code:
+the code is one-time, for one phone, valid 10 minutes. Being on the home network alone is not
+enough. The phone list makes an unexpected phone visible.
 
 ## The phone app
 
-**Android first**, native Kotlin: built (December 2026, home network only), see
+**Android first**, native Kotlin: built (December 2026), at home and away from home, see
 [android/README.md](../android/README.md). No iPhone app: publishing one needs Apple's paid
-developer account (decided 2026-12-07); iPhone users use the dashboard in Safari.
+developer account (decided 2026-12-07); iPhone users use the dashboard in Safari at home.
 
 * **WireGuard core:** wireguard-go with its `tun/netstack` package (in-process TCP/IP stack),
   built with `gomobile`. It opens a local proxy on `127.0.0.1:<random port>` that forwards
@@ -203,11 +248,14 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
 * **Screens:** the app's own, designed for a phone (decided 2026-12-06 instead of showing the
   dashboard in a WebView), fed by `/api/mobile/summary` and `/api/energy/monthly`. The
   tunnel only changes the address the app talks to: the local proxy instead of the LAN
-  address. To add: scan QR, and the status line saying "via home Wi-Fi" or "via internet".
+  address. Pairing goes through the phone's camera and a `pvsc://pair` link (no scanner in
+  the app), and the status line says *Live via internet* while the tunnel is used.
 * **Lifecycle:** the tunnel starts when the app comes to the foreground and stops when it
-  goes to the background. Nothing runs when the app is closed.
+  goes to the background. Nothing runs when the app is closed, except a few seconds during
+  each home-screen widget update.
 * **Several homes:** keep the design open for more than one paired home (a list), but ship
-  with one.
+  with one. As built: one pairing per phone; a new pairing replaces it (the app warns when
+  the pairing doesn't match the collector it uses).
 * **Distribution:** APK on the GitHub releases page only. No Google Play listing (it charges
   a developer fee; decided 2026-12-07).
 
@@ -217,9 +265,8 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
 * The tunnel reaches one thing: the read-only dashboard.
 * Keys: the server's private key stays on the server; each phone's stays on the phone.
 * `remote_access = off` (the default) opens nothing.
-* Risk to watch: wireguard-lwip is less reviewed than the official WireGuard code. The spike
-  should include interoperability tests against the official apps and a review of its
-  handshake and replay-protection code.
+* The official wireguard-go is used on both sides, so the earlier concern about the less
+  reviewed wireguard-lwip no longer applies.
 
 ## Rejected options
 
@@ -229,32 +276,38 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
 | Port-forwarded HTTPS straight to the dashboard | Exposes the web server to every scanner on the internet; needs certificates. WireGuard exposes nothing. |
 | Android's system VPN (`VpnService`) | Only one VPN at a time: it would disconnect the user's own VPN, or fail with an always-on VPN. |
 | Operating-system WireGuard on the home server | Needs root/admin and a different setup per OS (kernel, WireGuard for Windows driver). |
-| Headscale / Tailscale, NetBird, ZeroTier | Extra server and parts; Tailscale's relays are company-run. (Headscale runs on the reference Pi only as a temporary stopgap.) |
+| Headscale / Tailscale, NetBird, ZeroTier | Extra server and parts; Tailscale's relays are company-run. |
 | Tor onion service | Works behind CGNAT, but many users associate Tor with illegal activity. |
 | A relay server run by the project | Costs money and maintenance; the service stops if the project does. |
 
 ## Open questions
 
-* **Pairing trust:** is "anyone on the home network can pair" acceptable, or should pairing
-  need a confirmation pvsapp can only get locally (for example the Windows window, or a code
-  printed in the Linux journal)?
-* wireguard-lwip vs wireguard-go on the server (decided by the spike).
-* How long a phone may go without connecting before it is flagged on the phone list.
-* Offline copy on the phone (show the last data when home can't be reached): later.
+Settled:
+
+* **Pairing trust:** a one-time code from the dashboard, valid 10 minutes, for one phone
+  (see [Pairing](#pairing)).
+* **wireguard-lwip vs wireguard-go:** wireguard-go.
+* **Offline copy on the phone:** done; the app keeps the last answers and shows their age.
+
+Still open:
+
+* How long a phone may go without connecting before it is flagged on the phone list (the list
+  shows the last connection time, but nothing is flagged).
+* NAT-PMP, PCP and IPv6 (see [android/README.md](../android/README.md#not-done-yet)).
 
 ## Order of work
 
-1. **Network check, no code:** on the reference Pi, temporarily run Linux's own WireGuard
-   with the official WireGuard Android app; forward UDP 51820 on the router; confirm the
-   phone reaches the dashboard over mobile data. Remove afterwards.
-2. **Server spike:** a small standalone C program on the Pi with wireguard-lwip + lwIP and
-   the proxy to `127.0.0.1:8080`; connect with the official WireGuard app (two phones at
-   once, to test multiple peers). Decide wireguard-lwip vs wireguard-go.
-3. **pvsapp integration (Linux first):** `src/remote/`, settings, key file, `remote_peers`,
-   `/api/remote/pair` and `/api/remote/endpoints`, Remote access section on the dashboard
-   with the QR code and phone list.
-4. **Android app:** gomobile WireGuard core, local proxy, WebView, QR pairing, reachability
-   test. APK on GitHub.
-5. **Router and address:** UPnP-IGD / NAT-PMP / PCP (miniupnpc, libnatpmp), CGNAT detection,
-   DDNS update URL.
-6. **Windows and macOS** builds of the remote code.
+The plan, with what happened to each step:
+
+1. **Network check, no code:** done.
+2. **Server spike:** decided wireguard-go instead of wireguard-lwip.
+3. **pvsapp integration (Linux first):** done (`remote/`, `src/pvsapp_remote.inc`, settings,
+   key file, `remote_peers`, `/api/remote/*`, the *Away from home* card with the QR code and
+   phone list).
+4. **Android app:** done, with the app's own screens instead of a WebView, and pairing through
+   the phone's camera; no reachability test.
+5. **Router and address:** UPnP-IGD and CGNAT detection done (in Go, no miniupnpc);
+   NAT-PMP, PCP and a DDNS update URL not done (use the router's own dynamic DNS and
+   `remote_address`).
+6. **Windows and macOS:** Windows done (in the download, with the Windows Firewall button);
+   macOS written but not yet compiled (see [TODO.md](../TODO.md)).

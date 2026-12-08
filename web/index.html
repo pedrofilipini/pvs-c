@@ -1817,7 +1817,7 @@ async function renderRemote(fresh) {
   try { const r = await fetch("/api/remote/status"); REMOTE = await r.json(); if (!r.ok) throw new Error(REMOTE.error || r.status); }
   catch (e) { box.innerHTML = `<p class="note">${esc(e.message || "Couldn't read the remote-access status.")}</p>`; $("remote-ctrls").innerHTML = ""; return; }
   const R = REMOTE;
-  if (!R.built) { box.innerHTML = `<p>This copy of pvsapp was built without remote access (building it needs Go; see <code>remote/README.md</code>).</p>`; return; }
+  if (!R.built) { box.innerHTML = `<p>This copy of pvsapp was built without remote access (building it needs Go 1.26 or newer; see the README for your system, or <code>remote/README.md</code>).</p>`; return; }
   if (!R.enabled || !R.running) {
     $("remote-ctrls").innerHTML = "";
     box.innerHTML = fwBox(R) + (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +

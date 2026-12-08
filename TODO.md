@@ -16,6 +16,12 @@
 7. The log rotates: temporarily build with `make CFLAGS="-O2 -DLOG_MAX_BYTES=2000"` and confirm
    `pvsapp.log.1` appears and logging continues in a new `pvsapp.log`.
 8. The dashboard opens from a phone (firewall note in `macos/README.md`).
+9. **Away from home:** with Go installed (`macos/README.md`, Install step 2), `make` prints
+   `Away from home: built in (Go …)` and links (`-framework CoreFoundation -framework
+   Security`). With `remote_access = 1`, the dashboard's *System › Away from home* card shows
+   the router's port forward, a phone pairs, and the Solar app works over mobile data.
+10. **Finding the PVS again:** `pvs_find_on_network` lists the PVS (the log line after 3
+    minutes without data, or a short test program), using `getifaddrs` on macOS.
 
 The parts most likely to need fixing, because they are the only macOS-specific code: the event
 wait in `src/compat.c` (`#ifdef __APPLE__`), `rotate_log_if_big` and the executable path in

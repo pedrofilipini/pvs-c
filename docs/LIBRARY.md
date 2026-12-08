@@ -183,6 +183,7 @@ pvs_ws_free(ws);                        /* disconnects and joins the thread */
 | `pvs_ws_is_connected`, `pvs_ws_state` | `is_connected`, `state` |
 | `pvs_ws_add_listener` / `pvs_ws_remove_listener` | `add_listener` → remover |
 | `pvs_ws_add_state_listener` / `..._remove_...` | `add_state_listener` → remover |
+| `pvs_ws_set_host(ws, host)` | not in pypvs: connect to `host` from the next (re)connection on, for when the PVS's address changed (thread-safe) |
 
 The reconnect behaviour is the same as pypvs: up to 3 quick retries 2 s apart, then backoff of
 5 s × 2ⁿ (capped at 300 s) with ±20 % jitter. A connection silent for 90 s is closed and
@@ -228,6 +229,28 @@ if (pvs_get_device_list(p, &l) == PVS_OK) {
 }
 ```
 
+## Extension: finding the PVS on the network (not in pypvs)
+
+`src/pvs_find.c` looks for PVSs on the computer's local networks, for a setup screen's *Find
+automatically* button or to follow a PVS whose address changed. pvsapp uses it for both.
+
+```c
+pvs_found f[8];
+int devices = 0;
+int n = pvs_find_on_network(f, 8, &devices);   /* takes a few seconds */
+for (int i = 0; i < n; i++)
+    printf("PVS %s at %s\n", f[i].serial, f[i].host);
+```
+
+| C | What it does |
+|---|---|
+| `pvs_find_on_network(out, max, &devices)` | Tries HTTPS (port 443) on every address of each private /24 network this computer is on (at most 4 networks), plus `172.27.153.1` (the PVS's installer port, for a computer cabled to it); asks each device that answers for its serial number the way `pvs_discover` does (no login needed). Fills up to `max` entries of `out` (`host`, `serial`) and returns how many PVSs it found; `*devices` (may be `NULL`) is how many devices answered on 443. |
+
+Call it from a background thread. On Windows, Winsock must be started (`WSAStartup`) by the
+caller. To switch an existing connection to a found address, call `pvs_set_host(p, host)`
+and, if you use the WebSocket, `pvs_ws_set_host(ws, host)`; check the serial first, so that
+you never switch to a different PVS.
+
 ## Differences from pypvs
 
 All differences are deliberate and small:
@@ -263,7 +286,9 @@ Windows, from the project folder (requires MinGW-w64 `gcc` on `PATH`, for exampl
 .\windows\build.bat
 ```
 
-Produces `windows\build\libpvs.a`, `pvs-cli.exe`, `test_unit.exe` and `pvsapp.exe`.
+Produces `windows\build\libpvs.a`, `pvs-cli.exe`, `test_unit.exe` and `pvsapp.exe`. Link your
+own program with `windows\build\libpvs.a -lwinhttp -static`, and add `-lws2_32 -liphlpapi` if
+it calls `pvs_find_on_network`.
 
 Linux (requires `gcc`, `make`, and the libcurl and SQLite development files):
 

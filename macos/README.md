@@ -31,14 +31,16 @@ computer on the same network.
 **The same as the other versions:** the collector (live power about once per second, every panel
 and meter, the PVS device list, data-logger counters), the database (same tables, same format, so a
 database can be copied between versions), the compaction of old live data, the daily, monthly and
-yearly energy totals, the JSON API and the dashboard itself (the same `web/` files).
+yearly energy totals, the JSON API and the dashboard itself (the same `web/` files), the Solar
+phone app with [Away from home](#your-data-on-the-phone) (when built with Go), and
+[finding the PVS again](../docs/APP.md#when-the-pvss-address-changes) when its address changes.
 
 **Left out**, as in the Linux version:
 
 | Windows feature | On the minimal macOS version |
 |---|---|
 | Window and tray icon | None. Check the status in Terminal, or open the dashboard. |
-| Settings window, "Find automatically" | Edit `/usr/local/pvsapp/pvsapp.ini`, then restart. Find the PVS's address in your router's device list. |
+| Settings window, "Find automatically" | Edit `/usr/local/pvsapp/pvsapp.ini`, then restart. Find the PVS's address in your router's device list. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
 | Log file with 5 MB rotation | Kept: the log is `/usr/local/var/pvsapp/pvsapp.log`. At 5 MB it becomes `pvsapp.log.1`, replacing the previous one. |
 | Crash dumps, "previous run did not stop cleanly" warning | launchd **restarts it** 10 s after it stops with an error. |
 | Import of SunStrong's monthly CSV export (`history_dir`) | Not included. Import it once with the Windows version, then copy that database (see [Moving an existing database](#moving-an-existing-database)). |
@@ -47,21 +49,26 @@ yearly energy totals, the JSON API and the dashboard itself (the same `web/` fil
 
 * A Mac with Apple silicon (M1 and later) or Intel, written for macOS 11 (Big Sur) or newer.
 * The PVS on the **same network** as the Mac.
-* Apple's **Command Line Tools**: the compiler and `make`. libcurl and SQLite are part of macOS, so
-  nothing else is needed.
+* Apple's **Command Line Tools**: the compiler and `make`. libcurl and SQLite are part of macOS.
+* For **Away from home** (the phone app reaching the Mac over the internet): **Go 1.26 or newer**,
+  only to build. Without it pvsapp works the same, except for that. Step 2 explains it.
 * The Mac **must not sleep**: a sleeping Mac collects nothing. See [Keeping the Mac awake](#keeping-the-mac-awake).
 
 ## Install
 
-**1. Copy the source code to the Mac.** These six folders of `pvs-c` are needed, in one folder,
-for example `~/pvs-c`:
+**1. Get the source code onto the Mac**, into one folder, for example `~/pvs-c`. Either with git
+(part of the Command Line Tools, step 2), in Terminal:
+
+```bash
+git clone https://github.com/pedrofilipini/pvs-c.git ~/pvs-c
+```
+
+or download it from GitHub (**Code › Download ZIP**) and extract it. Only these seven folders are
+needed (`remote` only for Away from home):
 
 ```
-include  src  examples  tests  web  macos
+include  src  examples  tests  web  remote  macos
 ```
-
-Any way of copying works: a USB stick, AirDrop, a shared folder. The `windows`, `linux` and `docs`
-folders aren't needed.
 
 **2. Install the Command Line Tools** (once). In Terminal:
 
@@ -71,6 +78,17 @@ xcode-select --install
 
 and click **Install** in the window that opens. If it says they are already installed, go on.
 
+**For Away from home, also install Go** (once): download the macOS installer from
+[go.dev/dl](https://go.dev/dl/) (the `.pkg` for Apple silicon, `arm64`, or for Intel, `amd64`)
+and open it. It installs Go into `/usr/local/go`, where the build looks for it. Check in a new
+Terminal window:
+
+```bash
+/usr/local/go/bin/go version
+```
+
+It should print `go version go1.26` or newer. (Homebrew's `brew install go` works too.)
+
 **3. Build and run the tests:**
 
 ```bash
@@ -79,6 +97,9 @@ make
 make test
 ```
 
+`make` prints `Away from home: built in (Go …)` or, without Go,
+`Away from home: not built in (Go not found, see README.md)`. With Go, the first build also
+downloads the Go modules it needs (from the internet; a few MB).
 `make test` should end with `PASS: 53/53 checks passed`.
 
 **4. Install:**
@@ -164,6 +185,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | Program, dashboard files, this README | `/usr/local/pvsapp/` |
 | Your settings | `/usr/local/pvsapp/pvsapp.ini` (readable only by you, because it can hold the PVS password) |
 | Database | `/usr/local/var/pvsapp/pvs_data.db` |
+| Away from home key | `/usr/local/var/pvsapp/pvsapp-remote.key` (readable only by your user; paired phones are in the database) |
 | Log | `/usr/local/var/pvsapp/pvsapp.log` (and `pvsapp.log.1`, the previous 5 MB) |
 | Service definition | `/Library/LaunchDaemons/com.pvsapp.collector.plist` |
 
@@ -181,6 +203,8 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `expected_panels` | `0` | Number of panels on your roof (0 = the number the PVS knows) |
 | `panel_layout` | (empty) | Roof map for the dashboard |
 | `compact_after_days` | `30` | Live data older than this keeps 2 readings per minute |
+| `remote_access` | `0` | `1` = [Away from home](#your-data-on-the-phone) for the phone app (needs a pvsapp built with Go) |
+| `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it; a fixed public name or address instead of the one the router reports |
 
 After any change: `sudo launchctl kickstart -k system/com.pvsapp.collector`.
 
@@ -228,9 +252,49 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /usr/local/pvs
 
 Repeat this after installing a new version.
 
+## Your data on the phone
+
+**On the home Wi‑Fi**, any phone can open the dashboard in its browser (above). The **Solar**
+Android app shows the same data with screens made for a phone, and two home-screen widgets:
+see [android/README.md](../android/README.md). Open it on the home Wi‑Fi and it finds this Mac by
+itself. The dashboard's *System* tab also has a **Phone app** card with a QR code that opens it
+with this Mac's address filled in. There is no iPhone app; on an iPhone, use the dashboard in
+Safari.
+
+To offer the app on that QR code's page, so phones can download it from your own Mac, put the
+APK into pvsapp's `web` folder (`sudo make install` keeps it when you update):
+
+```bash
+curl -L -o solar.apk https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk
+sudo install -m 644 solar.apk /usr/local/pvsapp/web/solar.apk && rm solar.apk
+```
+
+**Away from home**, the app reaches the Mac over the internet, through WireGuard built into
+pvsapp: no VPN app, no account, nothing in the cloud. It needs a pvsapp built with Go
+([Install](#install), step 2) and a router that lets one UDP port in. To turn it on:
+
+1. In `/usr/local/pvsapp/pvsapp.ini`, set `remote_access = 1` (and `http_bind = 0.0.0.0`, the
+   default), then `sudo launchctl kickstart -k system/com.pvsapp.collector`. pvsapp listens on
+   UDP port 51820 (`remote_port`) and asks the router to forward it to this Mac (UPnP,
+   `remote_upnp = 1`). If the router has no UPnP, forward UDP 51820 to this Mac by hand and set
+   `remote_upnp = 0`. Never forward port 8080.
+2. If the macOS firewall is on, allow pvsapp as in [Opening the dashboard](#opening-the-dashboard):
+   that covers the WireGuard port too.
+3. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
+   the home's public address. If it warns that the address is not public, your internet
+   provider uses CGNAT and Away from home can't work.
+4. With the phone on the home Wi‑Fi: *System › Away from home › **Add a phone***, scan the QR
+   code with the phone's camera, and confirm in the app. Away from home, the app's status line
+   says *Live via internet*.
+
+A phone keeps one pairing: pairing it with another computer running pvsapp replaces this one
+(the app warns when that happens). How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
+Like the rest of the macOS version, this hasn't been tried on a real Mac yet.
+
 ## Updating to a new version
 
-Copy the new source code as in [Install](#install), step 1, then:
+Get the new source code: `cd ~/pvs-c && git pull` if you used git, or download it again as in
+[Install](#install), step 1. Then:
 
 ```bash
 cd ~/pvs-c/macos
@@ -239,7 +303,10 @@ sudo make install
 sudo launchctl kickstart -k system/com.pvsapp.collector
 ```
 
-Your settings, database and log are kept.
+Your settings, database (with the paired phones), log, the Away from home key and
+`web/solar.apk` are kept, so paired phones keep working. If a new version needs a newer Go than
+the one installed, Go downloads that version by itself during the build (it needs the internet);
+updating Go as in step 2 avoids that.
 
 ## Troubleshooting
 
@@ -249,10 +316,12 @@ Your settings, database and log are kept.
 | The log repeats a configuration error every 10 s | Exit code 2: often `host` is empty. Fix `pvsapp.ini`; it picks it up at the next retry. |
 | `pvsapp is already running` | Another pvsapp is already using the same database (exit code 3). |
 | `Cannot listen on 0.0.0.0:8080` | Another program uses port 8080: choose another `http_port`. AirPlay Receiver uses ports 5000 and 7000, not 8080. |
-| `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself. |
+| `Cannot reach PVS ... Retrying in 60 s` | Wrong `host`, or the PVS is off or unreachable. It keeps retrying by itself, and after 3 minutes [looks for the same PVS](../docs/APP.md#when-the-pvss-address-changes) on the network (`The PVS moved from … to …`). |
 | Started by hand from Terminal, it can't reach the PVS (`No route to host`) | macOS 15 and newer ask before an app may use the local network. Allow **Terminal** in System Settings → Privacy & Security → Local Network. The background service isn't affected. |
 | Dashboard works on the Mac but not from the phone | `http_bind` must be `0.0.0.0`; see the firewall note in [Opening the dashboard](#opening-the-dashboard). |
 | Gaps in the data | The Mac was asleep: see [Keeping the Mac awake](#keeping-the-mac-awake). |
+| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#install), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
+| The phone says *Can't reach* away from home | On the dashboard, *System › Away from home*: the port must be forwarded and the address public. The phone must be paired with this Mac (the app's Settings warns if it is paired with another computer). |
 
 ## Removing it
 
@@ -271,7 +340,7 @@ This removes the program and the service. Your settings (`/usr/local/pvsapp/pvsa
 | `pvsapp.c` | The collector, database, JSON API and `main`. A copy of `linux/pvsapp.c` with the macOS changes: the executable's folder from `_NSGetExecutablePath` (no `/proc`), and its own log rotation (`rotate_log_if_big`). **A change to the collector, the database or the API must be made in all three `pvsapp.c` files.** |
 | `http_curl.c` | Network transport for the shared library: HTTPS with libcurl, and a small WebSocket client for the PVS's live data. As on Linux, except `SO_NOSIGPIPE` and `FD_CLOEXEC` replace `MSG_NOSIGNAL` and `SOCK_CLOEXEC`, which macOS lacks. |
 | `httpd.c`, `httpd.h` | The dashboard's web server. As on Linux, except `accept` instead of `accept4`, with the same two socket options. |
-| `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/` with Apple's `cc`; `install` / `uninstall`. |
+| `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/` with Apple's `cc`; `install` / `uninstall`. With Go it also builds `../remote` (Away from home) into `build/libpvsremote.a`; `make REMOTE=0` leaves it out. |
 | `com.pvsapp.collector.plist` | launchd service: starts at boot, runs as the installing user, restarts after an error, logs to `/usr/local/var/pvsapp/pvsapp.log`. |
 | `pvsapp.ini.example` | Configuration template with macOS paths. |
 

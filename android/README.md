@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.4.1.** Works on the home network, and away from home once the phone is
+Status: **version 0.4.3.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance.
@@ -139,13 +139,18 @@ reservation"). Otherwise the router may hand out a new address after a restart a
 pvsapp) can't find them anymore.
 
 The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
-it says so.
+it says so. The pairing check (see [Away from home](#away-from-home)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
+updated that day); with an older one the app just doesn't warn.
 
 ## Away from home
 
-1. Turn on remote access in pvsapp (`remote_access = 1` in `pvsapp.ini`, see
-   [docs/APP.md](../docs/APP.md#remote-access)). The router must let UDP port 51820 in: pvsapp
-   asks it to (UPnP), or forward it by hand.
+1. Turn on Away from home in pvsapp: on Windows in **Settings › Away from home** (see
+   [windows/README.md](../windows/README.md#see-your-data-on-the-phone-away-from-home)); on
+   Linux and macOS with `remote_access = 1` in `pvsapp.ini` (see
+   [linux/README.md](../linux/README.md#your-data-on-the-phone)). The router must let UDP port
+   51820 in: pvsapp asks it to (UPnP), or forward it by hand. Your pvsapp must have been built
+   with Go; the Windows download and the Raspberry Pi steps in the Linux README include it.
+   Details: [docs/APP.md](../docs/APP.md#remote-access).
 2. With the phone on the home Wi‑Fi: dashboard › *System* › *Away from home* › **Add a phone**,
    scan the QR code with the phone's camera, tap **Set up in the Solar app**, confirm in the app.
 3. That's all. Whenever the home address doesn't answer, the app goes through the tunnel; the
@@ -156,6 +161,14 @@ The phone makes its own key, which never leaves it (the app is excluded from bac
 tunnel runs only while the app is on screen, and for a few seconds during a
 [widget](#home-screen-widgets) update; it reaches the dashboard read-only. Settings shows
 whether it is set up and can stop it; remove the phone on the dashboard too.
+
+**A phone keeps one pairing.** Pairing it with another computer running pvsapp (a second
+collector, a test copy) replaces the first pairing, and away from home the app then can't reach
+the first collector any more. The app checks this whenever it reaches a collector at home: if
+the collector it uses isn't the one it is paired with, or Away from home is turned off there,
+the status line says *Away from home won't work: see Settings*, and Settings explains what to
+do. To fix it, on the home Wi‑Fi: **Stop using it on this phone** in Settings, then **Add a
+phone** on that collector's dashboard and scan the code again.
 
 | Settings, paired |
 |---|

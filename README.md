@@ -29,7 +29,7 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 | **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
 | **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
-| **Remote access (design)** | Planned: the dashboard on a phone from anywhere through WireGuard built into pvsapp and the phone app; self-hosted, free, no separate VPN app. | [docs/REMOTE.md](docs/REMOTE.md) |
+| **Away from home** (remote access) | The Solar phone app reaches pvsapp from anywhere through WireGuard built into pvsapp and the app: self-hosted, free, no separate VPN app or account. Turned on in Settings (Windows) or `pvsapp.ini` (Linux, macOS). | [docs/APP.md](docs/APP.md#remote-access) (setup), [docs/REMOTE.md](docs/REMOTE.md) (design) |
 | **To do** | Open work, such as verifying the macOS version on a real Mac. | [TODO.md](TODO.md) |
 
 ## Features
@@ -55,6 +55,11 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   readings per minute, keeping energy totals exact.
 * **Compatible database.** pvsapp reads and extends databases written by the Python
   `pvs_collector.py`, so existing history is kept.
+* **Phone app.** The Android app "Solar" finds pvsapp on the home network by itself, and with
+  **Away from home** turned on it also works over mobile data, through WireGuard built into
+  pvsapp: no VPN app, account or cloud service.
+* **Follows the PVS.** If the router gives the PVS a new address, pvsapp finds the same PVS
+  (checked by serial number) on the local network after a few minutes and carries on.
 
 ## Requirements
 
@@ -69,6 +74,14 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   files (see [linux/README.md](linux/README.md)).
 * **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
   (`xcode-select --install`); see [macos/README.md](macos/README.md).
+* **Away from home, when you build it yourself:** [Go](https://go.dev/dl/) 1.26 or newer, on
+  any of the three systems (the Windows download already includes it). Without Go, pvsapp is
+  built and works the same, only without Away from home. How to install Go is in each version's
+  README: [Windows](windows/README.md#build), [Linux](linux/README.md#install),
+  [macOS](macos/README.md#install). On Linux, Debian's and Raspberry Pi OS's `golang-go`
+  package is too old: install Go from go.dev as described there.
+* **Away from home, to use it:** a router with UPnP (or one UDP port forwarded by hand) and a
+  public IPv4 address from your internet provider (not CGNAT).
 
 ## Quick start
 
@@ -107,12 +120,16 @@ More help, with every step explained: [Download and run](windows/README.md#downl
    ```
 
    It ends with `Build OK`. "Go not found: building pvsapp without remote access" is fine: Go
-   is only needed for [remote access](docs/REMOTE.md) from the phone app. SQLite needs no
-   install (Windows 10/11 include it).
+   is only needed for **Away from home** in the phone app. To build that in, install Go 1.26 or
+   newer from [go.dev/dl](https://go.dev/dl/) (the Windows `.msi`), open a new PowerShell
+   window and build again ([details](windows/README.md#build)). SQLite needs no install
+   (Windows 10/11 include it).
 
 4. **Give the PVS and this computer fixed addresses:** in your router, add a *DHCP reservation*
-   (also called "reserved IP", "static lease" or "fixed address") for both. pvsapp finds the PVS
-   by its IP address, so if the router hands it a new one, collection stops.
+   (also called "reserved IP", "static lease" or "fixed address") for both. pvsapp reaches the
+   PVS by its IP address; if the router hands it a new one, pvsapp finds the same PVS again
+   after a few minutes without data, but a reservation avoids the gap. Phones and Away from
+   home use this computer's address.
 
 5. Double-click `windows\build\pvsapp.exe`. The Settings window opens: click **Find
    automatically** (or type your PVS's IP address), then **Save and restart**.
@@ -124,11 +141,13 @@ They are stored in `pvsapp.ini` next to the exe (see
 [windows/app/pvsapp.ini.example](windows/app/pvsapp.ini.example) and [docs/APP.md](docs/APP.md#configuration)).
 
 **Linux (Raspberry Pi or server):** follow the step-by-step [linux/README.md](linux/README.md):
-copy the source over SSH, then `make`, `sudo make install`, set `host` in
-`/opt/pvsapp/pvsapp.ini`, and `sudo systemctl enable --now pvsapp`.
+get the source (git clone or copy over SSH), install the build tools and, for Away from home,
+Go, then `make`, `sudo make install`, set `host` in `/opt/pvsapp/pvsapp.ini`, and
+`sudo systemctl enable --now pvsapp`.
 
-**macOS:** follow [macos/README.md](macos/README.md): copy the source to the Mac, then `make`,
-`sudo make install`, set `host` in `/usr/local/pvsapp/pvsapp.ini`, and start the launchd service.
+**macOS:** follow [macos/README.md](macos/README.md): get the source on the Mac, install the
+Command Line Tools and, for Away from home, Go, then `make`, `sudo make install`, set `host` in
+`/usr/local/pvsapp/pvsapp.ini`, and start the launchd service.
 
 ## pvs-cli
 
@@ -170,6 +189,7 @@ src/                   library implementation                         (shared)
   pvsapp_mobile.inc      /api/mobile/summary, day and pair, #included by all three pvsapp.c (not libpvs)
   pvsapp_panels.inc      panel energy per day (panel_daily), #included the same way
   pvsapp_refind.inc      finds the PVS again when its address changes, #included the same way
+  pvsapp_remote.inc      Away from home: phones, pairing, /api/remote/*, #included the same way
   pvsapp_mdns.c, .h      announces pvsapp on the home network so the phone app finds it (pvsapp only)
   fcgi.c                 login and /vars requests          (pypvs: pvs_fcgi.py)
   pvs.c                  PVS object, firmware, probe       (pvs.py, firmware.py)
@@ -187,6 +207,10 @@ tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
 docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md
+remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
+  tunnel/                server and client side, keys, pairing, UPnP
+  capi/                  C functions for pvsapp, built as a C archive
+  mobile/                the phone side (gomobile library for the Android app)
 
 windows/               WINDOWS VERSION (desktop app)          -> windows/README.md
   http_win.c             network transport (WinHTTP: HTTPS and WebSocket)
@@ -225,7 +249,12 @@ android/               ANDROID APP ("Solar", Kotlin + Jetpack Compose) -> androi
   connections to it, as in pypvs. Only point the tools at your own PVS on your own network.
 * The dashboard has no login. On Windows keep `http_bind = 127.0.0.1` unless you trust every
   device on your network. The Linux and macOS versions open it to your network by default (`0.0.0.0`),
-  so your phone can reach it: never forward its port to the internet.
+  so your phone can reach it: never forward its port to the internet. Turning on Away from home
+  in the Windows Settings also opens it to your network, because pairing a phone needs that.
+* Away from home forwards only one UDP port (51820 by default) to pvsapp. Only paired phones
+  can use it: WireGuard ignores everything else, and through the tunnel a phone can only read
+  the dashboard's data, not change settings. The dashboard's *System › Away from home* lists
+  the paired phones and can remove them.
 
 ## Support this project
 
