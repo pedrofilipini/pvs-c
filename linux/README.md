@@ -63,7 +63,8 @@ from a `history_dir` folder).
 
 Tested on a Raspberry Pi 4B with Raspberry Pi OS Lite 64-bit (Debian 13 "trixie"), gcc 14.2,
 libcurl 8.14, SQLite 3.46 and Go 1.27. The package was tested on Ubuntu 26.04 (install, update,
-removal) and its programs on Ubuntu 22.04, the oldest system it is built for.
+switch from `make install`, removal), on the Raspberry Pi above (switch from `make install`,
+update), and its programs on Ubuntu 22.04, the oldest system it is built for.
 
 ## Install the package (easiest)
 
@@ -95,7 +96,9 @@ lists the ones it found.
 
 **Already installed with `sudo make install`?** The package uses the same places, and keeps your
 settings, database and paired phones. Remove the old service file first, so the package's is
-used: `sudo rm /etc/systemd/system/pvsapp.service`, then install as above.
+used: `sudo rm /etc/systemd/system/pvsapp.service`, then install as above. The package restarts
+pvsapp with the new program (a few seconds without live data; nothing is lost). From then on,
+update with the package, not `sudo make install` ([Updating](#updating-to-a-new-version)).
 
 ## Build and install it yourself
 
@@ -353,6 +356,20 @@ Your settings (`pvsapp.ini`), your database (with the paired phones), the Away f
 working. If a new version needs a newer Go than the one installed, Go downloads that version
 by itself during the build (it needs the internet); updating Go as in step 2 avoids that.
 
+**Installed from the package, but trying a newer source code** (a fix not released yet): build
+a package from it instead of using `sudo make install`, so `apt` keeps track of what is
+installed. You need the build tools and Go from [step 2](#build-and-install-it-yourself):
+
+```bash
+cd ~/pvs-c/linux
+make deb
+sudo apt install ./build/pvsapp_*_$(dpkg --print-architecture).deb
+```
+
+The next released package replaces it as usual. (A package built on the server itself needs
+that system's libraries, so it only installs on systems as new as it; the released packages
+are built on an older one.)
+
 ## Clock (Raspberry Pi)
 
 A Raspberry Pi has no clock battery. After a power cut it starts with the time it had when it last
@@ -431,7 +448,7 @@ Either removes the program and the service. (`sudo apt purge pvsapp` also delete
 | `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/`; `install` / `uninstall`. With Go it also builds `../remote` (Away from home) into `build/libpvsremote.a`; `make REMOTE=0` leaves it out. |
 | `pvsapp.service` | systemd unit: runs as user `pvsapp`, database in `/var/lib/pvsapp`, restarts on failure, limited to the network and its own folder. |
 | `pvsapp.ini.example` | Configuration template with Linux defaults. |
-| `deb/make-deb.sh` | `make deb`: packs what `make` built into `build/pvsapp_VERSION_ARCH.deb` (same places as `make install`), with `deb/postinst`, `prerm` and `postrm` (user, settings, service). The version is `VERSION` in the `Makefile`. |
+| `deb/make-deb.sh` | `make deb`: packs what `make` built into `build/pvsapp_VERSION-REVISION_ARCH.deb` (same places as `make install`), with `deb/postinst`, `prerm` and `postrm` (user, settings, service; the service is restarted on every install and update). The version is `VERSION` in the `Makefile`; `DEB_REVISION` counts changes to the package alone (raise it when only `deb/` changes, back to 1 with a new `VERSION`). |
 | `deb/build-release.sh` | Builds the release package inside Ubuntu 22.04 (no root, no Docker), so it installs on older systems too: arm64 on a Raspberry Pi, amd64 on a PC (in WSL: `wsl -u root bash linux/deb/build-release.sh /root/pvsapp-release-build`). Released as `pvsapp-linux-ARCH.deb`. |
 
 The library (`../src`, `../include`), the dashboard (`../web`), `pvs-cli` and the unit tests are
