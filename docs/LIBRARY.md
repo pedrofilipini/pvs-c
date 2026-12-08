@@ -4,6 +4,9 @@ libpvs is a C port of **pypvs 0.2.9**, SunStrong's Python library for the PVS5/P
 API. Every public class and function has a C counterpart with the same behaviour, verified
 field by field against pypvs on a live PVS6 with `tests\parity.py`.
 
+Firmware: the same minimums as pypvs, **PVS6 2025.06, build 61839** and **PVS5 2025.11, build
+5412**; older firmware isn't supported. Tested on a PVS6 with 2025.10.20, build 61846.
+
 * Header: `include\pvs.h` (everything public is in there, with comments)
 * Library: `build\libpvs.a`. Link with `-lwinhttp`.
 * Dependencies: none beyond Windows (WinHTTP does HTTPS and WebSocket).

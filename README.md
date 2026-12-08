@@ -68,9 +68,13 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 
 ## Requirements
 
-* A PVS5 or PVS6 on the same network as the computer, with firmware that supports the local API
-  (`ssm_owner` login). You need its IP address. The password (the last 5 characters of its
-  serial number) is worked out automatically.
+* A PVS5 or PVS6 on the same network as the computer, with firmware new enough for the local
+  API (`ssm_owner` login). The minimums are pypvs's, since libpvs is a port of pypvs 0.2.9:
+  **PVS6: 2025.06, build 61839**; **PVS5: 2025.11, build 5412**. Tested on a PVS6 with
+  2025.10.20, build 61846. The firmware version is in the SunStrong Connect app (*Profile ›
+  System Info › PVS Firmware Version*), and once pvsapp runs, on the dashboard's *System* tab.
+  You need its IP address. The password (the last 5 characters of its serial number) is worked
+  out automatically.
 * **Windows version:** Windows 10 or 11 (x64). Nothing to install if you
   [download it](windows/README.md#download-and-run-easiest). To build: MinGW-w64 `gcc` on `PATH` (step-by-step
   with MSYS2 in [windows/README.md](windows/README.md#install-the-compiler), or use
