@@ -302,7 +302,7 @@ cd linux && make
 Produces `linux/build/libpvs.a`, `pvs-cli`, `test_unit` and `pvsapp`. Link your own program with
 `linux/build/libpvs.a -lcurl -lm -pthread`.
 
-macOS (requires Apple's Command Line Tools: `xcode-select --install`; written but not yet tested):
+macOS (requires Apple's Command Line Tools: `xcode-select --install`):
 
 ```bash
 cd macos && make

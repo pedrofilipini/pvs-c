@@ -161,4 +161,8 @@ for each release.
 Tested with Docker 29.7 on x86-64: first start without settings, collection, clean stop
 (`docker stop` saves pending readings first), settings and database kept when the container is
 recreated, Away from home's WireGuard starting in the container, and moving a database and key
-in. The arm64 image is built by the same Dockerfile (emulated, by the publishing workflow).
+in. That was Docker Desktop, whose containers have a network of their own: `--network host` on a
+Linux server (finding the PVS, the phone app finding the server, the router's port forward) is
+the same program as the Linux package, which does all three on a Raspberry Pi, but it wasn't
+tried in a container. The arm64 image is built by the same Dockerfile (emulated, by the
+publishing workflow).

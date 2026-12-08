@@ -7,7 +7,7 @@ API, written in C. There are three versions of the collector app:
 |---|---|---|
 | **Windows version** | Your Windows PC: a desktop app with a window, tray icon and Settings window. Collects while the PC is on. | [windows/](windows/README.md) |
 | **Minimal Linux version** | A **remote, always-on Linux machine without a screen** (a Raspberry Pi, a home server), managed over SSH. No window or tray: it runs as a systemd service, collects 24/7 and serves the dashboard to your PC and phone. | [linux/](linux/README.md) |
-| **Minimal macOS version** | A **Mac that stays on** (for example a Mac mini). No window or menu-bar icon: it runs in the background as a launchd service, collects 24/7 and serves the dashboard. Written but **not yet tested on a real Mac**. | [macos/](macos/README.md) |
+| **Minimal macOS version** | A **Mac that stays on** (for example a Mac mini). No window or menu-bar icon: it runs in the background as a launchd service, collects 24/7 and serves the dashboard. | [macos/](macos/README.md) |
 
 All three collect the same data into the same database format (a database can be copied between
 them) and serve the same dashboard. Everything else in this folder is shared by all three. The
@@ -22,6 +22,10 @@ Linux version also comes as a **Docker image**, for a Linux server that already 
 >   [pvsapp-linux-arm64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-arm64.deb)
 >   for a Raspberry Pi, [pvsapp-linux-amd64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-amd64.deb)
 >   for a PC or server. Step-by-step help: [Install the package](linux/README.md#install-the-package-easiest).
+> * **macOS** (12 or newer):
+>   [pvsapp-macos-arm64.tar.gz](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-macos-arm64.tar.gz)
+>   for Apple silicon, [pvsapp-macos-x86_64.tar.gz](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-macos-x86_64.tar.gz)
+>   for Intel. Step-by-step help: [Install the download](macos/README.md#install-the-download-easiest).
 > * **Docker** (Linux, 64-bit): `ghcr.io/pedrofilipini/pvs-c`. Step-by-step help: [pvsapp with Docker](docker/README.md).
 > * **Android phone app:** [solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)
 >   (open this link on the phone). Step-by-step help: [Install](android/README.md#install).
@@ -37,7 +41,6 @@ Linux version also comes as a **Docker image**, for a Linux server that already 
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
 | **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts (and notifications for them), today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
 | **Away from home** (remote access) | The Solar phone app reaches pvsapp from anywhere through WireGuard built into pvsapp and the app: self-hosted, free, no separate VPN app or account. Turned on in Settings (Windows) or `pvsapp.ini` (Linux, macOS). | [docs/APP.md](docs/APP.md#remote-access) (setup), [docs/REMOTE.md](docs/REMOTE.md) (design) |
-| **Untested** | What hasn't been tried for real, and why: the macOS version with a real PVS, and Away from home over IPv6. | [UNTESTED.md](UNTESTED.md) |
 
 ## Features
 
@@ -91,13 +94,14 @@ Linux version also comes as a **Docker image**, for a Linux server that already 
   OS 12+, 64-bit). To build: `gcc`, `make`, libcurl and SQLite development files (see
   [linux/README.md](linux/README.md#build-and-install-it-yourself)). Or, as a container: Docker
   on 64-bit Linux, with the host's network ([docker/README.md](docker/README.md)).
-* **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
-  (`xcode-select --install`); see [macos/README.md](macos/README.md).
+* **macOS version:** a Mac that doesn't sleep, macOS 12 or newer. Nothing to build with the
+  [download](macos/README.md#install-the-download-easiest). To build: Apple's Command Line Tools
+  (`xcode-select --install`); see [macos/README.md](macos/README.md#build-and-install-it-yourself).
 * **Away from home, when you build it yourself:** [Go](https://go.dev/dl/) 1.26 or newer, on
-  any of the three systems (the Windows and Linux downloads already include it). Without Go,
+  any of the three systems (the Windows, Linux and macOS downloads already include it). Without Go,
   pvsapp is built and works the same, only without Away from home. How to install Go is in each version's
   README: [Windows](windows/README.md#build), [Linux](linux/README.md#build-and-install-it-yourself),
-  [macOS](macos/README.md#install). On Linux, Debian's and Raspberry Pi OS's `golang-go`
+  [macOS](macos/README.md#build-and-install-it-yourself). On Linux, Debian's and Raspberry Pi OS's `golang-go`
   package is too old: install Go from go.dev as described there.
 * **Away from home, to use it:** a router with UPnP (or one UDP port forwarded by hand) and a
   public IPv4 address from your internet provider (not CGNAT).
@@ -185,9 +189,16 @@ docker run -d --name pvsapp --network host --restart unless-stopped \
 It finds the PVS by itself; the dashboard is at http://*server*:8080/. Step-by-step help and
 Compose: [pvsapp with Docker](docker/README.md).
 
-**macOS:** follow [macos/README.md](macos/README.md): get the source on the Mac, install the
-Command Line Tools and, for Away from home, Go, then `make`, `sudo make install`, and start the
-launchd service.
+**macOS:** in Terminal (`arm64` on Apple silicon, `x86_64` on Intel, as `uname -m` says):
+
+```bash
+A=$(uname -m)
+curl -fLO https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-macos-$A.tar.gz
+tar xzf pvsapp-macos-$A.tar.gz && sudo pvsapp-macos-$A/install.sh
+```
+
+It finds the PVS by itself; the dashboard is at http://localhost:8080/. Step-by-step help, and
+building it yourself: [macos/README.md](macos/README.md).
 
 ## pvs-cli
 
@@ -281,6 +292,8 @@ macos/                 MINIMAL MACOS VERSION (background)     -> macos/README.md
   Makefile               make, make test, sudo make install / uninstall
   com.pvsapp.collector.plist   launchd service
   pvsapp.ini.example     configuration template with macOS paths
+  install.sh             installs the download (sudo ./install.sh), or removes it
+.github/workflows/macos.yml    builds and tests it on GitHub's Macs, packages the downloads
 
 android/               ANDROID APP ("Solar", Kotlin + Jetpack Compose) -> android/README.md
   app/src/main/          the app: screens, charts, talking to pvsapp

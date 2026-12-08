@@ -34,9 +34,9 @@ jobs:
       run:
         working-directory: macos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: remote/go.mod
           cache-dependency-path: remote/go.sum
@@ -164,7 +164,7 @@ jobs:
           [ ! -e /Library/LaunchDaemons/com.pvsapp.collector.plist ]
           echo "ok: install, restart, update, crash restart, uninstall"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: pvsapp-macos-${{ matrix.arch }}
           path: macos/dist/pvsapp-macos-${{ matrix.arch }}.tar.gz

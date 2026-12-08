@@ -7,8 +7,9 @@
   Raspberry Pi 4B (Raspberry Pi OS Lite 64-bit, Debian 13). It has the same collector, database
   schema, JSON API and dashboard as the Windows version. The desktop parts (sections 5 and 6
   below) were left out rather than ported; see [What the Linux version does](#what-the-linux-version-does).
-* **macOS: written, not tested** (2026-12-03), in [`macos/`](../macos/README.md): the same minimal
-  version as Linux, run by launchd. It has **not been built or run on a Mac**; see
+* **macOS: done**, in [`macos/`](../macos/README.md): the same minimal version as Linux, run by
+  launchd, built and tested on GitHub's Macs
+  ([.github/workflows/macos.yml](../.github/workflows/macos.yml)); see
   [What the macOS version changes](#what-the-macos-version-changes).
 
 Since the split the project has one folder per version: `windows/` (`http_win.c`, `app/`,

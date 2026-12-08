@@ -8,10 +8,6 @@ It does the job pvsapp exists for: it **collects your solar data around the cloc
 dashboard**. You open the dashboard in a browser on the Mac itself, or on your phone or another
 computer on the same network.
 
-> **Not tested on a real Mac yet.** This version was written alongside the Linux version and shares
-> almost all of its code, but it has not been built or run on macOS. If something fails, the
-> messages from `make` or the log (`/usr/local/var/pvsapp/pvsapp.log`) show where.
-
 > Looking for the app with a window, tray icon and Settings window? That is the
 > [Windows version](../windows/README.md). For a Raspberry Pi or another Linux machine, use the
 > [Linux version](../linux/README.md). All three collect the same data into the same database format
@@ -48,14 +44,48 @@ from a `history_dir` folder).
 
 ## Requirements
 
-* A Mac with Apple silicon (M1 and later) or Intel, written for macOS 11 (Big Sur) or newer.
+* A Mac with Apple silicon (M1 and later) or Intel: macOS 12 (Monterey) or newer for the download.
 * The PVS on the **same network** as the Mac.
-* Apple's **Command Line Tools**: the compiler and `make`. libcurl and SQLite are part of macOS.
-* For **Away from home** (the phone app reaching the Mac over the internet): **Go 1.26 or newer**,
-  only to build. Without it pvsapp works the same, except for that. Step 2 explains it.
+* Only to build it yourself: Apple's **Command Line Tools** (the compiler and `make`; libcurl and
+  SQLite are part of macOS), and for **Away from home** (the phone app reaching the Mac over the
+  internet) **Go 1.26 or newer**. Without Go pvsapp works the same, except for that. The
+  download has Away from home built in.
 * The Mac **must not sleep**: a sleeping Mac collects nothing. See [Keeping the Mac awake](#keeping-the-mac-awake).
 
-## Install
+## Install the download (easiest)
+
+Needs macOS 12 (Monterey) or newer, Apple silicon or Intel; nothing else to install. In
+**Terminal**:
+
+```bash
+cd ~/Downloads
+A=$(uname -m)        # arm64 on Apple silicon, x86_64 on Intel
+curl -fLO https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-macos-$A.tar.gz
+tar xzf pvsapp-macos-$A.tar.gz
+sudo pvsapp-macos-$A/install.sh
+```
+
+`sudo` asks for your Mac password. `install.sh` copies pvsapp to `/usr/local/pvsapp`, sets up
+the launchd service to run as **your** user, and starts it, now and at every boot. With Away
+from home built in. At the first start it **looks for the PVS** on the local network by itself
+(`Found the PVS at …` in `/usr/local/var/pvsapp/pvsapp.log`). Then open
+**http://localhost:8080/**.
+
+In your router, give the PVS and this Mac fixed addresses (a **DHCP reservation**; see step 5
+below for why). If you downloaded the file with a browser instead of `curl`, `install.sh`
+removes the "downloaded from the internet" mark from it, which would stop launchd from starting
+an app that isn't from the App Store or signed by a registered developer.
+
+**Updating:** the same commands with the new download (`install.sh` stops the running copy,
+replaces it and starts it again; settings, database and paired phones stay).
+**Removing:** `sudo pvsapp-macos-$A/install.sh uninstall` (keeps your settings and database).
+
+Everything else in this README applies the same: the settings in `/usr/local/pvsapp/pvsapp.ini`,
+the [everyday commands](#everyday-commands), [Keeping the Mac awake](#keeping-the-mac-awake).
+
+## Build and install it yourself
+
+To build from the source code instead, for example to try changes that aren't released yet:
 
 **1. Get the source code onto the Mac**, into one folder, for example `~/pvs-c`. Either with git
 (part of the Command Line Tools, step 2), in Terminal:
@@ -274,8 +304,8 @@ sudo install -m 644 solar.apk /usr/local/pvsapp/web/solar.apk && rm solar.apk
 ```
 
 **Away from home**, the app reaches the Mac over the internet, through WireGuard built into
-pvsapp: no VPN app, no account, nothing in the cloud. It needs a pvsapp built with Go
-([Install](#install), step 2) and a router that lets one UDP port in. To turn it on:
+pvsapp: no VPN app, no account, nothing in the cloud. It needs the download, or a pvsapp built with Go
+([Build and install it yourself](#build-and-install-it-yourself), step 2), and a router that lets one UDP port in. To turn it on:
 
 1. In `/usr/local/pvsapp/pvsapp.ini`, set `remote_access = 1` (and `http_bind = 0.0.0.0`, the
    default), then `sudo launchctl kickstart -k system/com.pvsapp.collector`. pvsapp listens on
@@ -293,12 +323,11 @@ pvsapp: no VPN app, no account, nothing in the cloud. It needs a pvsapp built wi
 
 A phone keeps one pairing: pairing it with another computer running pvsapp replaces this one
 (the app warns when that happens). How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
-Like the rest of the macOS version, this hasn't been tried on a real Mac yet.
 
 ## Updating to a new version
 
-Get the new source code: `cd ~/pvs-c && git pull` if you used git, or download it again as in
-[Install](#install), step 1. Then:
+The download: see [Install the download](#install-the-download-easiest). Built yourself: get the new source code: `cd ~/pvs-c && git pull` if you used git, or download it again as in
+[Install](#build-and-install-it-yourself), step 1. Then:
 
 ```bash
 cd ~/pvs-c/macos
@@ -324,10 +353,13 @@ updating Go as in step 2 avoids that.
 | Started by hand from Terminal, it can't reach the PVS (`No route to host`) | macOS 15 and newer ask before an app may use the local network. Allow **Terminal** in System Settings → Privacy & Security → Local Network. The background service isn't affected. |
 | Dashboard works on the Mac but not from the phone | `http_bind` must be `0.0.0.0`; see the firewall note in [Opening the dashboard](#opening-the-dashboard). |
 | Gaps in the data | The Mac was asleep: see [Keeping the Mac awake](#keeping-the-mac-awake). |
-| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#install), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
+| *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#build-and-install-it-yourself), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
 | The phone says *Can't reach* away from home | On the dashboard, *System › Away from home*: the port must be forwarded and the address public. The phone must be paired with this Mac (the app's Settings warns if it is paired with another computer). |
 
 ## Removing it
+
+The download: `sudo pvsapp-macos-$(uname -m)/install.sh uninstall` from the folder you
+downloaded it to. Built yourself:
 
 ```bash
 cd ~/pvs-c/macos
@@ -347,8 +379,18 @@ This removes the program and the service. Your settings (`/usr/local/pvsapp/pvsa
 | `Makefile` | Builds `build/pvsapp`, `build/pvs-cli`, `build/test_unit` and `build/web/` with Apple's `cc`; `install` / `uninstall`. With Go it also builds `../remote` (Away from home) into `build/libpvsremote.a`; `make REMOTE=0` leaves it out. |
 | `com.pvsapp.collector.plist` | launchd service: starts at boot, runs as the installing user, restarts after an error, logs to `/usr/local/var/pvsapp/pvsapp.log`. |
 | `pvsapp.ini.example` | Configuration template with macOS paths. |
+| `install.sh` | Part of the download: installs (or updates) the prebuilt pvsapp like `make install` and starts the service; `install.sh uninstall` removes it. |
+| `../.github/workflows/macos.yml` | Builds and tests this version on GitHub's Macs (Apple silicon and Intel) at every change, and packages the downloads for each release. |
 
 The library (`../src`, `../include`), the dashboard (`../web`), `pvs-cli` and the unit tests are
 shared with the other versions. In the library, only `pvs_event_wait` in `src/compat.c` differs on
 macOS: it has no `pthread_condattr_setclock`, so it waits a relative time measured with the
 monotonic clock. How each Windows part was replaced: [docs/PORTING.md](../docs/PORTING.md).
+
+There is no Mac where it was written, so this version is built and tested on GitHub's Macs, for
+Apple silicon and Intel: the build (with Away from home, without warnings), the unit tests, the
+first start without settings, a second copy refused, a clean stop, Away from home's WireGuard
+starting, the log rotation, and the download's `install.sh` with launchd (start as the user,
+restart, update, restart after a crash, uninstall). Those Macs have no PVS and no home router, so
+collecting from a real PVS, the phone app and the router's port forward were tried with the Linux
+and Windows versions, which share that code, not on a Mac.
