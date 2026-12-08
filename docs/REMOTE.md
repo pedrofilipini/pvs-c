@@ -293,7 +293,9 @@ Still open:
 
 * How long a phone may go without connecting before it is flagged on the phone list (the list
   shows the last connection time, but nothing is flagged).
-* NAT-PMP, PCP and IPv6 (see [android/README.md](../android/README.md#not-done-yet)).
+* NAT-PMP, PCP and IPv6.
+
+All three are described, with the rest of the open work, in [TODO.md](../TODO.md).
 
 ## Order of work
 

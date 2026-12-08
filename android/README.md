@@ -290,9 +290,12 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 ## Not done yet
 
-* **Remote access:** no NAT-PMP/PCP or IPv6 yet (UPnP or a manual port forward only).
+* **Away from home:** no NAT-PMP/PCP or IPv6 yet (UPnP or a manual port forward only).
 * **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
   service, so no Google dependency).
+* **More than one home:** a phone keeps one pairing (an idea, not planned).
+
+What each involves, with the rest of the project's open work: [TODO.md](../TODO.md).
 
 The app stays a free download from GitHub: no Google Play listing and no iPhone app, since
 both stores charge developers to publish.

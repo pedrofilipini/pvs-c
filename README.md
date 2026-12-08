@@ -30,7 +30,7 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
 | **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
 | **Away from home** (remote access) | The Solar phone app reaches pvsapp from anywhere through WireGuard built into pvsapp and the app: self-hosted, free, no separate VPN app or account. Turned on in Settings (Windows) or `pvsapp.ini` (Linux, macOS). | [docs/APP.md](docs/APP.md#remote-access) (setup), [docs/REMOTE.md](docs/REMOTE.md) (design) |
-| **To do** | Open work, such as verifying the macOS version on a real Mac. | [TODO.md](TODO.md) |
+| **To do** | All open work in one list: verifying the macOS version on a real Mac, Away from home without UPnP or over IPv6, alert notifications in the phone app, the monthly history import on Linux and macOS, and more. | [TODO.md](TODO.md) |
 
 ## Features
 

@@ -44,8 +44,8 @@ Solar phone app with [Away from home](#your-data-on-the-phone) (when built with 
 | Log file `pvsapp.log` with 5 MB rotation | Messages go to the **systemd journal**: `journalctl -u pvsapp`. The journal rotates by itself. |
 | Crash dumps, "previous run did not stop cleanly" warning | systemd records how the program ended (`systemctl status pvsapp`) and **restarts it** after 10 s. |
 | Restart after saving Settings | `sudo systemctl restart pvsapp` |
-| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. Import it once with the Windows version, then copy that database (see [Moving your database from Windows](#moving-your-existing-database-from-windows)). Months already in the database are shown as usual. |
-| Starting with Windows (Startup shortcut) | `sudo systemctl enable pvsapp` starts it at every boot. |
+| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. (On the [to-do list](../TODO.md#monthly-history-import-on-linux-and-macos).) Import it once with the Windows version, then copy that database (see [Moving your database from Windows](#moving-your-existing-database-from-windows)). Months already in the database are shown as usual. |
+| Start with Windows (box in Settings) | `sudo systemctl enable pvsapp` starts it at every boot. |
 
 ## Requirements
 

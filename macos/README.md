@@ -23,7 +23,7 @@ computer on the same network.
 |---|---|---|---|
 | Runs on | Your Windows 10/11 PC | A Linux server or Raspberry Pi | A Mac that stays on |
 | You manage it | With the mouse: window, tray icon, Settings | Over SSH: one config file, `systemctl` | In Terminal: one config file, `launchctl` |
-| Starts | When you open it (or at login) | By itself at every boot | By itself at every boot, before anyone logs in |
+| Starts | When you open it, or when you sign in (**Start with Windows**) | By itself at every boot | By itself at every boot, before anyone logs in |
 | Dashboard | http://localhost:8080/ | http://*server*:8080/ | http://localhost:8080/ on the Mac, http://*mac*:8080/ from other devices |
 
 ## What is the same, and what was left out
@@ -43,7 +43,7 @@ phone app with [Away from home](#your-data-on-the-phone) (when built with Go), a
 | Settings window, "Find automatically" | Edit `/usr/local/pvsapp/pvsapp.ini`, then restart. Find the PVS's address in your router's device list. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
 | Log file with 5 MB rotation | Kept: the log is `/usr/local/var/pvsapp/pvsapp.log`. At 5 MB it becomes `pvsapp.log.1`, replacing the previous one. |
 | Crash dumps, "previous run did not stop cleanly" warning | launchd **restarts it** 10 s after it stops with an error. |
-| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. Import it once with the Windows version, then copy that database (see [Moving an existing database](#moving-an-existing-database)). |
+| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. (On the [to-do list](../TODO.md#monthly-history-import-on-linux-and-macos).) Import it once with the Windows version, then copy that database (see [Moving an existing database](#moving-an-existing-database)). |
 
 ## Requirements
 
