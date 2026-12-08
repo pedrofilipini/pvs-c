@@ -339,12 +339,12 @@ Versions: Android Gradle Plugin 8.13, Gradle 8.14.3, Kotlin 2.2, Jetpack Compose
 compile and target SDK 36, minimum SDK 26 (Android 8.0). No libraries beyond AndroidX, Compose
 and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use remote access).
 
-## Not done yet
+## Untested, and ideas
 
-* **Away from home over IPv6** is built but hasn't been tried over a real IPv6 connection yet.
+* **Away from home over IPv6** is built but untested over a real IPv6 connection.
 * **More than one home:** a phone keeps one pairing (an idea, not planned).
 
-What each involves, with the rest of the project's open work: [TODO.md](../TODO.md).
+What was and wasn't tested, for the whole project: [UNTESTED.md](../UNTESTED.md).
 
 The app stays a free download from GitHub: no Google Play listing and no iPhone app, since
 both stores charge developers to publish.

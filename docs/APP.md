@@ -423,7 +423,7 @@ says this copy was built without remote access. To turn it on:
    the provider shares the IPv4 address (CGNAT), from phones whose mobile network has IPv6;
    pvsapp asks the router's IPv6 firewall to let the port in (UPnP `WANIPv6FirewallControl`).
    If the router can't be asked, allow UDP 51820 to this computer in its IPv6 firewall.
-   (Not yet tried over a real IPv6 connection: [TODO.md](../TODO.md).)
+   (Untested over a real IPv6 connection: [UNTESTED.md](../UNTESTED.md).)
    On Windows, the firewall must also let pvsapp in (see *Windows Firewall* below).
 2. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
    the home's public address. If it warns that the address is not public, the internet provider

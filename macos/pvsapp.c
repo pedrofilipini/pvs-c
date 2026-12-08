@@ -52,6 +52,10 @@
 #include "httpd.h"
 #include "compat.h"
 
+#ifndef PVSAPP_VERSION
+#define PVSAPP_VERSION "0.4.2"   /* set by the Makefile (VERSION) */
+#endif
+
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -1701,7 +1705,7 @@ int main(int argc, char **argv)
                    "Minimal headless collector for a SunStrong PVS, with a web dashboard. See README.md.\n", argv[0]);
             return 0;
         }
-        if (!strcmp(argv[i], "--version")) { printf("pvsapp for macOS (libpvs %s)\n", PVS_VERSION); return 0; }
+        if (!strcmp(argv[i], "--version")) { printf("pvsapp %s for macOS (libpvs %s)\n", PVSAPP_VERSION, PVS_VERSION); return 0; }
         snprintf(cfg, sizeof cfg, "%s", argv[i]);
     }
     {   /* full path in the log, whichever folder it was started from */
@@ -1730,7 +1734,7 @@ int main(int argc, char **argv)
         return fail(3, "pvsapp is already running with database %s; this copy is exiting.", CFG.database);
 
     LOG_INFO("========================================");
-    LOG_INFO("PVS APP for macOS (libpvs %s)", PVS_VERSION);
+    LOG_INFO("PVS APP %s for macOS (libpvs %s)", PVSAPP_VERSION, PVS_VERSION);
     LOG_INFO("Config:   %s", cfg);
     LOG_INFO("PVS:      %s", CFG.host[0] ? CFG.host : "(not set: looking for it on the local network)");
     LOG_INFO("Database: %s", CFG.database);

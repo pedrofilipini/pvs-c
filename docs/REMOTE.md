@@ -38,7 +38,7 @@ done differently say so.
   already brackets them (`[addr]:port`). WireGuard listens on IPv4 and IPv6. With `remote_upnp`
   pvsapp asks the router's UPnP `WANIPv6FirewallControl` for a pinhole (`AddPinhole`, renewed
   with `UpdatePinhole`). Tested with unit tests and a tunnel over `::1`; not yet over a real
-  IPv6 connection ([TODO.md](../TODO.md)).
+  IPv6 connection ([UNTESTED.md](../UNTESTED.md)).
 * **Phones without IPv4** (app 0.5.2, `android/.../data/Online.kt`): some carriers (T-Mobile and
   its MVNOs) at times give the phone a mobile connection with only IPv6, while the 4G icon shows
   and the browser works. An IPv4-only home is then unreachable (`sendmsg: network is
@@ -317,8 +317,8 @@ Settled:
 * **Flagging phones that stopped connecting:** after 30 days, with a note suggesting *Remove*.
 * **NAT-PMP, PCP and IPv6:** built (see [As built](#as-built)).
 
-Still open: trying IPv6 over a real IPv6 connection. Described, with the rest of the open
-work, in [TODO.md](../TODO.md).
+Untested: IPv6 over a real IPv6 connection. Described, with everything else untested, in
+[UNTESTED.md](../UNTESTED.md).
 
 ## Order of work
 
@@ -335,4 +335,4 @@ The plan, with what happened to each step:
    detection done (in Go, no miniupnpc); a DDNS update URL not done (use the router's own dynamic DNS and
    `remote_address`).
 6. **Windows and macOS:** Windows done (in the download, with the Windows Firewall button);
-   macOS written but not yet compiled (see [TODO.md](../TODO.md)).
+   macOS done, tested on GitHub's Macs without a PVS (see [UNTESTED.md](../UNTESTED.md)).

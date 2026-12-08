@@ -14,6 +14,10 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -I../include -I../src -pthread
 LDLIBS   = -lcurl -lsqlite3 -lm -pthread
 
+# pvsapp's version: the same as the Linux version's (../linux/Makefile); the Windows app's is
+# in ../windows/app/pvsapp.rc
+VERSION  = 0.4.2
+
 B        = build
 PREFIX  ?= /usr/local/pvsapp
 DATADIR ?= /usr/local/var/pvsapp
@@ -59,8 +63,8 @@ endif
 $(B)/libpvsremote.a: $(wildcard ../remote/*/*.go) ../remote/go.mod ../remote/go.sum | $(B)
 	cd ../remote && CGO_ENABLED=1 $(GO) build -buildmode=c-archive -trimpath -ldflags="-s -w" -o $(abspath $@) ./capi
 
-$(B)/pvsapp: pvsapp.c httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc ../src/pvsapp_refind.inc $(REMOTE_LIB)
-	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) $(LDLIBS) -o $@
+$(B)/pvsapp: pvsapp.c Makefile httpd.c ../src/pvsapp_mdns.c ../src/pvsapp_mdns.h ../src/pvsapp_mobile.inc ../src/pvsapp_panels.inc $(B)/libpvs.a $(HEADERS) ../src/pvsapp_remote.inc ../src/pvsapp_refind.inc $(REMOTE_LIB)
+	$(CC) $(CFLAGS) $(REMOTE_CFLAGS) -DPVSAPP_VERSION='"$(VERSION)"' pvsapp.c httpd.c ../src/pvsapp_mdns.c $(B)/libpvs.a $(REMOTE_LIBS) $(LDLIBS) -o $@
 
 $(B)/pvs-cli: ../examples/pvs_cli.c $(B)/libpvs.a
 	$(CC) $(CFLAGS) $< $(B)/libpvs.a $(LDLIBS) -o $@
@@ -95,7 +99,7 @@ install: all
 	chmod 644 $(PLIST)
 	@echo
 	@echo "Installed in $(PREFIX); the service will run as $(RUN_USER). Next:"
-	@echo "  1. set host (the PVS address) in $(PREFIX)/pvsapp.ini"
+	@echo "  1. optional: settings in $(PREFIX)/pvsapp.ini (with host empty, pvsapp finds the PVS itself)"
 	@echo "  2. sudo launchctl bootstrap system $(PLIST)"
 	@echo "  3. tail -f $(DATADIR)/pvsapp.log        (follow the log)"
 

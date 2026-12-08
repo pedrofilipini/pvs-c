@@ -20,7 +20,8 @@
 #
 # Give the PVS, and the computer running pvsapp, a fixed address in your router
 # (a "DHCP reservation", also called "reserved IP" or "static lease"). If the
-# router hands the PVS a new address, collection stops until host is changed;
+# router hands the PVS a new address, pvsapp finds it again, but only after a
+# few minutes without data;
 # phones and the router's port forward for remote access use this computer's.
 host =
 
