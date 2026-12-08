@@ -1,0 +1,20 @@
+# pvsapp with Docker Compose:  docker compose -f docker/compose.yaml up -d
+# (or copy this file alone into a folder of its own and run "docker compose up -d" there)
+services:
+  pvsapp:
+    image: ghcr.io/pedrofilipini/pvs-c:latest
+    # to build it from this source instead of downloading it:
+    # build: { context: .., dockerfile: docker/Dockerfile }
+    container_name: pvsapp
+    # the host's network: pvsapp finds the PVS and announces itself to the phone app on the
+    # local network, and asks the router to forward Away from home's port
+    network_mode: host
+    environment:
+      TZ: America/Los_Angeles   # your time zone: days and months are counted in it
+    volumes:
+      - pvsapp-data:/data       # settings (pvsapp.ini), database, Away from home key
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  pvsapp-data:

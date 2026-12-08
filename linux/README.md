@@ -11,7 +11,8 @@ own screen, because it doesn't have one.
 > Looking for the app with a window, tray icon and Settings window? That is the
 > [Windows version](../windows/README.md); for a Mac, the [macOS version](../macos/README.md). All
 > versions collect the same data into the same
-> database format and show the same dashboard.
+> database format and show the same dashboard. Already running containers on the server? This
+> version also comes as a [Docker image](../docker/README.md).
 
 ## Which version should I use?
 

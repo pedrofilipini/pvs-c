@@ -10,7 +10,9 @@ API, written in C. There are three versions of the collector app:
 | **Minimal macOS version** | A **Mac that stays on** (for example a Mac mini). No window or menu-bar icon: it runs in the background as a launchd service, collects 24/7 and serves the dashboard. Written but **not yet tested on a real Mac**. | [macos/](macos/README.md) |
 
 All three collect the same data into the same database format (a database can be copied between
-them) and serve the same dashboard. Everything else in this folder is shared by all three.
+them) and serve the same dashboard. Everything else in this folder is shared by all three. The
+Linux version also comes as a **Docker image**, for a Linux server that already runs Docker
+([docker/](docker/README.md)).
 
 > **Downloads, ready to use:**
 >
@@ -20,6 +22,7 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 >   [pvsapp-linux-arm64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-arm64.deb)
 >   for a Raspberry Pi, [pvsapp-linux-amd64.deb](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-linux-amd64.deb)
 >   for a PC or server. Step-by-step help: [Install the package](linux/README.md#install-the-package-easiest).
+> * **Docker** (Linux, 64-bit): `ghcr.io/pedrofilipini/pvs-c`. Step-by-step help: [pvsapp with Docker](docker/README.md).
 > * **Android phone app:** [solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)
 >   (open this link on the phone). Step-by-step help: [Install](android/README.md#install).
 >
@@ -86,7 +89,8 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 * **Linux version:** Linux with systemd. Nothing to build with the
   [package](linux/README.md#install-the-package-easiest) (Debian 12+, Ubuntu 22.04+, Raspberry Pi
   OS 12+, 64-bit). To build: `gcc`, `make`, libcurl and SQLite development files (see
-  [linux/README.md](linux/README.md#build-and-install-it-yourself)).
+  [linux/README.md](linux/README.md#build-and-install-it-yourself)). Or, as a container: Docker
+  on 64-bit Linux, with the host's network ([docker/README.md](docker/README.md)).
 * **macOS version:** a Mac that doesn't sleep. To build: Apple's Command Line Tools
   (`xcode-select --install`); see [macos/README.md](macos/README.md).
 * **Away from home, when you build it yourself:** [Go](https://go.dev/dl/) 1.26 or newer, on
@@ -171,6 +175,16 @@ Then open http://*server*:8080/ (http://pi.local:8080/, say). Step-by-step help:
 get the source (git clone or copy over SSH), install the build tools and, for Away from home,
 Go, then `make`, `sudo make install` and `sudo systemctl enable --now pvsapp`.
 
+**Docker (a Linux server that already runs Docker):** set your time zone and run:
+
+```bash
+docker run -d --name pvsapp --network host --restart unless-stopped \
+  -e TZ=America/Los_Angeles -v pvsapp-data:/data ghcr.io/pedrofilipini/pvs-c:latest
+```
+
+It finds the PVS by itself; the dashboard is at http://*server*:8080/. Step-by-step help and
+Compose: [pvsapp with Docker](docker/README.md).
+
 **macOS:** follow [macos/README.md](macos/README.md): get the source on the Mac, install the
 Command Line Tools and, for Away from home, Go, then `make`, `sudo make install`, and start the
 launchd service.
@@ -253,6 +267,12 @@ linux/                 MINIMAL LINUX VERSION (headless server) -> linux/README.m
   pvsapp.service         systemd service
   pvsapp.ini.example     configuration template with Linux defaults
   deb/                   Debian package: make deb, build-release.sh (release build in Ubuntu 22.04)
+
+docker/                THE LINUX VERSION IN A CONTAINER      -> docker/README.md
+  Dockerfile             builds pvsapp (with Go) and the small image that runs it
+  entrypoint.sh          makes /data/pvsapp.ini the first time, starts pvsapp
+  compose.yaml           the same for Docker Compose
+.github/workflows/docker.yml   publishes the image (ghcr.io/pedrofilipini/pvs-c) for each release
 
 macos/                 MINIMAL MACOS VERSION (background)     -> macos/README.md
   http_curl.c            network transport (as linux/, with macOS socket options)

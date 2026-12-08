@@ -1,0 +1,10 @@
+# What "docker build -f docker/Dockerfile ." doesn't need to send to Docker
+.git
+android
+windows
+macos
+docs
+**/build
+*.apk
+*.db
+*.db-*
