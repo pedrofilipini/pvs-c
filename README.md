@@ -45,11 +45,12 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   failed microinverter is invisible to it. libpvs also reads the PVS's full device list, which
   includes every commissioned inverter, and pvsapp cross-checks panel totals against the
   production meter.
-* **Windows: easy setup.** Double-click, click *Find automatically*, then *Save*. It runs quietly
+* **Windows: easy setup.** Double-click, click *Find automatically*, then *Save*, and choose
+  whether it starts with Windows. It runs quietly
   in the tray, with a window that shows solar power now, today's production, home use, grid and
   panels at a glance.
 * **Linux: unattended.** Starts at boot, restarts itself if it ever stops, logs to the systemd
-  journal, and uses about 22 MB of memory on a Raspberry Pi. The macOS version works the same
+  journal, and uses about 37 MB of memory and under 1% of one CPU core on a Raspberry Pi 4. The macOS version works the same
   way with launchd.
 * **Bounded database size.** Per-second live data older than 30 days is compacted to two
   readings per minute, keeping energy totals exact.

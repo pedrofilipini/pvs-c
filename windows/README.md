@@ -21,7 +21,7 @@ There are two ways to get it: **download it ready to use** (easiest, about a min
 You don't need to install anything else.
 
 1. **Download:** [pvsapp-windows-x64.zip](https://github.com/pedrofilipini/pvs-c/releases/latest/download/pvsapp-windows-x64.zip)
-   (about 270 KB).
+   (about 5 MB).
    If your browser says the file *isn't commonly downloaded*, choose **Keep**. In Microsoft
    Edge: point at the download, click the **…** (three dots) button, then **Keep**.
 2. **Unzip it:** open your Downloads folder, right-click `pvsapp-windows-x64.zip`, choose
@@ -37,6 +37,10 @@ You don't need to install anything else.
    instead: you get the same program, made on your own computer from the source code.
 5. **Connect to your PVS:** the Settings window opens. Click **Find automatically** (or type
    your PVS's IP address), then click **Save and restart**.
+   pvsapp then asks whether it should **start with Windows**. pvsapp collects only while it
+   runs, so **Yes** is usually what you want: it then starts in the tray every time you sign in.
+   You can change this later with the **Start with Windows** box at the bottom of Settings
+   ([details](../docs/APP.md#start-with-windows)).
 6. **See your solar data:** click **Open dashboard**, or open http://localhost:8080/ in your
    browser.
 
@@ -160,7 +164,8 @@ bookmarks that open the dashboard use this computer's address.
 ## Run a copy you built
 
 Double-click `windows\build\pvsapp.exe`. On the first start the Settings window opens: click
-**Find automatically**, then **Save and restart**. The dashboard is at http://localhost:8080/.
+**Find automatically**, then **Save and restart**, and answer whether it should start with
+Windows. The dashboard is at http://localhost:8080/
 
 To stop pvsapp cleanly and start the freshly built copy in the tray (for example after a rebuild):
 

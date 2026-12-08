@@ -116,3 +116,12 @@ remote_upnp = 1
 # Optional: the home's public address or a dynamic-DNS name that always points
 # at it. Empty = use the address the router reports.
 remote_address =
+
+# ---------------------------------------------------------------------------
+# Start with Windows
+# ---------------------------------------------------------------------------
+
+# 1 = start pvsapp in the tray when you sign in to Windows; 0 = don't.
+# Empty = not chosen yet: pvsapp asks once. Also the "Start with Windows" box
+# at the bottom of Settings.
+start_with_windows =

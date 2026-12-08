@@ -32,7 +32,7 @@ goto pvsapp
 :noremote
 echo Go not found: building pvsapp without remote access
 :pvsapp
-gcc %CFLAGS% app\pvsapp.c ..\src\pvsapp_mdns.c app\sqlite_dyn.c app\httpd.c app\tray.c app\settings.c app\firewall.c build\pvsapp_res.o build\libpvs.a %REMOTE% -lwinhttp -lws2_32 -lshell32 -luser32 -lgdi32 -lcomctl32 -liphlpapi -lmsimg32 -lole32 -loleaut32 -luuid -static -o build\pvsapp.exe || exit /b 1
+gcc %CFLAGS% app\pvsapp.c ..\src\pvsapp_mdns.c app\sqlite_dyn.c app\httpd.c app\tray.c app\settings.c app\firewall.c build\pvsapp_res.o build\libpvs.a %REMOTE% -lwinhttp -lws2_32 -lshell32 -luser32 -lgdi32 -lcomctl32 -liphlpapi -lmsimg32 -lole32 -loleaut32 -luuid -ladvapi32 -static -o build\pvsapp.exe || exit /b 1
 if not exist build\web mkdir build\web
 rem the dashboard is shared with the Linux version (..\web)
 copy /y ..\web\* build\web\ >nul

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* pvsapp - SunStrong PVS collector + local web dashboard, built on libpvs.
  *
- *   pvsapp.exe [--console] [config.ini]
+ *   pvsapp.exe [--console | --tray] [config.ini]
  *
  * What it does
  *   1. Connects to the PVS (libpvs: pvs_setup / pvs_probe).
@@ -21,7 +21,8 @@
  *      today's production, home, grid and panels, plus a tray icon (tray.c), and
  *      a Settings window that edits pvsapp.ini, finds the PVS on the network and
  *      restarts the app (settings.c, restart_now). With no PVS address yet it
- *      waits for Settings. Started from a terminal: logs there.
+ *      waits for Settings. Started from a terminal: logs there. --tray (used by
+ *      Start with Windows, settings.c) starts in the tray without showing the window.
  *   7. Rotates the log file at LOG_MAX_BYTES (pvsapp.log -> pvsapp.log.1).
  *   8. Imports SunStrong's monthly CSV export from history_dir (import_history)
  *      for the dashboard's History tab (/api/energy/monthly).
@@ -37,6 +38,7 @@
 #include "httpd.h"
 #include "sqlite_dyn.h"
 #include "tray.h"
+#include "settings.h"
 #include "firewall.h"
 
 #include <ctype.h>
@@ -59,10 +61,11 @@ typedef struct {
     int  compact_after_days; /* live_data older than this is reduced to first/last reading per minute; 0 = never */
     int  remote_access, remote_port, remote_upnp; /* WireGuard for the phone app, src/pvsapp_remote.inc */
     char remote_address[128];
+    char start_with_windows[8]; /* "1" / "0", "" = not chosen yet (settings.c) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "" };
 
 static char *trim(char *s)
 {
@@ -95,7 +98,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(history_dir) S(remote_address)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(history_dir) S(remote_address) S(start_with_windows)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp)
 #undef S
@@ -1919,6 +1922,16 @@ int settings_remote_built = 1;      /* settings.h: the Away from home tab */
 int settings_remote_built = 0;
 #endif
 
+/* asks "Start pvsapp when you sign in?" once, for a pvsapp.ini that has no answer yet */
+static DWORD WINAPI ask_startup_thread(LPVOID unused)
+{
+    (void)unused;
+    HWND w = FindWindowA(TRAY_WINDOW_CLASS, NULL);
+    int yes = settings_ask_startup(w && IsWindowVisible(w) ? w : NULL);
+    LOG_INFO("Start with Windows: %s (change it in Settings)", yes ? "on" : "off");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     /* started as administrator by the "Allow through Windows Firewall" button (firewall.c):
@@ -1940,10 +1953,11 @@ int main(int argc, char **argv)
     if (sl) *sl = 0;
     /* arguments: [--console] [path\to\pvsapp.ini]
      * (--restarted <pid> is added by restart_now: wait for the old copy to exit) */
-    int force_console = 0, test_crash = 0;
+    int force_console = 0, test_crash = 0, start_tray = 0;
     snprintf(cfg, sizeof cfg, "%s\\pvsapp.ini", exe_dir);
     for (int i = 1; i < argc; i++) {
         if (!_stricmp(argv[i], "--console")) force_console = 1;
+        else if (!_stricmp(argv[i], "--tray")) start_tray = 1;   /* Start with Windows */
         else if (!_stricmp(argv[i], "--test-crash")) test_crash = 1;
         else if (!_stricmp(argv[i], "--restarted") && i + 1 < argc) {
             HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)strtoul(argv[++i], NULL, 10));
@@ -2007,7 +2021,7 @@ int main(int argc, char **argv)
         if (m && GetLastError() == ERROR_ALREADY_EXISTS) {
             /* bring the running copy's window to the front, if it has one */
             HWND w = FindWindowA(TRAY_WINDOW_CLASS, NULL);
-            if (w) {
+            if (w && !start_tray) {     /* not at sign-in: a second copy started by hand */
                 DWORD pid = 0;
                 GetWindowThreadProcessId(w, &pid);
                 AllowSetForegroundWindow(pid);
@@ -2033,11 +2047,21 @@ int main(int argc, char **argv)
         snprintf(example, sizeof example, "%s\\pvsapp.ini.example", exe_dir);
         tray_opts to = { "Solar collector", url, CFG.log_file, cfg,
                          GetFileAttributesA(example) != INVALID_FILE_ATTRIBUTES ? example : NULL,
-                         hidden,
+                         hidden || start_tray,
                          CFG.host[0] ? NULL : "Welcome! Enter your PVS's address, or click Find automatically. "
                                               "Then click Save and restart.",
                          shutdown_now, restart_now, app_snapshot };
         if (tray_start(&to)) g_gui = 0;   /* no window: keep running, log file only */
+        /* Start with Windows: keep the registry in step with pvsapp.ini (follows a moved
+         * folder), or ask once if it was never chosen. A first run asks when Settings is
+         * saved instead (settings.c). */
+        if (g_gui && have_cfg) {
+            if (CFG.start_with_windows[0]) settings_apply_startup(cfg, CFG.start_with_windows);
+            else if (CFG.host[0]) {
+                HANDLE t = CreateThread(NULL, 0, ask_startup_thread, NULL, 0, NULL);
+                if (t) CloseHandle(t);
+            }
+        }
     }
 
     LOG_INFO("========================================");

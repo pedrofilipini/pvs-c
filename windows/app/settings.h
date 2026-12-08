@@ -33,4 +33,15 @@ void settings_show(HWND owner, const char *note);
 /* Keyboard navigation (Tab, Enter, Esc) for the window; call from the message loop. */
 int settings_dialog_message(MSG *m);
 
+/* Start with Windows (pvsapp.ini: start_with_windows = 1 / 0; empty = not chosen yet).
+ * The choice is carried out with a value "pvsapp" under HKCU\...\CurrentVersion\Run that
+ * starts this pvsapp.exe in the tray (--tray) with `ini_path`; no admin rights needed.
+ * settings_apply_startup makes the registry match `choice` ("1" adds or updates the value,
+ * so moving the folder is followed on the next start; "0" removes it if it starts this
+ * pvsapp.exe; "" changes nothing). settings_ask_startup asks the user once, saves the answer
+ * in pvsapp.ini (settings_init's ini_path), applies it, and returns 1 (yes) or 0 (no). The
+ * Settings window asks the same when it is saved for the first time without a choice. */
+void settings_apply_startup(const char *ini_path, const char *choice);
+int  settings_ask_startup(HWND owner);
+
 #endif

@@ -19,10 +19,10 @@ own screen, because it doesn't have one.
 |---|---|---|
 | Runs on | Your Windows 10/11 PC | A Linux server or Raspberry Pi, usually without a screen |
 | You manage it | With the mouse: window, tray icon, Settings | Over SSH: one config file and a few `systemctl` commands |
-| Starts | When you open it (or at login, with a shortcut) | By itself at every boot, restarted automatically if it ever stops |
+| Starts | When you open it, or when you sign in to Windows (**Start with Windows** in Settings) | By itself at every boot, restarted automatically if it ever stops |
 | Collects while your PC is off | No | **Yes**: that's what it's for |
 | Dashboard | http://localhost:8080/ on the PC | http://*server*:8080/ from any device on your network |
-| Size | One 0.5 MB program, nothing to install | One 0.5 MB program; about 22 MB of memory and 0.3% of one CPU core while running |
+| Size | One program of about 12.5 MB (with Away from home built in), nothing to install | One program of about 12.5 MB with Away from home built in (about 0.5 MB without Go); about 37 MB of memory and under 1% of one CPU core on a Raspberry Pi 4 while running |
 
 Use the Linux version when you want collection to keep running 24/7 without leaving a PC on.
 

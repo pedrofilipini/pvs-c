@@ -27,7 +27,7 @@ Since the split the project has one folder per version: `windows/` (`http_win.c`
 | 5. Collector main | `linux/pvsapp.c`, derived from `windows/app/pvsapp.c`: folder from `/proc/self/exe`, single instance by `flock` on `<database>.lock`, `SIGTERM`/`SIGINT` taken by `sigwait` in `main` and then the clean stop. **Left out:** log file and rotation (standard error → systemd journal), crash logging and the unclean-stop check (systemd records the exit and restarts), self-restart, window/terminal modes, and the monthly CSV import |
 | 6. Desktop integration | not included: no tray or Settings; edit `pvsapp.ini` and `systemctl restart pvsapp` |
 | 7. Build | `linux/Makefile` (`make`, `make test`, `sudo make install`/`uninstall`), `linux/pvsapp.service` |
-| 8. Verification | done on the Pi against a copy of the Windows database: `test_unit` 53/53; every API endpoint identical to the Windows app apart from poll timestamps (daily, monthly and panel energy byte-for-byte equal); a second copy refuses to start (exit 3); clean stop on `SIGTERM`; about 22 MB of memory and 0.3% of one CPU core |
+| 8. Verification | done on the Pi against a copy of the Windows database: `test_unit` 53/53; every API endpoint identical to the Windows app apart from poll timestamps (daily, monthly and panel energy byte-for-byte equal); a second copy refuses to start (exit 3); clean stop on `SIGTERM`; about 22 MB of memory and 0.3% of one CPU core (then; with Away from home and the phone app added since, about 37 MB and under 1%) |
 
 ### What the macOS version changes
 

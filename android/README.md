@@ -104,7 +104,7 @@ works.
 
 1. **On your phone**, open this link in the browser (Chrome, for example):
    **[solar.apk](https://github.com/pedrofilipini/pvs-c/releases/latest/download/solar.apk)**
-   (about 17 MB).
+   (about 18 MB).
    If the browser says the file *may be harmful*, tap **Download anyway**.
 2. **Open the downloaded file:** tap **Open** in the message at the bottom of the screen, or find
    `solar.apk` in your notifications or in the **Files** app, under *Downloads*.

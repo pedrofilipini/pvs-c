@@ -19,9 +19,9 @@
 #define WM_FW_CHECKED  (WM_APP + 21)   /* lParam = malloc'd fw_status */
 #define WM_FW_FIXED    (WM_APP + 22)   /* wParam = result, lParam = malloc'd message */
 
-enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_HINT = 300 };
+enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP, ID_HINT = 300 };
 enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -67,6 +67,8 @@ static field F[] = {
       "dashboard (System tab > Away from home > Add a phone) while it is on your home Wi-Fi. "
       "This also lets phones on your network open the dashboard, which pairing needs. The "
       "router's forward points at this computer's address: reserve it in the router first.", K_AWAY, P_AWAY, 0, 0 },
+    /* a checkbox in the footer, on every tab; "" = not chosen yet (asked once) */
+    { "start_with_windows", "", NULL, NULL, K_START, -1, 0, 0 },
 };
 #define NF ((int)(sizeof F / sizeof F[0]))
 
@@ -75,8 +77,8 @@ static HWND g_w, g_owner, g_tabs, g_status, g_btn_find, g_btn_test, g_btn_save, 
 static int g_fw_kind, g_fw_busy;               /* colour of the firewall line; a check or fix is running */
 static HFONT g_font, g_font_bold, g_font_mono;
 static int g_dpi = 96, g_busy, g_status_kind;     /* 0 neutral, 1 good, 2 problem */
-static char g_bind_orig[64];
-static int g_footer_y;
+static char g_bind_orig[64], g_start_orig[8];   /* as read; g_start_orig "" = never chosen */
+static int g_footer_y, g_start_touched;          /* the user clicked Start with Windows */
 static HBRUSH g_br_footer;
 static struct { HWND h; int page; } g_ctl[96];
 static int g_nctl;
@@ -408,6 +410,67 @@ static void start_check(int find)
     else { free(j); set_busy(0); set_status(2, "Could not start the check."); }
 }
 
+/* ------------------------------------------------------------------ */
+/* Start with Windows: a value under HKCU\...\Run (no admin rights)    */
+/* ------------------------------------------------------------------ */
+#define RUN_KEY   "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define RUN_VALUE "pvsapp"
+
+/* case-insensitive "does `hay` contain `needle`" */
+static int contains_i(const char *hay, const char *needle)
+{
+    size_t n = strlen(needle);
+    if (!n) return 0;
+    for (; *hay; hay++) if (!_strnicmp(hay, needle, n)) return 1;
+    return 0;
+}
+
+void settings_apply_startup(const char *ini_path, const char *choice)
+{
+    if (!choice || (strcmp(choice, "1") && strcmp(choice, "0"))) return;
+    char exe[MAX_PATH], ini[MAX_PATH], cmd[3 * MAX_PATH + 32];
+    if (!GetModuleFileNameA(NULL, exe, sizeof exe)) return;
+    if (!GetFullPathNameA(ini_path, sizeof ini, ini, NULL)) snprintf(ini, sizeof ini, "%s", ini_path);
+    HKEY k;
+    if (RegCreateKeyExA(HKEY_CURRENT_USER, RUN_KEY, 0, NULL, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &k, NULL))
+        return;
+    if (!strcmp(choice, "1")) {
+        snprintf(cmd, sizeof cmd, "\"%s\" --tray \"%s\"", exe, ini);
+        char cur[sizeof cmd] = "";
+        DWORD n = sizeof cur - 1, type = 0;
+        if (RegQueryValueExA(k, RUN_VALUE, NULL, &type, (BYTE *)cur, &n) || strcmp(cur, cmd))
+            RegSetValueExA(k, RUN_VALUE, 0, REG_SZ, (const BYTE *)cmd, (DWORD)strlen(cmd) + 1);
+    } else {                          /* remove it, but only if it starts this copy */
+        char cur[3 * MAX_PATH + 32] = "";
+        DWORD n = sizeof cur - 1, type = 0;
+        if (!RegQueryValueExA(k, RUN_VALUE, NULL, &type, (BYTE *)cur, &n) && contains_i(cur, exe))
+            RegDeleteValueA(k, RUN_VALUE);
+    }
+    RegCloseKey(k);
+}
+
+static int ask_startup(HWND owner)
+{
+    return MessageBoxA(owner,
+        "Start pvsapp automatically when you sign in to Windows?\n\n"
+        "pvsapp collects your solar data only while it is running. With Yes, it starts in the "
+        "tray every time you sign in, so no data is missed.\n\n"
+        "You can change this at any time with the \"Start with Windows\" box at the bottom of "
+        "Settings.",
+        "pvsapp", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | (owner ? 0 : MB_TOPMOST)) == IDYES;
+}
+
+int settings_ask_startup(HWND owner)
+{
+    int yes = ask_startup(owner);
+    char vals[NF][1024];
+    read_ini(g_o.ini_path, vals);
+    snprintf(vals[fld("start_with_windows") - F], 1024, "%s", yes ? "1" : "0");
+    write_ini(vals);
+    settings_apply_startup(g_o.ini_path, yes ? "1" : "0");
+    return yes;
+}
+
 static void save(void)
 {
     char vals[NF][1024];
@@ -415,6 +478,11 @@ static void save(void)
         field *f = &F[i];
         if (f->kind == K_AWAY) {
             snprintf(vals[i], 1024, "%s", IsDlgButtonChecked(g_w, ID_AWAY) == BST_CHECKED ? "1" : "0");
+            continue;
+        }
+        if (f->kind == K_START) {     /* "" until the user chose: then asked below */
+            snprintf(vals[i], 1024, "%s", g_start_touched || g_start_orig[0]
+                     ? (IsDlgButtonChecked(g_w, ID_STARTUP) == BST_CHECKED ? "1" : "0") : "");
             continue;
         }
         if (f->kind == K_BIND) {
@@ -444,12 +512,17 @@ static void save(void)
         SetFocus(F[4].edit);
         return;
     }
+    field *st = fld("start_with_windows");
+    char *start = vals[st - F];
+    if (!start[0])                    /* never chosen (the first setup): ask now, once */
+        snprintf(start, 1024, "%s", ask_startup(g_w) ? "1" : "0");
     if (write_ini(vals)) {
         char m[MAX_PATH + 120];
         snprintf(m, sizeof m, "Could not write the settings file:\n%s\n\nIs the folder read-only?", g_o.ini_path);
         MessageBoxA(g_w, m, "Settings", MB_OK | MB_ICONERROR);
         return;
     }
+    settings_apply_startup(g_o.ini_path, start);
     DestroyWindow(g_w);
     if (g_o.on_saved) g_o.on_saved();
 }
@@ -461,6 +534,8 @@ static void build(HWND w, const char *note)
     char vals[NF][1024];
     read_ini(g_o.ini_path, vals);
     snprintf(g_bind_orig, sizeof g_bind_orig, "%s", vals[5]);
+    snprintf(g_start_orig, sizeof g_start_orig, "%s", vals[fld("start_with_windows") - F]);
+    g_start_touched = 0;
 
     int y0 = 12;
     if (note && *note) {
@@ -473,6 +548,7 @@ static void build(HWND w, const char *note)
 
     for (int i = 0; i < NF; i++) {
         field *f = &F[i];
+        if (f->kind == K_START) continue;      /* in the footer, below */
         int y = page_y[f->page];
         if (f->kind == K_AWAY) {
             add("BUTTON", "Let the Solar phone app reach this computer when I'm away from home",
@@ -555,6 +631,8 @@ static void build(HWND w, const char *note)
     g_footer_y = S(by - 14);
     g_btn_save = add("BUTTON", "Save and restart", WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 300, by, 140, 32, ID_SAVE, -1, NULL);
     add("BUTTON", "Cancel", WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 448, by, 92, 32, ID_CANCEL, -1, NULL);
+    add("BUTTON", "Start with Windows", WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 22, by + 4, 220, 24, ID_STARTUP, -1, NULL);
+    CheckDlgButton(w, ID_STARTUP, !strcmp(g_start_orig, "1") ? BST_CHECKED : BST_UNCHECKED);
 
     RECT r = { 0, 0, S(560), S(by + 32 + 18) };
     AdjustWindowRectEx(&r, GetWindowLongA(w, GWL_STYLE), FALSE, GetWindowLongA(w, GWL_EXSTYLE));
@@ -579,6 +657,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         case ID_AWAY:                 /* pairing a phone needs the dashboard on the network */
             if (IsDlgButtonChecked(h, ID_AWAY) == BST_CHECKED) CheckDlgButton(h, ID_BIND, BST_CHECKED);
             break;
+        case ID_STARTUP: g_start_touched = 1; break;
         case ID_TEST: if (!g_busy) start_check(0); break;
         case ID_SAVE: case IDOK: if (!g_busy) save(); break;
         case ID_CANCEL: case IDCANCEL: DestroyWindow(h); break;
@@ -622,6 +701,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         HWND c = (HWND)lp;
         int id = GetDlgCtrlID(c);
         SetBkMode(dc, TRANSPARENT);
+        if (id == ID_STARTUP) return (LRESULT)g_br_footer;   /* the checkbox sits on the footer */
         if (id == ID_FWSTATUS) SetTextColor(dc, g_fw_kind == 1 ? RGB(22, 128, 58) : g_fw_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
         else if (id == ID_STATUS) SetTextColor(dc, g_status_kind == 1 ? RGB(22, 128, 58) : g_status_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
         else if (id == ID_HINT + 99) SetTextColor(dc, RGB(196, 92, 14));

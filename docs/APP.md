@@ -79,6 +79,7 @@ Stopping commits pending rows to the database first.
 | **Dashboard** | Port; *Let phones and other computers on my network open the dashboard* (`http_bind = 0.0.0.0`). |
 | **Away from home** | *Let the Solar phone app reach this computer when I'm away from home* (`remote_access`; ticking it also ticks the Dashboard tab's network option, which pairing needs), and whether Windows Firewall lets phones in, with **Allow through Windows Firewall** (see [Windows Firewall](#windows-firewall)). |
 | **Advanced** | Database file, log file, login user, poll and save intervals, compaction age, monthly history folder. |
+| *(bottom of every tab)* | **Start with Windows**: start pvsapp in the tray when you sign in (`start_with_windows`; see [Start with Windows](#start-with-windows)). |
 
 **Save and restart** writes `pvsapp.ini` and restarts pvsapp so the new values take effect
 (the restart takes a second; no data is lost). Only the changed lines are rewritten:
@@ -117,15 +118,38 @@ pvsapp also opens Settings by itself when:
   on the Dashboard tab so you can pick another port.
 
 Started from a terminal (PowerShell, Command Prompt), pvsapp logs to that terminal
-instead and stops with **Ctrl+C**. `--console` forces this mode.
+instead and stops with **Ctrl+C**. `--console` forces this mode. `--tray` starts it in the tray
+without showing the window ([Start with Windows](#start-with-windows) uses it).
 
 To use a configuration file elsewhere, pass its path: `pvsapp.exe D:\solar\pvsapp.ini`.
 
 ### Start with Windows
 
-Create a shortcut to `pvsapp.exe` in your Startup folder (press **Win+R**, enter
-`shell:startup`). In the shortcut's properties, set **Run** to *Minimized* so it starts in
-the tray.
+pvsapp collects only while it runs, so it can start by itself when you sign in to Windows,
+straight into the tray. It asks once:
+
+* **New install:** when you first click **Save and restart** in Settings, unless you already
+  ticked or unticked the box.
+* **Updating from a version without this option:** the first time it starts, in a small
+  *Start pvsapp automatically when you sign in to Windows?* box.
+
+Your answer is saved in `pvsapp.ini` (`start_with_windows = 1` or `0`) and can be changed at any
+time with the **Start with Windows** box at the bottom of Settings.
+
+How it works: pvsapp adds a value named `pvsapp` under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (your user only, no admin
+rights) that runs `"…\pvsapp.exe" --tray "…\pvsapp.ini"`. `--tray` starts it in the tray
+without showing the window. At every start pvsapp updates the value, so moving the
+`pvsapp-windows` folder is followed. Turning the option off removes the value. It also appears
+in Task Manager's *Startup apps* (as pvsapp), where Windows lets you disable it too; pvsapp
+leaves that switch alone.
+
+If you made a shortcut in the Startup folder (`shell:startup`) with an older version, delete
+it after turning this on. A second copy started that way would only stop at once, since
+pvsapp runs one copy per database.
+
+To remove pvsapp completely, untick **Start with Windows** and save before deleting its folder.
+Otherwise Windows keeps a startup entry that points at a missing program and does nothing.
 
 ### Notes
 
@@ -156,6 +180,11 @@ take effect at the next start.
 | `commit_interval` | `10` | Seconds between database commits. |
 | `history_dir` | *(empty)* | Folder with SunStrong's monthly CSV export, shown on the History tab; see [Monthly history](#monthly-history). |
 | `compact_after_days` | `30` | Live data older than this is compacted to the first and last reading of each minute; see [Database size](#database-size). `0` keeps every reading. |
+| `start_with_windows` | *(empty)* | `1` = start pvsapp in the tray when you sign in to Windows, `0` = don't; empty = not chosen yet (pvsapp asks once). See [Start with Windows](#start-with-windows). Windows version only. |
+| `remote_access` | `0` | `1` = Away from home for the phone app; see [Remote access](#remote-access). |
+| `remote_port` | `51820` | UDP port for WireGuard (Away from home). |
+| `remote_upnp` | `1` | `1` = ask the router to forward `remote_port` (UPnP); `0` = forward it by hand. |
+| `remote_address` | *(empty)* | A fixed public name or address for the home, instead of the one the router reports. |
 
 ### Roof map (`panel_layout`)
 
