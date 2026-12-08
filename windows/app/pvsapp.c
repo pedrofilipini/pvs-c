@@ -24,7 +24,8 @@
  *      waits for Settings. Started from a terminal: logs there. --tray (used by
  *      Start with Windows, settings.c) starts in the tray without showing the window.
  *   7. Rotates the log file at LOG_MAX_BYTES (pvsapp.log -> pvsapp.log.1).
- *   8. Imports SunStrong's monthly CSV export from history_dir (import_history)
+ *   8. Imports monthly energy history from CSV files: SunStrong's export or your own, from
+ *      history_dir at start or uploaded on the dashboard (src/pvsapp_history.inc)
  *      for the dashboard's History tab (/api/energy/monthly).
  *   9. Keeps energy totals per day, month and year (energy_daily, energy_monthly,
  *      energy_yearly) from the meters' lifetime counters (energy_thread).
@@ -315,7 +316,7 @@ static const char *SCHEMA =
     /* the PVS's flash (eMMC) wear estimate: one row each time the level changes */
     "CREATE TABLE IF NOT EXISTS flash_wear (id INTEGER PRIMARY KEY AUTOINCREMENT, received_at TEXT NOT NULL,"
     " raw_value TEXT, level INTEGER);"
-    /* monthly totals imported from SunStrong's data export (history_dir); 'month' is
+    /* monthly totals imported from CSV files (history_dir, Settings or the dashboard, pvsapp_history.inc); 'month' is
      * local YYYY-MM, grid_kwh is net (negative = sent to the grid), NULL = no data */
     "CREATE TABLE IF NOT EXISTS monthly_history (month TEXT PRIMARY KEY, solar_kwh REAL, consumption_kwh REAL,"
     " grid_kwh REAL, source TEXT, imported_at TEXT);"
@@ -366,72 +367,6 @@ static int db_open(void)
 static void bind_d(sqlite3_stmt *st, int i, double v);
 static void bind_s(sqlite3_stmt *st, int i, const char *s);
 static sqlite3_stmt *prep(sqlite3 *db, const char *sql);
-
-/* one number from SunStrong's CSV: "No Data", "null" or empty = none */
-static double csv_kwh(const char *s)
-{
-    while (*s == ' ' || *s == '"') s++;
-    char *e;
-    double v = strtod(s, &e);
-    return e == s ? PVS_NONE : v;
-}
-
-/* Import SunStrong's monthly export: every *.csv in history_dir whose header is
- * "Date Time,Solar (kWh),Consumption (kWh),Grid (kWh)" (one file per year, one
- * row per month "YYYY-MM"). Other CSV files in the folder are ignored. Runs at
- * every start; re-importing the same files changes nothing. */
-static void import_history(void)
-{
-    if (!CFG.history_dir[0]) return;
-    char pat[MAX_PATH + 8], path[2 * MAX_PATH], now[40], line[512];
-    snprintf(pat, sizeof pat, "%s\\*.csv", CFG.history_dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) { LOG_WARN("Monthly history: no CSV files in %s", CFG.history_dir); return; }
-    iso_from_unix(time(NULL), now, sizeof now, 1);
-    sqlite3_stmt *st = prep(g_dbw,
-        "INSERT INTO monthly_history(month, solar_kwh, consumption_kwh, grid_kwh, source, imported_at)"
-        " VALUES(?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(month) DO UPDATE SET solar_kwh = excluded.solar_kwh,"
-        " consumption_kwh = excluded.consumption_kwh, grid_kwh = excluded.grid_kwh, source = excluded.source,"
-        " imported_at = excluded.imported_at");
-    int files = 0, months = 0;
-    do {
-        snprintf(path, sizeof path, "%s\\%s", CFG.history_dir, fd.cFileName);
-        FILE *f = fopen(path, "r");
-        if (!f) continue;
-        char *l = fgets(line, sizeof line, f);
-        if (l && !strncmp(l, "\xEF\xBB\xBF", 3)) l += 3;            /* UTF-8 byte-order mark */
-        if (!l || _strnicmp(l, "Date Time,Solar (kWh)", 21)) { fclose(f); continue; }
-        files++;
-        while (st && fgets(line, sizeof line, f)) {
-            char *fld[4] = { line, NULL, NULL, NULL };
-            for (int i = 1; i < 4; i++) {
-                fld[i] = fld[i - 1] ? strchr(fld[i - 1], ',') : NULL;
-                if (fld[i]) *fld[i]++ = 0;
-            }
-            const char *m = fld[0];
-            if (!fld[3] || strlen(m) < 7 || !isdigit((unsigned char)m[0]) || m[4] != '-' || !isdigit((unsigned char)m[6])) continue;
-            char month[8];
-            snprintf(month, sizeof month, "%.7s", m);
-            double v[3] = { csv_kwh(fld[1]), csv_kwh(fld[2]), csv_kwh(fld[3]) };
-            if (PVS_IS_NONE(v[0]) && PVS_IS_NONE(v[1]) && PVS_IS_NONE(v[2])) continue;  /* "No Data" month */
-            SQ.reset(st);
-            bind_s(st, 1, month);
-            for (int i = 0; i < 3; i++) bind_d(st, 2 + i, v[i]);
-            bind_s(st, 5, fd.cFileName);
-            bind_s(st, 6, now);
-            if (SQ.step(st) == SQLITE_DONE) months++;
-            else LOG_ERR("monthly history %s: %s", month, SQ.errmsg(g_dbw));
-        }
-        fclose(f);
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
-    if (st) SQ.finalize(st);
-    /* commit now, so the dashboard sees the history before the first periodic commit */
-    db_exec(g_dbw, "COMMIT");
-    db_exec(g_dbw, "BEGIN");
-    LOG_INFO("Monthly history: %d month(s) from %d file(s) in %s", months, files, CFG.history_dir);
-}
 
 static void bind_d(sqlite3_stmt *st, int i, double v)
 {
@@ -1192,6 +1127,9 @@ static void rollup_now(void) { int64_t t = time(NULL); rollup_range(t, t + 1); }
 #define sqlite3_column_double(...) SQ.column_double(__VA_ARGS__)
 #define sqlite3_column_int64(...) SQ.column_int64(__VA_ARGS__)
 #define sqlite3_column_text(...) SQ.column_text(__VA_ARGS__)
+#define sqlite3_reset(...) SQ.reset(__VA_ARGS__)
+#define sqlite3_errmsg(...) SQ.errmsg(__VA_ARGS__)
+#define sqlite3_changes(...) SQ.changes(__VA_ARGS__)
 #include "pvsapp_panels.inc"
 
 static DWORD WINAPI energy_thread(LPVOID u)
@@ -1830,6 +1768,8 @@ static void api_vars(sb *b, int *status)
 /* remote access over WireGuard, /api/remote/... */
 #include "pvsapp_remote.inc"
 #include "pvsapp_refind.inc"
+/* monthly history from CSV files: history_dir, Settings and /api/history/... */
+#include "pvsapp_history.inc"
 
 /* the network announcement (src/pvsapp_mdns.c) reports through the log */
 static void mdns_log(int error, const char *msg) { if (error) LOG_WARN("%s", msg); else LOG_INFO("%s", msg); }
@@ -1838,11 +1778,17 @@ static void handler(const http_req *r, http_resp *resp, void *u)
 {
     (void)u;
     if (strncmp(r->path, "/api/", 5)) return; /* static file */
+    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13)) {    /* only the history import takes POST */
+        resp->status = 405;
+        sb_puts(&resp->body, "{\"error\":\"use GET\"}");
+        return;
+    }
     resp->status = 200;
     resp->content_type = "application/json";
     if (!strcmp(r->path, "/api/state")) api_state(&resp->body);
     else if (!strcmp(r->path, "/api/history/live")) api_history_live(r, &resp->body);
     else if (!strcmp(r->path, "/api/history/panels")) api_history_panels(r, &resp->body);
+    else if (!strncmp(r->path, "/api/history/", 13)) api_history_admin(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/energy/daily")) api_energy_daily(r, &resp->body);
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
     else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body);
@@ -1850,7 +1796,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/mobile/pair")) api_mobile_pair(&resp->body);
-    else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(&resp->body);
+    else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(r, &resp->body);
     else if (!strncmp(r->path, "/api/remote/", 12)) api_remote(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/vars")) api_vars(&resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/devices")) {
@@ -1921,6 +1867,27 @@ int settings_remote_built = 1;      /* settings.h: the Away from home tab */
 #else
 int settings_remote_built = 0;
 #endif
+
+/* settings.h: the History tab's "Import files..." */
+int settings_import_file(const char *path, char *msg, size_t n)
+{
+    if (!g_dbw) {
+        snprintf(msg, n, "Save the settings first: pvsapp needs to be running to add history.");
+        return -1;
+    }
+    hist_result r;
+    if (history_import_file(path, &r)) {
+        snprintf(msg, n, "%s", r.error);
+        return -1;
+    }
+    char extra[80] = "";
+    if (r.skipped_incomplete)
+        snprintf(extra, sizeof extra, " (%d incomplete month%s left out)", r.skipped_incomplete,
+                 r.skipped_incomplete == 1 ? "" : "s");
+    if (r.months == 1) snprintf(msg, n, "added 1 month, %s%s", r.first, extra);
+    else snprintf(msg, n, "added %d months, %s to %s%s", r.months, r.first, r.last, extra);
+    return 0;
+}
 
 /* asks "Start pvsapp when you sign in?" once, for a pvsapp.ini that has no answer yet */
 static DWORD WINAPI ask_startup_thread(LPVOID unused)
@@ -2082,6 +2049,7 @@ int main(int argc, char **argv)
         return fail(2, m);
     }
     if (db_open()) return fail(1, "Cannot open the database (see the log for the reason).");
+    hist_token_init();
     import_history();
     {   /* did the previous run stop cleanly? (running = 1 is cleared by every clean stop) */
         char was[8], alive[32];

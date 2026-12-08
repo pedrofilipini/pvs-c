@@ -12,8 +12,10 @@
  *   - pvsapp listens on UDP remote_port (51820). Nothing else is reachable from outside:
  *     inside the tunnel there is one address, 10.77.0.1:80, a read-only (GET/HEAD) proxy
  *     to the dashboard that refuses /api/remote/.
- *   - With remote_upnp the router is asked to forward that UDP port (and tells us the
- *     home's public address). Otherwise forward it by hand and set remote_address.
+ *   - With remote_upnp the router is asked to forward that UDP port (UPnP, else PCP /
+ *     NAT-PMP; it also tells us the home's public address) and to let it in over IPv6 (UPnP
+ *     pinhole). The computer's public IPv6 addresses are endpoints too. Without remote_upnp,
+ *     forward it by hand and set remote_address.
  *   - A phone is added from the dashboard (System tab): /api/remote/invite makes a one-time
  *     secret, valid 10 minutes, shown as a QR code. The app makes its own key pair and calls
  *     /api/remote/pair on the home network with its public key and HMAC(secret, key).
@@ -84,6 +86,19 @@ static int r_endpoints(sb *b)
     char ip[64];
     odd = pvs_remote_external_ip(ip, sizeof ip);
     if (ip[0] && !odd && strcmp(ip, CFG.remote_address)) { if (n) sb_puts(b, ","); sb_json_str(b, ip); n++; }
+    /* this computer's public IPv6 addresses, last: reachable with no port forward (also when
+     * the IPv4 address is shared, CGNAT), from phones whose mobile network has IPv6 */
+    char v6[1024];
+    if (R.running && pvs_remote_ipv6(v6, sizeof v6) > 0) {
+        for (char *a = v6, *e; *a; a = e) {
+            e = a + strcspn(a, " ");
+            if (*e) *e++ = 0;
+            if (!*a || !strcmp(a, CFG.remote_address)) continue;
+            if (n) sb_puts(b, ",");
+            sb_json_str(b, a);
+            n++;
+        }
+    }
 #else
     (void)n;                      /* only counted for the separator above */
 #endif
@@ -150,6 +165,14 @@ static void remote_start(void)
     APP_LOCK(&g_dbw_lock);
     db_exec(g_dbw, "CREATE TABLE IF NOT EXISTS remote_peers (public_key TEXT PRIMARY KEY, tunnel_ip TEXT NOT NULL UNIQUE,"
                    " name TEXT, paired_at TEXT)");
+    {   /* last_seen (Unix time of the phone's last WireGuard handshake), added 2026-12 */
+        int has = 0;
+        sqlite3_stmt *st = prep(g_dbw, "PRAGMA table_info(remote_peers)");
+        while (st && sqlite3_step(st) == SQLITE_ROW)
+            if (!strcmp((const char *)sqlite3_column_text(st, 1), "last_seen")) has = 1;
+        if (st) sqlite3_finalize(st);
+        if (!has) db_exec(g_dbw, "ALTER TABLE remote_peers ADD COLUMN last_seen INTEGER");
+    }
     APP_UNLOCK(&g_dbw_lock);
     char priv[64], target[96], err[256] = "";
     if (r_load_key(priv, sizeof priv) || pvs_remote_pubkey(priv, R.pub, sizeof R.pub)) {
@@ -171,7 +194,7 @@ static void remote_start(void)
     R.running = 1;
     r_reload_peers();
     LOG_INFO("Remote access: WireGuard on UDP port %d%s", CFG.remote_port,
-             CFG.remote_upnp ? ", asking the router to forward it (UPnP)" : "");
+             CFG.remote_upnp ? ", asking the router to forward it (UPnP, or PCP / NAT-PMP)" : "");
 #else
     snprintf(R.error, sizeof R.error, "not built in");
 #endif
@@ -226,12 +249,65 @@ static void r_fw_json(sb *b)
 }
 #endif
 
+#ifdef PVS_REMOTE
+/* Keep each phone's last handshake in remote_peers.last_seen: WireGuard only remembers it
+ * until pvsapp stops, and the dashboard flags phones not seen for a long time. Called when
+ * the dashboard reads the status and whenever a phone asks for /api/mobile/endpoints. */
+static void r_note_seen(void)
+{
+    if (!R.running) return;
+    char *st = malloc(65536);
+    if (!st) return;
+    if (pvs_remote_status(st, 65536)) { free(st); return; }
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *up = prep(g_dbw, "UPDATE remote_peers SET last_seen = ?2 WHERE public_key = ?1"
+                                   " AND (last_seen IS NULL OR last_seen < ?2)");
+    for (const char *p = st; up && (p = strstr(p, "\"public_key\":\"")); ) {
+        p += 14;
+        const char *e = strchr(p, '"');
+        if (!e || e - p >= 64) break;
+        char pub[64];
+        snprintf(pub, sizeof pub, "%.*s", (int)(e - p), p);
+        const char *h = strstr(e, "\"last_handshake\":"), *next = strstr(e, "\"public_key\":\"");
+        if (!h || (next && h > next)) { p = e; continue; }
+        long long t = strtoll(h + 17, NULL, 10);
+        if (t > 0) {
+            sqlite3_reset(up);
+            bind_s(up, 1, pub);
+            sqlite3_bind_int64(up, 2, t);
+            sqlite3_step(up);
+        }
+        p = e;
+    }
+    if (up) sqlite3_finalize(up);
+    APP_UNLOCK(&g_dbw_lock);
+    free(st);
+}
+#else
+static void r_note_seen(void) {}
+#endif
+
 /* GET /api/mobile/endpoints: also answered through the tunnel, so a phone away from home
  * learns a new public address while it still works. "remote" and "server_public_key" (public,
  * not a secret) let a phone on the home network see whether its pairing is with this
  * collector: pairing with another one (a second computer, a test copy) replaces it. */
-static void api_mobile_endpoints(sb *b)
+static void api_mobile_endpoints(const http_req *r, sb *b)
 {
+    r_note_seen();
+#ifdef PVS_REMOTE
+    {   /* the app (0.5 and later) names its key, so a phone used only at home counts as seen too */
+        char pub[64];
+        if (R.running && http_query_str(r, "pub", pub, sizeof pub) && strlen(pub) == 44) {
+            for (char *p = pub; *p; p++) if (*p == ' ') *p = '+';       /* a '+' sent unescaped */
+            APP_LOCK(&g_dbw_lock);
+            sqlite3_stmt *st = prep(g_dbw, "UPDATE remote_peers SET last_seen = ?2 WHERE public_key = ?1");
+            if (st) { bind_s(st, 1, pub); sqlite3_bind_int64(st, 2, (int64_t)time(NULL)); sqlite3_step(st); sqlite3_finalize(st); }
+            APP_UNLOCK(&g_dbw_lock);
+        }
+    }
+#else
+    (void)r;
+#endif
     sb_printf(b, "{\"api\":%d,\"remote\":%s,", MOBILE_API_VERSION, R.running ? "true" : "false");
     j_kv_s(b, "server_public_key", R.running ? R.pub : NULL, 1);
     sb_printf(b, "\"port\":%d,\"endpoints\":", CFG.remote_port);
@@ -274,9 +350,10 @@ static void api_remote(const http_req *r, sb *b, int *status)
         sb_printf(b, ",\"local\":%s,\"firewall\":", r->local ? "true" : "false");
         r_fw_json(b);
 #endif
-        sb_puts(b, ",\"phone_columns\":[\"public_key\",\"tunnel_ip\",\"name\",\"paired_at\"],\"phones\":");
+        r_note_seen();
+        sb_puts(b, ",\"phone_columns\":[\"public_key\",\"tunnel_ip\",\"name\",\"paired_at\",\"last_seen\"],\"phones\":");
         if (R.running)
-            q_rows_on(g_dbw, &g_dbw_lock, b, "SELECT public_key, tunnel_ip, name, paired_at FROM remote_peers ORDER BY paired_at",
+            q_rows_on(g_dbw, &g_dbw_lock, b, "SELECT public_key, tunnel_ip, name, paired_at, last_seen FROM remote_peers ORDER BY paired_at",
                       NULL, 0, NULL, 0);
         else sb_puts(b, "[]");
         sb_puts(b, "}");

@@ -22,6 +22,8 @@ typedef struct {
     const char *query;     /* after '?', may be "" */
     const char *host;      /* Host header, may be "" */
     int local;             /* sent from this computer (loopback address) */
+    const char *body;      /* POST body (NULL for GET) */
+    size_t body_len;
 } http_req;
 
 typedef struct {

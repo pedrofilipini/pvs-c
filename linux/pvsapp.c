@@ -13,8 +13,7 @@
  *     in its journal (journalctl -u pvsapp), rotated automatically;
  *   - crash dumps, unclean-stop check and self-restart: systemd records how the
  *     process ended and restarts it (Restart=on-failure in pvsapp.service);
- *   - SunStrong monthly CSV import (history_dir): import it with the Windows
- *     version, or copy a database that already has it.
+ * (The monthly CSV import, history_dir, is shared: src/pvsapp_history.inc.)
  * It stops cleanly (final commit) on SIGTERM or Ctrl+C, and only one copy runs per
  * database (lock file <database>.lock).
  *
@@ -38,7 +37,8 @@
  *      restarts the app (settings.c, restart_now). With no PVS address yet it
  *      waits for Settings. Started from a terminal: logs there.
  *   7. Rotates the log file at LOG_MAX_BYTES (pvsapp.log -> pvsapp.log.1).
- *   8. Imports SunStrong's monthly CSV export from history_dir (import_history)
+ *   8. Imports monthly energy history from CSV files: SunStrong's export or your own, from
+ *      history_dir at start or uploaded on the dashboard (src/pvsapp_history.inc)
  *      for the dashboard's History tab (/api/energy/monthly).
  *   9. Keeps energy totals per day, month and year (energy_daily, energy_monthly,
  *      energy_yearly) from the meters' lifetime counters (energy_thread).
@@ -78,12 +78,13 @@ typedef struct {
     int  compact_after_days; /* live_data older than this is reduced to first/last reading per minute; 0 = never */
     int  remote_access, remote_port, remote_upnp; /* WireGuard for the phone app, src/pvsapp_remote.inc */
     char remote_address[128];
+    char history_dir[MAX_PATH]; /* folder of monthly-history CSV files, read at start (pvsapp_history.inc) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list. Keys only the
- * Windows version uses (log_file, history_dir) are ignored, so one pvsapp.ini
+ * Windows version uses (log_file) are ignored, so one pvsapp.ini
  * works for both. */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "" };
 
 static char *trim(char *s)
 {
@@ -116,7 +117,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!pvs_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!pvs_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(remote_address)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(remote_address) S(history_dir)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp)
 #undef S
@@ -313,7 +314,7 @@ static const char *SCHEMA =
     /* the PVS's flash (eMMC) wear estimate: one row each time the level changes */
     "CREATE TABLE IF NOT EXISTS flash_wear (id INTEGER PRIMARY KEY AUTOINCREMENT, received_at TEXT NOT NULL,"
     " raw_value TEXT, level INTEGER);"
-    /* monthly totals imported from SunStrong's data export (by the Windows version, history_dir); 'month' is
+    /* monthly totals imported from CSV files (history_dir or the dashboard, pvsapp_history.inc); 'month' is
      * local YYYY-MM, grid_kwh is net (negative = sent to the grid), NULL = no data */
     "CREATE TABLE IF NOT EXISTS monthly_history (month TEXT PRIMARY KEY, solar_kwh REAL, consumption_kwh REAL,"
     " grid_kwh REAL, source TEXT, imported_at TEXT);"
@@ -1545,6 +1546,8 @@ static void api_vars(sb *b, int *status)
 /* remote access over WireGuard, /api/remote/... */
 #include "pvsapp_remote.inc"
 #include "pvsapp_refind.inc"
+/* monthly history from CSV files: history_dir and /api/history/... */
+#include "pvsapp_history.inc"
 
 /* the network announcement (src/pvsapp_mdns.c) reports through the log */
 static void mdns_log(int error, const char *msg) { if (error) LOG_WARN("%s", msg); else LOG_INFO("%s", msg); }
@@ -1553,11 +1556,17 @@ static void handler(const http_req *r, http_resp *resp, void *u)
 {
     (void)u;
     if (strncmp(r->path, "/api/", 5)) return; /* static file */
+    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13)) {    /* only the history import takes POST */
+        resp->status = 405;
+        sb_puts(&resp->body, "{\"error\":\"use GET\"}");
+        return;
+    }
     resp->status = 200;
     resp->content_type = "application/json";
     if (!strcmp(r->path, "/api/state")) api_state(&resp->body);
     else if (!strcmp(r->path, "/api/history/live")) api_history_live(r, &resp->body);
     else if (!strcmp(r->path, "/api/history/panels")) api_history_panels(r, &resp->body);
+    else if (!strncmp(r->path, "/api/history/", 13)) api_history_admin(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/energy/daily")) api_energy_daily(r, &resp->body);
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
     else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body);
@@ -1565,7 +1574,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/mobile/pair")) api_mobile_pair(&resp->body);
-    else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(&resp->body);
+    else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(r, &resp->body);
     else if (!strncmp(r->path, "/api/remote/", 12)) api_remote(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/vars")) api_vars(&resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/devices")) {
@@ -1670,6 +1679,7 @@ int main(int argc, char **argv)
      * so the app behaves the same whichever folder it is started from */
     resolve_path(CFG.database, sizeof CFG.database, exe_dir);
     resolve_path(CFG.web_root, sizeof CFG.web_root, exe_dir);
+    resolve_path(CFG.history_dir, sizeof CFG.history_dir, exe_dir);
     if (CFG.expected_panels < 0) CFG.expected_panels = 0;
     if (CFG.poll_interval < 2) CFG.poll_interval = 2;
     if (CFG.commit_interval < 1) CFG.commit_interval = 1;
@@ -1702,6 +1712,8 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
 
     if (db_open()) return fail(1, "Cannot open the database %s (see the messages above).", CFG.database);
+    hist_token_init();
+    import_history();
 
     refind_init();                    /* the PVS's address found last time, if it moved */
     g_pvs = pvs_new(CFG.host, CFG.user, CFG.password[0] ? CFG.password : NULL);

@@ -161,6 +161,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 onDismissOffer = { vm.clearOffer() },
                 remote = vm.remote?.let { r -> RemoteInfo(r.name, r.pairedAt, r.endpoints, vm.viaInternet, vm.pairingProblem) },
                 onForgetRemote = { vm.forgetRemote() },
+                notifyAlerts = vm.notifyAlerts,
+                onNotifyAlerts = { vm.changeNotifyAlerts(it) },
             )
         }
         return

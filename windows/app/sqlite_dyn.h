@@ -42,6 +42,7 @@ typedef struct {
     const unsigned char *(*column_text)(sqlite3_stmt *, int);
     const char *(*column_name)(sqlite3_stmt *, int);
     const char *(*errmsg)(sqlite3 *);
+    int (*changes)(sqlite3 *);
     int (*busy_timeout)(sqlite3 *, int);
     void (*free)(void *);
     const char *(*libversion)(void);

@@ -1,7 +1,8 @@
 # Remote access from a phone (design notes)
 
 Status: **implemented and in use** (since 2026-12-06): pvsapp on Linux and Windows (built into
-the Windows download, release 0.3.0), Android app 0.4.3. The macOS copy has the code but was
+the Windows download since release 0.3.0; PCP, NAT-PMP and IPv6 since 0.4.0), Android app 0.5.0.
+The macOS copy has the code but was
 never compiled. In the app and on the dashboard it is called **Away from home**. How to set it
 up: [docs/APP.md](APP.md#remote-access). [As built](#as-built) says what was done and where it
 differs from the design below, which is kept as the reasoning behind it; sections that were
@@ -22,14 +23,26 @@ done differently say so.
   (no WebView): each request first tries the home address, then the tunnel.
 * **Inside the tunnel** there is one address, `10.77.0.1:80`: a proxy to the dashboard that
   allows GET/HEAD only and refuses `/api/remote/`. Phones get `10.77.0.2` upwards.
-* **Router:** UPnP-IGD only (no NAT-PMP, PCP or IPv6 pinholes yet), mapping renewed every
-  20 minutes. The router is found with an SSDP search sent both to the whole network
+* **Router:** UPnP-IGD first, then PCP and NAT-PMP (`remote/tunnel/natpmp.go`: UDP 5351 on the
+  likely router addresses, PCP MAP first, NAT-PMP when the router answers PCP with "unsupported
+  version"; the same port outside, or it counts as failed), mapping renewed every 20 minutes.
+  The status says which `method` worked. The router is found with an SSDP search sent both to the whole network
   (`239.255.255.250`) and straight to the likely router addresses: a firewall such as Windows'
   on a network it treats as *Public* drops the router's answer to the network-wide search,
   but lets through the answer to a question sent to the router itself
   (`remote/tunnel/upnp.go`). The public IPv4 address comes from the router; no outside service
   is asked. An address in a private range or `100.64.0.0/10` is flagged on the dashboard
   (CGNAT or a second router).
+* **IPv6** (`remote/tunnel/ipv6.go`): the computer's public IPv6 addresses (2000::/3, not
+  `fd00::/8` or link-local) are listed in `/api/mobile/endpoints` after the IPv4 ones; the app
+  already brackets them (`[addr]:port`). WireGuard listens on IPv4 and IPv6. With `remote_upnp`
+  pvsapp asks the router's UPnP `WANIPv6FirewallControl` for a pinhole (`AddPinhole`, renewed
+  with `UpdatePinhole`). Tested with unit tests and a tunnel over `::1`; not yet over a real
+  IPv6 connection ([TODO.md](../TODO.md)).
+* **Phones that stopped connecting:** `remote_peers.last_seen` keeps each phone's latest
+  handshake (WireGuard only knows it until a restart) and the time the app last asked
+  `/api/mobile/endpoints?pub=<its key>` (it does on the home network too). The dashboard
+  marks a phone not seen for 30 days and suggests *Remove*.
 * **Windows Firewall** (`windows/app/firewall.c`): Settings › *Away from home*, and the
   dashboard's card when it is opened on that computer, show whether phones can reach pvsapp
   and offer **Allow through Windows Firewall**. After Windows' admin prompt, pvsapp marks the
@@ -49,7 +62,8 @@ done differently say so.
 * **How the phone learns where home is:** the pairing answer, then `GET /api/mobile/endpoints`
   on every refresh (also answered through the tunnel, so a phone away from home picks up a
   new public address while the old one still works). It lists
-  `remote_address` if set and the router's public address, plus the UDP port; the home LAN
+  `remote_address` if set, the router's public address and the computer's public IPv6
+  addresses, plus the UDP port; the home LAN
   address is the one the app already uses at home. (The design
   below called this `/api/remote/endpoints`.)
 * **Pairing check:** `/api/mobile/endpoints` also carries `remote` (whether Away from home is
@@ -174,7 +188,7 @@ remote_ddns_update_url =
   only by pvsapp. Never shown, never sent. Reinstalling or updating pvsapp keeps it, so paired
   phones keep working.
 * **Paired phones:** a `remote_peers` table in the database: public key, tunnel address,
-  name ("Kitchen tablet"), paired at, last handshake.
+  name ("Kitchen tablet"), paired at, last seen (handshake or app check-in).
 
 ### Reaching the home from outside
 
@@ -190,7 +204,8 @@ remote_ddns_update_url =
 
    No "what is my IP" service is used. pvsapp sends the current list to the phone on every
    connection (as built: `/api/mobile/endpoints`), so the phone stays up to date while it can
-   connect. As built there is no IPv6 candidate yet.
+   connect. As built: `remote_address`, then the router's public IPv4, then the public IPv6
+   addresses.
 3. **When the public address changes while the user is away:** with `remote_hostname` plus
    `remote_ddns_update_url` (or the router's own DDNS), the phone keeps finding home.
    Without them, remote access stops until the phone is next on home Wi-Fi, where it picks
@@ -199,7 +214,9 @@ remote_ddns_update_url =
 ### CGNAT: not supported
 
 If the internet provider shares one public IPv4 among many customers (CGNAT) and there is no
-IPv6, nothing outside can reach the home and remote access is not possible. pvsapp detects
+IPv6, nothing outside can reach the home and remote access is not possible. As built, the
+dashboard's warning says when the computer has a public IPv6 address, which phones on an IPv6
+mobile network can still use. pvsapp detects
 the likely case (the router reports an external address in `100.64.0.0/10` or a private
 range) and says so plainly on the dashboard: *"Your internet provider doesn't allow incoming
 connections, so the app can only show your data on your home Wi-Fi."* The local dashboard
@@ -288,14 +305,11 @@ Settled:
   (see [Pairing](#pairing)).
 * **wireguard-lwip vs wireguard-go:** wireguard-go.
 * **Offline copy on the phone:** done; the app keeps the last answers and shows their age.
+* **Flagging phones that stopped connecting:** after 30 days, with a note suggesting *Remove*.
+* **NAT-PMP, PCP and IPv6:** built (see [As built](#as-built)).
 
-Still open:
-
-* How long a phone may go without connecting before it is flagged on the phone list (the list
-  shows the last connection time, but nothing is flagged).
-* NAT-PMP, PCP and IPv6.
-
-All three are described, with the rest of the open work, in [TODO.md](../TODO.md).
+Still open: trying IPv6 over a real IPv6 connection. Described, with the rest of the open
+work, in [TODO.md](../TODO.md).
 
 ## Order of work
 
@@ -308,8 +322,8 @@ The plan, with what happened to each step:
    phone list).
 4. **Android app:** done, with the app's own screens instead of a WebView, and pairing through
    the phone's camera; no reachability test.
-5. **Router and address:** UPnP-IGD and CGNAT detection done (in Go, no miniupnpc);
-   NAT-PMP, PCP and a DDNS update URL not done (use the router's own dynamic DNS and
+5. **Router and address:** UPnP-IGD, PCP, NAT-PMP, IPv6 addresses and pinholes, and CGNAT
+   detection done (in Go, no miniupnpc); a DDNS update URL not done (use the router's own dynamic DNS and
    `remote_address`).
 6. **Windows and macOS:** Windows done (in the download, with the Windows Firewall button);
    macOS written but not yet compiled (see [TODO.md](../TODO.md)).

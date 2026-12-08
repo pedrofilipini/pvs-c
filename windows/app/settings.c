@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <shlobj.h>
 
 #define SETTINGS_CLASS "pvsapp_settings"
 #define WM_CHECK_DONE  (WM_APP + 20)   /* lParam = malloc'd check_result */
@@ -19,9 +21,10 @@
 #define WM_FW_CHECKED  (WM_APP + 21)   /* lParam = malloc'd fw_status */
 #define WM_FW_FIXED    (WM_APP + 22)   /* wParam = result, lParam = malloc'd message */
 
-enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP, ID_HINT = 300 };
-enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START };
+enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP,
+       ID_IMPORT, ID_IMPSTATUS, ID_BROWSE, ID_HINT = 300 };
+enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_HIST, P_ADV, N_PAGES };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -56,10 +59,9 @@ static field F[] = {
     { "compact_after_days", "30", "Compact after (days)",
       "Relative paths are next to pvsapp.exe. Live data older than this is kept as 2 readings "
       "per minute (totals stay exact); 0 = keep every reading.", K_NUM, P_ADV, 70, 0 },
-    { "history_dir", "", "Monthly history",
-      "Optional: a folder with the yearly CSV files of monthly totals from SunStrong's data "
-      "export (2018.csv, 2019.csv, ...). They are imported at start and shown on the "
-      "dashboard's History tab.", K_TEXT, P_ADV, 330, 0 },
+    { "history_dir", "", "Folder",
+      "Optional. Every .csv file in this folder is imported again each time pvsapp starts, "
+      "so a file you add or change there is picked up.", K_HIST, P_HIST, 250, 0 },
     /* last, so the fields above keep their positions (save() uses some by index) */
     { "remote_access", "0", NULL,
       "pvsapp asks your router to forward one UDP port to it and answers there only "
@@ -75,6 +77,8 @@ static field F[] = {
 static settings_opts g_o;
 static HWND g_w, g_owner, g_tabs, g_status, g_btn_find, g_btn_test, g_btn_save, g_fw_status, g_btn_fw;
 static int g_fw_kind, g_fw_busy;               /* colour of the firewall line; a check or fix is running */
+static int g_imp_kind;                         /* colour of the import result line */
+static HWND g_imp_status;
 static HFONT g_font, g_font_bold, g_font_mono;
 static int g_dpi = 96, g_busy, g_status_kind;     /* 0 neutral, 1 good, 2 problem */
 static char g_bind_orig[64], g_start_orig[8];   /* as read; g_start_orig "" = never chosen */
@@ -527,6 +531,76 @@ static void save(void)
     if (g_o.on_saved) g_o.on_saved();
 }
 
+/* History tab: pick one or more CSV files and import them into the database right away */
+static void import_files(void)
+{
+    static char buf[32768];
+    buf[0] = 0;
+    OPENFILENAMEA ofn;
+    memset(&ofn, 0, sizeof ofn);
+    ofn.lStructSize = sizeof ofn;
+    ofn.hwndOwner = g_w;
+    ofn.lpstrFilter = "CSV files (*.csv, *.txt)\0*.csv;*.txt\0All files\0*.*\0";
+    ofn.lpstrFile = buf;
+    ofn.nMaxFile = sizeof buf;
+    ofn.lpstrTitle = "Import monthly history";
+    ofn.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY;
+    if (!GetOpenFileNameA(&ofn)) return;
+    /* one file: the full path; several: the folder, then each name, then an empty string */
+    char dir[MAX_PATH];
+    snprintf(dir, sizeof dir, "%s", buf);
+    const char *name = buf + strlen(buf) + 1;
+    int several = *name != 0, ok = 0, bad = 0;
+    char out[1024] = "", path[2 * MAX_PATH], msg[300];
+    HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
+    do {
+        if (several) snprintf(path, sizeof path, "%s\\%s", dir, name);
+        else snprintf(path, sizeof path, "%s", dir);
+        const char *base = strrchr(path, '\\');
+        base = base ? base + 1 : path;
+        int r = settings_import_file(path, msg, sizeof msg);
+        if (r == 0) ok++; else bad++;
+        size_t l = strlen(out);
+        if (l < sizeof out - 80)
+            snprintf(out + l, sizeof out - l, "%s%s: %s", l ? "\n" : "", base, msg);
+        if (several) name += strlen(name) + 1;
+    } while (several && *name);
+    SetCursor(old);
+    g_imp_kind = bad ? 2 : 1;
+    SetWindowTextA(g_imp_status, out);
+    InvalidateRect(g_imp_status, NULL, TRUE);
+    (void)ok;
+}
+
+static int CALLBACK browse_cb(HWND h, UINT msg, LPARAM lp, LPARAM data)
+{
+    (void)lp;
+    if (msg == BFFM_INITIALIZED && data && *(const char *)data)
+        SendMessageA(h, BFFM_SETSELECTIONA, TRUE, data);
+    return 0;
+}
+
+static void browse_folder(void)
+{
+    field *f = fld("history_dir");
+    char cur[MAX_PATH], path[MAX_PATH];
+    get_text(f->edit, cur, sizeof cur);
+    for (char *p = cur; *p; p++) if (*p == '/') *p = '\\';   /* the picker wants backslashes */
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    BROWSEINFOA bi;
+    memset(&bi, 0, sizeof bi);
+    bi.hwndOwner = g_w;
+    bi.lpszTitle = "Folder with CSV files of monthly history";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    bi.lpfn = browse_cb;
+    bi.lParam = (LPARAM)cur;
+    PIDLIST_ABSOLUTE id = SHBrowseForFolderA(&bi);
+    if (id) {
+        if (SHGetPathFromIDListA(id, path)) SetWindowTextA(f->edit, path);
+        CoTaskMemFree(id);
+    }
+}
+
 static void build(HWND w, const char *note)
 {
     g_w = w;
@@ -566,6 +640,30 @@ static void build(HWND w, const char *note)
             y += 76;
             g_btn_fw = add("BUTTON", "Allow through Windows Firewall", WS_TABSTOP | BS_PUSHBUTTON | WS_DISABLED, x0, y, 230, 30, ID_FWFIX, f->page, NULL);
             page_y[f->page] = y + 40;
+            continue;
+        }
+        if (f->kind == K_HIST) {       /* the History tab: import files now, or name a folder */
+            add("STATIC", "Add the monthly totals from before pvsapp started collecting: for example the "
+                "yearly files from SunStrong's data export, or a spreadsheet saved as CSV. They show on "
+                "the dashboard's History tab, where you can also drop files.", 0, x0, y, 470, 54, ID_HINT + 70, f->page, NULL);
+            y += 60;
+            add("BUTTON", "Import files...", WS_TABSTOP | BS_PUSHBUTTON, x0, y, 150, 30, ID_IMPORT, f->page, NULL);
+            y += 38;
+            g_imp_status = add("STATIC", "", 0, x0, y, 470, 72, ID_IMPSTATUS, f->page, NULL);
+            y += 78;
+            add("STATIC", "What a file needs: a column with the month (2019-01, 01/2019 or a date) "
+                "and columns with kWh for solar, home use or grid, named for example \"Solar kWh\", "
+                "\"Consumption\", \"Grid import\". Daily rows are added up into months; a month "
+                "with missing days is left out.", 0, x0, y, 470, 70, ID_HINT + 71, f->page, NULL);
+            y += 80;
+            add("STATIC", "Folder imported at every start", 0, x0, y, 470, 20, -1, f->page, g_font_bold);
+            y += 26;
+            f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL, x0, y, 370, 26, 1000 + i, f->page, NULL);
+            SendMessageA(f->edit, EM_SETLIMITTEXT, 1000, 0);
+            add("BUTTON", "Browse...", WS_TABSTOP | BS_PUSHBUTTON, x0 + 378, y - 1, 92, 28, ID_BROWSE, f->page, NULL);
+            y += 32;
+            add("STATIC", f->hint, 0, x0, y, 470, 36, ID_HINT + i, f->page, NULL);
+            page_y[f->page] = y + 44;
             continue;
         }
         if (f->kind == K_BIND) {
@@ -616,7 +714,7 @@ static void build(HWND w, const char *note)
     g_tabs = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
                              S(20), S(y0), S(520), S(tab_h), w, (HMENU)(INT_PTR)ID_TABS, GetModuleHandleA(NULL), NULL);
     SendMessageA(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
-    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Away from home", "Advanced" };
+    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Away from home", "History", "Advanced" };
     for (int p = 0; p < N_PAGES; p++) {
         TCITEMA it = { TCIF_TEXT, 0, 0, (char *)names[p], 0, 0, 0 };
         TabCtrl_InsertItem(g_tabs, p, &it);
@@ -654,6 +752,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         switch (LOWORD(wp)) {
         case ID_FIND: if (!g_busy) start_check(1); break;
         case ID_FWFIX: fw_start(1); break;
+        case ID_IMPORT: import_files(); break;
+        case ID_BROWSE: browse_folder(); break;
         case ID_AWAY:                 /* pairing a phone needs the dashboard on the network */
             if (IsDlgButtonChecked(h, ID_AWAY) == BST_CHECKED) CheckDlgButton(h, ID_BIND, BST_CHECKED);
             break;
@@ -703,6 +803,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         SetBkMode(dc, TRANSPARENT);
         if (id == ID_STARTUP) return (LRESULT)g_br_footer;   /* the checkbox sits on the footer */
         if (id == ID_FWSTATUS) SetTextColor(dc, g_fw_kind == 1 ? RGB(22, 128, 58) : g_fw_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
+        else if (id == ID_IMPSTATUS) SetTextColor(dc, g_imp_kind == 1 ? RGB(22, 128, 58) : g_imp_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
         else if (id == ID_STATUS) SetTextColor(dc, g_status_kind == 1 ? RGB(22, 128, 58) : g_status_kind == 2 ? RGB(190, 60, 20) : RGB(90, 89, 84));
         else if (id == ID_HINT + 99) SetTextColor(dc, RGB(196, 92, 14));
         else if (id >= ID_HINT) SetTextColor(dc, RGB(110, 109, 104));

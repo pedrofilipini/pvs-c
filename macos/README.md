@@ -33,7 +33,9 @@ and meter, the PVS device list, data-logger counters), the database (same tables
 database can be copied between versions), the compaction of old live data, the daily, monthly and
 yearly energy totals, the JSON API and the dashboard itself (the same `web/` files), the Solar
 phone app with [Away from home](#your-data-on-the-phone) (when built with Go), and
-[finding the PVS again](../docs/APP.md#when-the-pvss-address-changes) when its address changes.
+[finding the PVS again](../docs/APP.md#when-the-pvss-address-changes) when its address changes, and
+[adding monthly history](../docs/APP.md#monthly-history) from CSV files (on the dashboard's History tab, or
+from a `history_dir` folder).
 
 **Left out**, as in the Linux version:
 
@@ -43,7 +45,6 @@ phone app with [Away from home](#your-data-on-the-phone) (when built with Go), a
 | Settings window, "Find automatically" | Edit `/usr/local/pvsapp/pvsapp.ini`, then restart. Find the PVS's address in your router's device list. If the PVS later gets a new address, pvsapp [finds it again by itself](../docs/APP.md#when-the-pvss-address-changes). |
 | Log file with 5 MB rotation | Kept: the log is `/usr/local/var/pvsapp/pvsapp.log`. At 5 MB it becomes `pvsapp.log.1`, replacing the previous one. |
 | Crash dumps, "previous run did not stop cleanly" warning | launchd **restarts it** 10 s after it stops with an error. |
-| Import of SunStrong's monthly CSV export (`history_dir`) | Not included. (On the [to-do list](../TODO.md#monthly-history-import-on-linux-and-macos).) Import it once with the Windows version, then copy that database (see [Moving an existing database](#moving-an-existing-database)). |
 
 ## Requirements
 
@@ -204,11 +205,12 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `panel_layout` | (empty) | Roof map for the dashboard |
 | `compact_after_days` | `30` | Live data older than this keeps 2 readings per minute |
 | `remote_access` | `0` | `1` = [Away from home](#your-data-on-the-phone) for the phone app (needs a pvsapp built with Go) |
-| `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it; a fixed public name or address instead of the one the router reports |
+| `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it (UPnP, PCP or NAT-PMP) and to let it in over IPv6; a fixed public name or address instead of the one the router reports |
+| `history_dir` | (empty) | A folder of CSV files with [monthly history](../docs/APP.md#monthly-history), imported at every start (readable by pvsapp). Files can also be added on the dashboard's History tab. |
 
 After any change: `sudo launchctl kickstart -k system/com.pvsapp.collector`.
 
-The Windows-only keys `log_file` and `history_dir` are ignored, so you can reuse a `pvsapp.ini` from
+The Windows-only key `log_file` is ignored, so you can reuse a `pvsapp.ini` from
 another version. If you do, change `database` to `/usr/local/var/pvsapp/pvs_data.db`.
 
 ## Moving an existing database

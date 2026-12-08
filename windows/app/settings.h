@@ -27,6 +27,10 @@ void settings_init(const settings_opts *o);
  * is then usable, else it says how to get it */
 extern int settings_remote_built;
 
+/* Import one CSV file of monthly history into the database now (defined by pvsapp.c, with
+ * src/pvsapp_history.inc). Returns 0 and a short summary in msg, or -1 and the reason. */
+int settings_import_file(const char *path, char *msg, size_t n);
+
 /* Open the window (or bring it to the front). Call on the window thread. */
 void settings_show(HWND owner, const char *note);
 

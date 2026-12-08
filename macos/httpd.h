@@ -21,6 +21,8 @@ typedef struct {
     const char *path;      /* without query */
     const char *query;     /* after '?', may be "" */
     const char *host;      /* Host header, may be "" */
+    const char *body;      /* POST body (NULL for GET) */
+    size_t body_len;
 } http_req;
 
 typedef struct {

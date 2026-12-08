@@ -129,3 +129,13 @@ class RemoteTunnel private constructor(private val t: org.pvsc.solar.tunnel.remo
         }
     }
 }
+
+/**
+ * /api/mobile/endpoints with this phone's public key, so pvsapp knows the phone is still in use
+ * even when it only ever connects at home (the dashboard points out phones not seen for a month).
+ */
+fun endpointsPath(r: RemoteConfig): String {
+    val pub = runCatching { org.pvsc.solar.tunnel.remote.Remote.publicKey(r.privateKey) }.getOrNull()
+    return if (pub.isNullOrEmpty()) "/api/mobile/endpoints"
+    else "/api/mobile/endpoints?pub=" + java.net.URLEncoder.encode(pub, "UTF-8")
+}

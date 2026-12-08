@@ -28,6 +28,7 @@ var (
 	mu       sync.Mutex
 	srv      *tunnel.Server
 	upnp     tunnel.UPnPResult
+	pinholes tunnel.PinholeResult
 	upnpOn   bool
 	stopUPnP chan struct{}
 )
@@ -86,7 +87,8 @@ func pvs_remote_mac_ok(secret, msg, mac *C.char) C.int {
 
 // pvs_remote_start starts WireGuard on UDP port, serving target ("127.0.0.1:8080") inside the
 // tunnel. With use_upnp it also keeps a port mapping on the router (renewed every 20
-// minutes). Returns 0, or -1 with the reason in err.
+// minutes; UPnP, else PCP / NAT-PMP) and asks for an IPv6 firewall pinhole. Returns 0, or -1
+// with the reason in err.
 //
 //export pvs_remote_start
 func pvs_remote_start(priv *C.char, port C.int, target *C.char, useUPnP C.int, errOut *C.char, n C.int) C.int {
@@ -109,14 +111,37 @@ func pvs_remote_start(priv *C.char, port C.int, target *C.char, useUPnP C.int, e
 	return 0
 }
 
+// mapPort tries UPnP, then PCP / NAT-PMP (routers without UPnP, Apple's among them).
+func mapPort(port int) tunnel.UPnPResult {
+	r := tunnel.MapPort(port, "pvsapp remote access", time.Hour)
+	if r.Mapped {
+		return r
+	}
+	n := tunnel.MapPortNAT(port, time.Hour)
+	if n.Mapped {
+		return n
+	}
+	if n.ExternalIP == "" {
+		n.ExternalIP = r.ExternalIP
+	}
+	if n.LocalIP == "" {
+		n.LocalIP = r.LocalIP
+	}
+	if n.Method == "" { // neither answered usefully: say why for both
+		n.Error = "UPnP: " + r.Error + "; " + n.Error
+	}
+	return n
+}
+
 func upnpLoop(port int, stop chan struct{}) {
 	for {
-		r := tunnel.MapPort(port, "pvsapp remote access", time.Hour)
+		r := mapPort(port)
+		p := tunnel.OpenPinholes(port, time.Hour)
 		mu.Lock()
-		upnp = r
+		upnp, pinholes = r, p
 		mu.Unlock()
 		wait := 20 * time.Minute
-		if r.Error != "" {
+		if r.Error != "" || p.Error != "" {
 			wait = 5 * time.Minute
 		}
 		select {
@@ -155,16 +180,26 @@ func pvs_remote_set_peers(peers *C.char) C.int {
 //export pvs_remote_status
 func pvs_remote_status(out *C.char, n C.int) C.int {
 	mu.Lock()
-	s, u, on := srv, upnp, upnpOn
+	s, u, p, on := srv, upnp, pinholes, upnpOn
 	mu.Unlock()
 	st := struct {
-		Running bool                `json:"running"`
-		Peers   []tunnel.PeerStatus `json:"peers"`
-		UPnP    *tunnel.UPnPResult  `json:"upnp"`
-		Errors  []string            `json:"errors"`
+		Running bool                  `json:"running"`
+		Peers   []tunnel.PeerStatus   `json:"peers"`
+		UPnP    *tunnel.UPnPResult    `json:"upnp"`
+		IPv6    *tunnel.PinholeResult `json:"ipv6"`
+		Errors  []string              `json:"errors"`
 	}{Running: s != nil, Peers: []tunnel.PeerStatus{}, Errors: []string{}}
 	if on {
 		st.UPnP = &u
+		if p.At != 0 {
+			st.IPv6 = &p
+		}
+	}
+	if st.IPv6 == nil && s != nil { // router not asked: the addresses alone
+		st.IPv6 = &tunnel.PinholeResult{Addresses: tunnel.GlobalIPv6()}
+	}
+	if st.IPv6 != nil && st.IPv6.Addresses == nil {
+		st.IPv6.Addresses = []string{}
 	}
 	if s != nil {
 		if p, err := s.Status(); err == nil && p != nil {
@@ -195,6 +230,16 @@ func pvs_remote_external_ip(out *C.char, n C.int) C.int {
 }
 
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// pvs_remote_ipv6 writes this computer's public IPv6 addresses, separated by spaces ("" if
+// none): phones on IPv6 reach it there with no port forward. Returns how many.
+//
+//export pvs_remote_ipv6
+func pvs_remote_ipv6(out *C.char, n C.int) C.int {
+	a := tunnel.GlobalIPv6()
+	put(out, n, strings.Join(a, " "))
+	return C.int(len(a))
+}
 
 //export pvs_remote_stop
 func pvs_remote_stop() {

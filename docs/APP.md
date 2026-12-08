@@ -78,7 +78,8 @@ Stopping commits pending rows to the database first.
 | **Panels** | Number of panels; roof layout, one row of panels per line. |
 | **Dashboard** | Port; *Let phones and other computers on my network open the dashboard* (`http_bind = 0.0.0.0`). |
 | **Away from home** | *Let the Solar phone app reach this computer when I'm away from home* (`remote_access`; ticking it also ticks the Dashboard tab's network option, which pairing needs), and whether Windows Firewall lets phones in, with **Allow through Windows Firewall** (see [Windows Firewall](#windows-firewall)). |
-| **Advanced** | Database file, log file, login user, poll and save intervals, compaction age, monthly history folder. |
+| **History** | **Import files…** adds CSV files of monthly totals to the History tab right away (one or several at once; the result says how many months each added, or why a file couldn't be read). A folder imported at every start (`history_dir`), with **Browse…**. See [Monthly history](#monthly-history). |
+| **Advanced** | Database file, log file, login user, poll and save intervals, compaction age. |
 | *(bottom of every tab)* | **Start with Windows**: start pvsapp in the tray when you sign in (`start_with_windows`; see [Start with Windows](#start-with-windows)). |
 
 **Save and restart** writes `pvsapp.ini` and restarts pvsapp so the new values take effect
@@ -178,12 +179,12 @@ take effect at the next start.
 | `panel_layout` | *(empty)* | Roof map for the dashboard; see below. |
 | `poll_interval` | `10` | Seconds between device polls (minimum 2). |
 | `commit_interval` | `10` | Seconds between database commits. |
-| `history_dir` | *(empty)* | Folder with SunStrong's monthly CSV export, shown on the History tab; see [Monthly history](#monthly-history). |
+| `history_dir` | *(empty)* | Folder of CSV files with monthly totals, imported at every start and shown on the History tab; see [Monthly history](#monthly-history). Files can also be added without it (dashboard, or Settings on Windows). |
 | `compact_after_days` | `30` | Live data older than this is compacted to the first and last reading of each minute; see [Database size](#database-size). `0` keeps every reading. |
 | `start_with_windows` | *(empty)* | `1` = start pvsapp in the tray when you sign in to Windows, `0` = don't; empty = not chosen yet (pvsapp asks once). See [Start with Windows](#start-with-windows). Windows version only. |
 | `remote_access` | `0` | `1` = Away from home for the phone app; see [Remote access](#remote-access). |
 | `remote_port` | `51820` | UDP port for WireGuard (Away from home). |
-| `remote_upnp` | `1` | `1` = ask the router to forward `remote_port` (UPnP); `0` = forward it by hand. |
+| `remote_upnp` | `1` | `1` = ask the router to forward `remote_port` (UPnP, else PCP / NAT-PMP) and to let it in over IPv6 (UPnP pinhole); `0` = forward it by hand. |
 | `remote_address` | *(empty)* | A fixed public name or address for the home, instead of the one the router reports. |
 
 ### Roof map (`panel_layout`)
@@ -248,18 +249,40 @@ When there is little recent data (for example right after the first start), char
 
 ### Monthly history
 
-pvsapp only measures from the day it first runs. For the years before that, SunStrong can
-provide monthly totals: one CSV file per year (`2018.csv`, `2019.csv`, …) with the header
-`Date Time,Solar (kWh),Consumption (kWh),Grid (kWh)` and one row per month (`2024-01`).
-Months without data say `No Data`. Request them from SunStrong (for example as a data-access
-request) and put the yearly files in one folder.
+pvsapp only measures from the day it first runs. Monthly totals from before that can be added
+from CSV files, in three ways:
 
-Set that folder as **Monthly history** in Settings (Advanced tab), or as `history_dir` in
-`pvsapp.ini`. pvsapp imports every matching CSV in the folder at each start (other files are
-ignored, and importing the same files again changes nothing), into the `monthly_history`
-table.
+* **On the dashboard:** *History › Add your history*: choose files, or drop them on the card.
+  The list below it shows each file's months, with **Remove**.
+* **On Windows:** Settings › **History** › **Import files…**.
+* **A folder** (`history_dir` in `pvsapp.ini`, or *Folder imported at every start* on the
+  Windows History tab): every `.csv` in it is imported again at each start, so a file you add
+  or change there is picked up. A file removed on the dashboard that is still in the folder
+  comes back at the next start.
 
-The History tab combines the two sources month by month: SunStrong's total, or pvsapp's
+Importing a file with the same name again replaces its months; months stay until removed.
+pvsapp reads most files as they are:
+
+* **SunStrong's export:** one CSV per year (`2018.csv`, …), header
+  `Date Time,Solar (kWh),Consumption (kWh),Grid (kWh)`, one row per month, `No Data` where
+  there is none. Request it from SunStrong (for example as a data-access request).
+* **The dashboard's own CSV** (*Every month* › CSV), from this or another pvsapp.
+* **A spreadsheet saved as CSV**, or another monitoring site's export. The first line names the
+  columns; a column with the date or month, and at least one of solar, home use or grid in kWh.
+  Columns are found by name: solar (*Solar*, *Production*, *Generation*, *Yield*, *PV*, and the
+  German, Dutch, French, Spanish and Portuguese words), home (*Consumption*, *Usage*, *Home*,
+  *Load*, …), grid (*Grid*, *Net*, …). *Wh* or *MWh* in the name is converted; power (kW),
+  battery and lifetime columns are ignored. The separator can be `,`, `;` or a tab; numbers
+  can be written `1,234.5` or `1.234,5`.
+* **Dates:** `2019-01`, `2019/01`, `01/2019`, or a full date (`2019-01-31`, `31.01.2019`,
+  `1/31/2019`; day or month first is worked out from the file). Rows of days are added up into
+  months; a month with missing days is left out (and counted in the result), so a partial
+  month never looks like a bad one. A file with one row per month dated on the 1st is read as
+  months. Rows marked "so far" (the month in progress in the dashboard's CSV) are skipped.
+
+The months go into the `monthly_history` table, with the file name in `source`.
+
+The History tab combines the two sources month by month: the imported total, or pvsapp's
 own stored total (`energy_monthly`, see [Energy totals](#energy-totals)), whichever is more complete (more solar
 energy). So the history keeps growing after the export goes stale, and a partly measured
 month never replaces a complete one. Grid is net: positive = taken from the grid, negative =
@@ -286,8 +309,9 @@ states in daylight. Every state change is logged in the `device_state_log` table
 
 ## JSON API
 
-All endpoints are `GET` and return JSON, for example
-`curl.exe http://localhost:8080/api/state`.
+All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state`. They are
+`GET`, except the three that change the monthly history (`POST`, see below); other methods get
+`405`.
 
 | Endpoint | Returns |
 |---|---|
@@ -303,11 +327,14 @@ All endpoints are `GET` and return JSON, for example
 | `/api/mobile/summary` | Everything the phone app's main screen needs in one request (~8 KB): see below. |
 | `/api/mobile/day?date=YYYY-MM-DD` | One local day in detail, for the phone app's day screen: see below. |
 | `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists). |
-| `/api/mobile/endpoints` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones. Also answered through the tunnel, so phones learn a new address. `remote` (on or off) and `server_public_key` let the app see whether its pairing is with this collector. |
-| `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic, UPnP result), `phones`, and the `token` the two calls below need. |
+| `/api/mobile/endpoints[?pub=]` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones (IPv4, then the computer's public IPv6 addresses). With `pub` (the phone's public key) the phone's `last_seen` is set to now: the app sends it, so a phone used only at home isn't flagged as gone. Also answered through the tunnel, so phones learn a new address. `remote` (on or off) and `server_public_key` let the app see whether its pairing is with this collector. |
+| `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic; `upnp`: the port forward, with `method` UPnP, PCP or NAT-PMP; `ipv6`: this computer's public IPv6 `addresses` and those the router's firewall `opened`), `phones` (`[public_key, tunnel_ip, name, paired_at, last_seen]`), and the `token` the two calls below need. |
 | `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
 | `/api/remote/pair?pub=&name=&mac=` | Called by the phone app on the home network: pairs the phone's public key when `mac` = HMAC-SHA256(code, key). Returns `server_public_key`, `tunnel_ip`, `port`, `endpoints`. |
 | `/api/remote/remove?token=&pub=` | Removes a paired phone; it is cut off at once. |
+| `/api/history/imports` | The added history files: `sources` (`[file, months, first month, last month, imported at]`), `folder` (`history_dir`), and the `token` the two calls below need. |
+| `POST /api/history/import?token=&name=` | Imports the request body (a CSV file, at most 8 MB) as the file `name`; importing a file with the same name again replaces its months. Returns `months`, `first`, `last` and `skipped_incomplete` (months whose daily rows miss days), or `error`. |
+| `POST /api/history/remove?token=&source=` | Removes the months that came from one file. Returns `removed`. |
 
 ### `/api/mobile/summary`
 
@@ -370,7 +397,7 @@ The phone app can reach pvsapp away from home through WireGuard built into pvsap
 It must be built in: the Windows download has it; a copy you build yourself has it only if
 [Go](https://go.dev/dl/) 1.26 or newer was installed when you built it (how to install Go:
 [Windows](../windows/README.md#build), [Linux](../linux/README.md#install),
-[macOS](../macos/README.md#install)). Without it, the dashboard's *Away from home* card says
+[macOS](../macos/README.md#install)). Without it, the dashboard's *Away from home* card
 says this copy was built without remote access. To turn it on:
 
 1. Set `remote_access = 1` in `pvsapp.ini` (on Windows: Settings > *Away from home*) and
@@ -378,14 +405,27 @@ says this copy was built without remote access. To turn it on:
    asks the router to forward that port. The router is asked both with the usual network-wide
    search and directly at the first address of each home network (192.168.1.1 and the like),
    because a firewall can drop the router's answer to the network-wide search (Windows does
-   on a network it treats as Public). If the router has no UPnP, forward UDP 51820 to this
+   on a network it treats as Public). A router without UPnP is asked with PCP, then NAT-PMP
+   (UDP 5351 on the router; Apple's and some providers' routers), for the same port outside;
+   the dashboard says which one forwarded it. If none works, forward UDP 51820 to this
    computer by hand and set `remote_upnp = 0`.
+   **IPv6:** the computer's own public IPv6 addresses (not the home-only `fd..` ones) are
+   offered to phones too, after the IPv4 address. IPv6 needs no forward, and also works when
+   the provider shares the IPv4 address (CGNAT), from phones whose mobile network has IPv6;
+   pvsapp asks the router's IPv6 firewall to let the port in (UPnP `WANIPv6FirewallControl`).
+   If the router can't be asked, allow UDP 51820 to this computer in its IPv6 firewall.
+   (Not yet tried over a real IPv6 connection: [TODO.md](../TODO.md).)
    On Windows, the firewall must also let pvsapp in (see *Windows Firewall* below).
 2. On the dashboard, *System › Away from home* shows whether the router forwarded the port and
    the home's public address. If it warns that the address is not public, the internet provider
-   uses CGNAT and remote access can't work.
+   uses CGNAT: over IPv4 remote access can't work; it can over IPv6 when the computer has a
+   public IPv6 address (the warning says so).
 3. *Add a phone* shows a QR code. Scan it with the phone on the home Wi‑Fi and confirm in the
-   app. The phone appears in the list, with its last contact; *Remove* cuts it off.
+   app. The phone appears in the list, with its last contact; *Remove* cuts it off. A phone
+   not seen for 30 days (no tunnel connection and the app not opened at home, which it
+   reports with `/api/mobile/endpoints?pub=`) is marked *Not seen for N days*, with a note
+   suggesting *Remove* if it was lost or replaced. The last contact is kept in
+   `remote_peers.last_seen`.
 
 Only that UDP port is reachable from outside, and only paired phones get an answer. Through the
 tunnel the dashboard is read-only and pairing is refused.
@@ -438,7 +478,7 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 | `panel_indexes` | each new panel reading | every PVS index position each serial has appeared at |
 | `energy_daily`, `energy_monthly`, `energy_yearly` | every 5 minutes, and when the dashboard asks | this app's own energy per local day, month and year: solar, home and net grid kWh, and the first and last reading used; see [Energy totals](#energy-totals) |
 | `panel_daily` | every 5 minutes, and when the dashboard asks | each panel's energy per local day (`kwh`) and its lifetime counter at the day's last report; see [Energy totals](#energy-totals) |
-| `monthly_history` | at start, from `history_dir` | SunStrong's monthly totals: month (local `YYYY-MM`), solar, consumption and net grid kWh (NULL = no data), source file |
+| `monthly_history` | at start, from `history_dir`, and when a file is added (dashboard, Windows Settings) | Imported monthly totals: month (local `YYYY-MM`), solar, consumption and net grid kWh (NULL = no data), source file, time imported |
 | `app_meta` | by pvsapp's own maintenance | bookkeeping: `live_compacted_until` (the first UTC day whose live data is not yet compacted), `running` (1 while pvsapp runs, 0 after a clean stop), `alive_at` (Unix time of the last commit), `pvs_serial` (the serial number of the PVS pvsapp collects from), and while it uses an address it [found by itself](#when-the-pvss-address-changes): `pvs_host_found` (that address) and `pvs_host_ini` (the `host` in `pvsapp.ini` at that time; when you change `host` by hand, both are removed) |
 | `pvs_device_list` | every 60 seconds | one row per device in the PVS device list: state, `has_data`, last data time, all fields as JSON |
 | `device_state_log` | when a device's state or `has_data` changes | history of state changes (for example `error` → `working` at sunrise) |

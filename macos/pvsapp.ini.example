@@ -6,7 +6,7 @@
 # Lines starting with # are comments. Put comments on their own line: text after
 # a value is read as part of the value. Relative paths are relative to the folder
 # that contains the pvsapp program. The same keys work in the Windows version's
-# pvsapp.ini; log_file and history_dir are Windows-only and are ignored here.
+# pvsapp.ini; log_file is Windows-only and is ignored here.
 
 # ---------------------------------------------------------------------------
 # PVS connection
@@ -83,6 +83,15 @@ commit_interval = 10
 # same; charts keep 1-minute detail. 0 = keep every reading forever.
 compact_after_days = 30
 
+# Monthly history (optional). A folder of CSV files with monthly totals from
+# before pvsapp started: SunStrong's yearly export files (2018.csv, ...), the
+# dashboard's own CSV, or a spreadsheet saved as CSV (a date or month column and
+# Solar / Consumption / Grid columns in kWh). Every .csv in it is imported at each
+# start and shown on the dashboard's History tab. Files can also be added without
+# this folder, on the History tab ("Add your history").
+# Example: history_dir = /usr/local/var/pvsapp/history
+history_dir =
+
 # ---------------------------------------------------------------------------
 # Remote access for the phone app (see docs/REMOTE.md)
 # ---------------------------------------------------------------------------
@@ -96,8 +105,9 @@ remote_access = 0
 # internet; never forward the dashboard's port (http_port) or SSH.
 remote_port = 51820
 
-# 1 = ask the router to forward remote_port (UPnP) and to tell the home's
-# public address. 0 = forward the port on the router by hand.
+# 1 = ask the router to forward remote_port (UPnP, else PCP / NAT-PMP), to tell
+# the home's public address, and to let the port in over IPv6. 0 = forward the
+# port on the router by hand.
 remote_upnp = 1
 
 # Optional: the home's public address or a dynamic-DNS name that always points

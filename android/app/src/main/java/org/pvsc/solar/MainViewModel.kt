@@ -23,12 +23,14 @@ import org.pvsc.solar.data.RemoteConfig
 import org.pvsc.solar.data.HomeLink
 import org.pvsc.solar.data.RemoteTunnel
 import org.pvsc.solar.widget.Widgets
+import org.pvsc.solar.widget.AlertNotifier
 import org.pvsc.solar.data.ServerError
 import org.pvsc.solar.data.loadRemote
 import org.pvsc.solar.data.pairPath
 import org.pvsc.solar.data.PairingProblem
 import org.pvsc.solar.data.pairingProblem
 import org.pvsc.solar.data.parseEndpointsInfo
+import org.pvsc.solar.data.endpointsPath
 import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
 import java.io.IOException
@@ -161,7 +163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun checkEndpoints() {
         val r = remote ?: return
-        val info = runCatching { parseEndpointsInfo(fetch("/api/mobile/endpoints")) }.getOrNull() ?: return
+        val info = runCatching { parseEndpointsInfo(fetch(endpointsPath(r))) }.getOrNull() ?: return
         if (remote != r) return
         val p = pairingProblem(r, info)
         if (p != pairingProblem) rememberPairingProblem(p)
@@ -237,6 +239,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         prefs.getString("history_json", null)?.let { text -> history = runCatching { parseHistory(text) }.getOrNull() }
+        if (AlertNotifier.enabled(app)) Widgets.schedule(app)   // keeps the 15-minute check going
+    }
+
+    /** Alert notifications (Settings), off by default. */
+    var notifyAlerts by mutableStateOf(AlertNotifier.enabled(app))
+        private set
+
+    fun changeNotifyAlerts(on: Boolean) {
+        notifyAlerts = on
+        AlertNotifier.setEnabled(getApplication(), on)
     }
 
     fun startPolling() {
@@ -272,6 +284,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val text = fetch("/api/mobile/summary")
             val s = withContext(Dispatchers.Default) { parseSummary(text) }
             summary = s
+            AlertNotifier.markSeen(getApplication(), s.alerts)   // on screen now: no notification later
             if (!endpointsChecked && remote != null) { endpointsChecked = true; checkEndpoints() }
             summaryAt = System.currentTimeMillis()
             problem = if (s.api > SUPPORTED_API) "Your collector is newer than this app. Update the app to see everything." else null

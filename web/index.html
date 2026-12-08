@@ -124,6 +124,11 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .remote .warnbox { border: 1px solid var(--border); border-left: 3px solid #d97706; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
 .remote .okbox { border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
 .remote .warnbox p { margin: 0 0 6px; } .remote .warnbox p:last-child { margin: 0; }
+.drop { border: 1.5px dashed var(--border); border-radius: 10px; padding: 18px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.drop.over { border-color: var(--accent, #d97706); background: var(--surface-2); color: var(--text-secondary); }
+#hi-out p { margin: 10px 0 0; } #hi-out .bad { color: #b45309; }
+#hi-list table { margin-top: 12px; } .hi-help { margin-top: 12px; } .hi-help pre { background: var(--surface-2); padding: 8px 10px; border-radius: 8px; overflow-x: auto; }
+.phone-old td:first-child { opacity: .75; } .remote .stale { color: #b45309; }
 .remote table { margin-top: 6px; }
 .remote .invite { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
 .muted { color: var(--text-muted); }
@@ -480,7 +485,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     <div class="hkpis" id="h-kpis"></div>
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2 id="e-title">Energy per year</h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from SunStrong's monthly export.</p></div>
+        <div class="t"><h2 id="e-title">Energy per year</h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from the files added on the History tab (such as SunStrong's monthly export).</p></div>
         <div class="ctrls"><button class="btn-sm" id="e-csv" title="Download every day of the chart as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><div class="seg" id="e-unit"><button data-v="day">Days</button><button data-v="month">Months</button><button data-v="year" aria-pressed="true">Years</button></div></div>
       </div>
       <div class="ebar">
@@ -507,6 +512,27 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       <div class="scroll heat-wide"><table class="heat" id="tb-hist"></table></div>
       <div class="scroll heat-narrow"><table class="heat narrow" id="tb-hist-m"></table></div>
       <p class="note" id="h-src" style="margin-bottom:0"></p>
+    </section>
+    <section class="card" id="hi-card">
+      <div class="card-h">
+        <div class="t"><h2>Add your history</h2><p class="sub">Monthly totals from before this app ran, so the charts above reach back further: SunStrong's data export, this dashboard's own CSV download, or a table you made yourself. Drop the CSV files here, or choose them.</p></div>
+        <div class="ctrls"><label class="btn-sm" for="hi-file" tabindex="0">Choose files…</label><input type="file" id="hi-file" accept=".csv,text/csv,text/plain" multiple hidden></div>
+      </div>
+      <div class="drop" id="hi-drop">Drop CSV files here</div>
+      <div id="hi-out" aria-live="polite"></div>
+      <div id="hi-list"></div>
+      <details class="note hi-help"><summary>What a file needs</summary>
+        <p>A first line naming the columns, then one line per month (or per day). pvsapp needs:</p>
+        <ul>
+          <li>a column with the month, like <code>2024-05</code>, or the day, like <code>2024-05-17</code> (days are added up per month; a month is kept only if every day is there);</li>
+          <li>at least one of <b>Solar</b> (or Production), <b>Consumption</b> (or Home) and <b>Grid</b> (bought minus sent; negative = more sent), in kWh. Columns marked Wh or MWh are converted.</li>
+        </ul>
+        <p>Commas, semicolons or tabs between columns all work, as Excel saves them. Example:</p>
+        <pre>Month,Solar (kWh),Consumption (kWh)
+2023-01,412.5,890
+2023-02,520.1,760</pre>
+        <p>Importing a file with the same name again replaces its months. Where both a file and this app's own meters have a month, the more complete one is shown.</p>
+      </details>
     </section>
   </section>
 
@@ -791,10 +817,11 @@ function inkOn(hex) {
 }
 
 /* ---------------- history (monthly) ---------------- */
-/* Months come from two sources: SunStrong's export (imported from `history_dir`) and this
+/* Months come from two sources: CSV files added by the user (pvsapp_history.inc) and this
    app's own meter readings. For each month the more complete one (more solar) is used, so
    the history keeps growing after the export goes stale. Grid is net: negative = sent out. */
 let MONTHLY = null, hMetric = "solar", hKey = "";
+let HIMP = null;                                   /* the imported history files, see "Add your history" */
 let hSel = null, hSlot = {};                       /* coloured years (max 8) and their colour slot */
 const YEAR_SLOTS = ["--year-1", "--year-2", "--year-3", "--year-4", "--year-5", "--year-6", "--year-7", "--year-8"];
 const cvdOn = () => document.documentElement.dataset.cvd === "1";
@@ -852,7 +879,7 @@ function renderHistory() {
   const rows = monthRows(), years = yearRows(rows);
   if (rows.filter(r => r.solar != null).length < 2) {
     $("h-kpis").innerHTML = "";
-    const msg = `<div class="empty">Not enough months yet. To show your full history, download the monthly data from SunStrong (one CSV file per year) into a folder and set <b>Monthly history</b> to that folder in the app's Settings (Advanced tab).</div>`;
+    const msg = `<div class="empty">Not enough months yet. To show your full history, add the monthly totals from before this app ran (SunStrong's data export, or your own table) in <b>Add your history</b> at the bottom of this tab.</div>`;
     $("ch-yoy").innerHTML = msg; $("tb-hist").innerHTML = ""; $("tb-hist-m").innerHTML = ""; $("h-src").textContent = ""; $("h-tsub").textContent = "";
     return;
   }
@@ -953,7 +980,7 @@ function renderHistory() {
   $("tb-hist-m").innerHTML = tm;
   $("h-tsub").textContent = `${unitLbl} per month, in kWh. "–" means no data for that month; ${MONTHS[curM]} ${thisY} is so far.` + (k === "grid" ? ` Negative (${cvdOn() ? "blue" : "green"}) = more sent to the grid than taken.` : "");
   const lastSsm = MONTHLY.history.length ? MONTHLY.history.at(-1)[0] : null, nOwn = rows.filter(r => r.src === "own").length;
-  $("h-src").textContent = (lastSsm ? `Monthly totals from SunStrong's data export (${MONTHLY.history.length} months, up to ${monthName(lastSsm)})` : "No SunStrong export imported")
+  $("h-src").textContent = (lastSsm ? `Monthly totals from added files (${MONTHLY.history.length} months, up to ${monthName(lastSsm)}; see Add your history below)` : "No history files added")
     + (nOwn ? `; ${nOwn} month${nOwn > 1 ? "s" : ""} measured by this app's meters, used where they are more complete.` : ".");
 }
 
@@ -1258,7 +1285,7 @@ function showTab(t) {
 function renderTab() {
   if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); }
   else if (TAB === "panels") { renderRank(); renderTemps(); renderMultiples(); loadHealth().catch(console.error); }
-  else if (TAB === "history") { if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); } }
+  else if (TAB === "history") { if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); } if (!HIMP) loadImports(); }
   else if (TAB === "system") { renderMeters(); renderSystem(); renderRaw(); renderPhone(); renderRemote(); }
   else if (TAB === "faq") { renderMeterVsPanels(); }
 }
@@ -1821,27 +1848,34 @@ async function renderRemote(fresh) {
   if (!R.enabled || !R.running) {
     $("remote-ctrls").innerHTML = "";
     box.innerHTML = fwBox(R) + (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
-      `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP; set <code>remote_upnp = 0</code> to forward it by hand instead). That forward points at this computer's address, so first give it a fixed one in your router (a "DHCP reservation").</p>
+      `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP, or PCP / NAT-PMP; set <code>remote_upnp = 0</code> to forward it by hand instead). That forward points at this computer's address, so first give it a fixed one in your router (a "DHCP reservation").</p>
       <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard is read-only. Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
     fwWire();
     return;
   }
-  const t = R.tunnel || {}, u = t.upnp, peers = {};
+  const t = R.tunnel || {}, u = t.upnp, v6 = t.ipv6 || {}, peers = {};
   for (const p of t.peers || []) peers[p.public_key] = p;
   let router;
   if (!R.upnp_setting) router = `Forward UDP port <b>${R.port}</b> on your router to this computer (UPnP is off).`;
   else if (!u || !u.at) router = "Asking the router to forward the port…";
-  else if (u.mapped) router = `The router forwards UDP port <b>${R.port}</b> here (UPnP, renewed every 20 minutes).`;
-  else router = `<b>The router did not forward the port:</b> ${esc(u.error || "no answer")}. Forward UDP port <b>${R.port}</b> to ${esc(u.local_ip || "this computer")} by hand, or turn on UPnP in the router.`;
+  else if (u.mapped) router = `The router forwards UDP port <b>${R.port}</b> here (${esc(u.method || "UPnP")}, renewed every 20 minutes).`;
+  else router = `<b>The router did not forward the port:</b> ${esc(u.error || "no answer")}. Forward UDP port <b>${R.port}</b> to ${esc(u.local_ip || "this computer")} by hand, or turn on UPnP or NAT-PMP in the router.`;
   let addr = R.endpoints.length ? `Phones reach home at <code>${R.endpoints.map(esc).join("</code>, <code>")}</code>.` : "";
+  if (v6.addresses?.length) router += v6.opened?.length ? ` Over IPv6 the router's firewall lets the port in to this computer.` : v6.error ? ` <span class="note">IPv6: ${esc(v6.error)}.</span>` : "";
   let warn = "";
-  if (R.not_public) warn = `<p class="warnbox"><b>Phones can't reach this home from outside.</b> The router's internet address (${esc(u?.external_ip)}) is not a public one: your internet provider shares it with other customers (CGNAT), or there is a second router in front of this one. Ask the provider for a public IPv4 address, or put the router in front into bridge mode.</p>`;
+  if (R.not_public) warn = `<p class="warnbox"><b>Phones can't reach this home ${v6.addresses?.length ? "over IPv4" : "from outside"}.</b> The router's internet address (${esc(u?.external_ip)}) is not a public one: your internet provider shares it with other customers (CGNAT), or there is a second router in front of this one. ${v6.addresses?.length ? "Over IPv6 this computer has a public address of its own, so phones whose mobile network has IPv6 still get in; for the others, ask" : "Ask"} the provider for a public IPv4 address, or put the router in front into bridge mode.</p>`;
   else if (!R.endpoints.length) warn = `<p class="warnbox"><b>The home's internet address is not known.</b> ${R.upnp_setting ? "The router didn't report it." : ""} Set <code>remote_address</code> in <code>pvsapp.ini</code> to your public IP address or a dynamic-DNS name.</p>`;
   else if (!R.address_setting) addr += ` <span class="note">If your provider changes that address, phones learn the new one the next time they are on the home Wi‑Fi or connected; a dynamic-DNS name in <code>remote_address</code> avoids even that.</span>`;
-  const phones = R.phones.length ? `<div class="scroll"><table><tr><th>Phone</th><th>Paired</th><th>Last contact</th><th class="num">Traffic</th><th></th></tr>${R.phones.map(([pub, ip, name, at]) => {
-      const p = peers[pub] || {};
-      return `<tr><td>${esc(name)} <span class="note">${esc(ip)}</span></td><td>${esc(dt(isoT(at)))}</td><td>${agoS(p.last_handshake)}${p.endpoint ? ` <span class="note">from ${esc(p.endpoint.replace(/:\d+$/, ""))}</span>` : ""}</td><td class="num">${p.rx_bytes || p.tx_bytes ? bytes((p.rx_bytes || 0) + (p.tx_bytes || 0)) : "–"}</td><td><button class="btn-sm" data-rm="${esc(pub)}" data-name="${esc(name)}">Remove</button></td></tr>`;
-    }).join("")}</table></div>` : `<p class="note">No phones paired yet.</p>`;
+  /* a phone that hasn't connected from outside for STALE_DAYS (lost, replaced, app removed) is pointed out */
+  const STALE_DAYS = 30, nowS = Date.now() / 1000;
+  let nStale = 0;
+  const phones = R.phones.length ? `<div class="scroll"><table><tr><th>Phone</th><th>Paired</th><th>Last contact</th><th class="num">Traffic</th><th></th></tr>${R.phones.map(([pub, ip, name, at, seen]) => {
+      const p = peers[pub] || {}, last = Math.max(p.last_handshake || 0, seen || 0);
+      const quiet = nowS - (last || isoT(at) || nowS), stale = quiet > STALE_DAYS * 86400;
+      if (stale) nStale++;
+      const contact = last ? agoS(last) : "never";
+      return `<tr${stale ? ` class="phone-old"` : ""}><td>${esc(name)} <span class="note">${esc(ip)}</span></td><td>${esc(dt(isoT(at)))}</td><td>${contact}${p.endpoint ? ` <span class="note">from ${esc(p.endpoint.replace(/:\d+$/, ""))}</span>` : ""}${stale ? `<br><span class="stale">Not seen for ${Math.floor(quiet / 86400)} days</span>` : ""}</td><td class="num">${p.rx_bytes || p.tx_bytes ? bytes((p.rx_bytes || 0) + (p.tx_bytes || 0)) : "–"}</td><td><button class="btn-sm" data-rm="${esc(pub)}" data-name="${esc(name)}">Remove</button></td></tr>`;
+    }).join("")}</table></div>${nStale ? `<p class="note"><span class="stale">${nStale === 1 ? "One phone hasn't" : `${nStale} phones haven't`} connected for more than ${STALE_DAYS} days.</span> If ${nStale === 1 ? "it is" : "they are"} lost, replaced or no longer has the app, remove ${nStale === 1 ? "it" : "them"}: a removed phone can't connect any more (it can be paired again).</p>` : ""}` : `<p class="note">No phones paired yet.</p>`;
   $("remote-ctrls").innerHTML = `<button class="btn-sm" id="remote-add">Add a phone</button>`;
   box.innerHTML = `${warn}${fwBox(R)}<p><b>On.</b> ${router} ${addr}</p><div id="remote-invite"></div>${phones}`;
   $("remote-add").onclick = remoteInvite;
@@ -2005,6 +2039,62 @@ seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); });
 seg("e-cmp", v => { eCmp = v; renderDaily(); });
 $("e-csv").onclick = () => { if (eUnit !== "day" && !MONTHLY) return; csvEnergy(eUnit); };
 $("h-csv").onclick = () => MONTHLY && csvEnergy("month");
+
+/* ---------------- adding history from CSV files ---------------- */
+
+async function loadImports() {
+  try { const r = await fetch("/api/history/imports"); HIMP = await r.json(); if (!r.ok) throw new Error(HIMP.error || r.status); }
+  catch (e) { HIMP = { error: e.message || "Couldn't read the imported files." }; }
+  renderImports();
+}
+function renderImports() {
+  const el = $("hi-list");
+  if (!HIMP) return;
+  if (HIMP.error) { el.innerHTML = `<p class="note">${esc(HIMP.error)}</p>`; return; }
+  const folder = HIMP.folder ? `<p class="note">Also read at every start: the CSV files in <code>${esc(HIMP.folder)}</code> (<code>history_dir</code>). A file removed here that is still in that folder comes back at the next start.</p>` : "";
+  el.innerHTML = HIMP.sources.length
+    ? `<div class="scroll"><table><tr><th>File</th><th class="num">Months</th><th>From</th><th>To</th><th></th></tr>${HIMP.sources.map(([src, n, a, b]) =>
+        `<tr><td>${esc(src || "(unnamed)")}</td><td class="num">${n}</td><td>${esc(monthName(a))}</td><td>${esc(monthName(b))}</td><td><button class="btn-sm" data-src="${esc(src || "")}">Remove</button></td></tr>`).join("")}</table></div>${folder}`
+    : `<p class="note">Nothing added yet.</p>${folder}`;
+  el.querySelectorAll("[data-src]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove the months from "${b.dataset.src}"? Months this app measured itself stay.`)) return;
+    const r = await fetch(`/api/history/remove?token=${encodeURIComponent(HIMP.token)}&source=${encodeURIComponent(b.dataset.src)}`, { method: "POST", body: "" });
+    const j = await r.json().catch(() => ({}));
+    $("hi-out").innerHTML = r.ok ? `<p class="note">Removed ${esc(b.dataset.src)}: ${j.removed ?? 0} month${j.removed === 1 ? "" : "s"}.</p>` : `<p class="bad">${esc(j.error || "Couldn't remove it.")}</p>`;
+    loadImports(); loadMonthly();
+  });
+}
+async function importFiles(files) {
+  const out = $("hi-out");
+  if (!HIMP || !HIMP.token) await loadImports();
+  if (!HIMP?.token) { out.innerHTML = `<p class="bad">${esc(HIMP?.error || "Can't import here.")}</p>`; return; }
+  out.innerHTML = `<p class="note">Importing…</p>`;
+  const lines = [];
+  for (const f of files) {
+    let msg;
+    try {
+      if (f.size > 8 * 1024 * 1024) throw new Error("larger than 8 MB");
+      const r = await fetch(`/api/history/import?token=${encodeURIComponent(HIMP.token)}&name=${encodeURIComponent(f.name)}`,
+        { method: "POST", headers: { "Content-Type": "text/csv" }, body: await f.text() });
+      const j = await r.json().catch(() => ({ error: `the collector answered ${r.status}` }));
+      if (!r.ok) throw new Error(j.error);
+      msg = `<p><b>${esc(f.name)}</b>: ${j.months} month${j.months === 1 ? "" : "s"}, ${esc(monthName(j.first))} to ${esc(monthName(j.last))}` +
+        (j.skipped_incomplete ? ` <span class="note">(${j.skipped_incomplete} incomplete month${j.skipped_incomplete === 1 ? "" : "s"} left out: not every day was in the file)</span>` : "") + ".</p>";
+    } catch (e) { msg = `<p class="bad"><b>${esc(f.name)}</b>: ${esc(e.message || "failed")}</p>`; }
+    lines.push(msg);
+    out.innerHTML = lines.join("");
+  }
+  loadImports(); loadMonthly();
+}
+$("hi-file").onchange = e => { if (e.target.files.length) importFiles([...e.target.files]); e.target.value = ""; };
+document.querySelector('label[for="hi-file"]').onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("hi-file").click(); } };
+{
+  const d = $("hi-drop");
+  d.onclick = () => $("hi-file").click();
+  ["dragenter", "dragover"].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.remove("over"); }));
+  d.addEventListener("drop", e => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) importFiles(f); });
+}
 $("p-csv").onclick = () => DAILY && csvPanels();
 $("e-prev").onclick = () => { ePage++; renderDaily(); };
 $("e-next").onclick = () => { ePage = Math.max(0, ePage - 1); renderDaily(); };

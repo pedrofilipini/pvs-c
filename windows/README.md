@@ -46,13 +46,26 @@ You don't need to install anything else.
 
 Also read [Before the first run: fixed addresses](#before-the-first-run-fixed-addresses).
 
+### Add your history from before pvsapp
+
+pvsapp measures from the day it first runs. To see the years before that on the dashboard's
+**History** tab, add CSV files of monthly totals: SunStrong's yearly export files, another
+monitoring site's export, or a spreadsheet saved as CSV (a month or date column, and Solar,
+Consumption or Grid columns in kWh).
+
+* In **Settings**, on the **History** tab, click **Import files…** and pick one or more files.
+  It says how many months each file added, or why a file couldn't be read.
+* Or drag the files onto *History › Add your history* on the dashboard.
+
+What a file may look like: [docs/APP.md](../docs/APP.md#monthly-history).
+
 ### See your data on the phone away from home
 
 The download includes remote access for the Solar phone app (since 0.3.0):
 
 1. In **Settings**, on the **Away from home** tab, tick **Let the Solar phone app reach this
    computer when I'm away from home**, then click **Save and restart**. pvsapp asks your router
-   to forward one UDP port to it (UPnP). That forward points at this computer's address, so
+   to forward one UDP port to it (UPnP, or PCP / NAT-PMP). That forward points at this computer's address, so
    give it a fixed one first (see [fixed addresses](#before-the-first-run-fixed-addresses)).
 2. On the same tab, **Windows Firewall** says whether phones can reach pvsapp. If Windows
    asked *"Allow pvsapp on your network?"* when pvsapp first started and you clicked
@@ -66,7 +79,7 @@ The download includes remote access for the Solar phone app (since 0.3.0):
 
 The dashboard's card also tells you if the router didn't forward the port, or if your
 internet provider doesn't give your home a public address (CGNAT), in which case remote
-access can't work. Details: [docs/APP.md](../docs/APP.md#remote-access).
+access works only over IPv6, if your home has it. Details: [docs/APP.md](../docs/APP.md#remote-access).
 
 ## Build it yourself
 

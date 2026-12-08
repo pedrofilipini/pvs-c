@@ -68,11 +68,13 @@ expected_panels = 0
 #   panel_layout = - 12 34 - / 21 43 65 87 / 18 29 30 47 / 52 63 74 96
 panel_layout =
 
-# Monthly history (optional). A folder with the yearly CSV files of monthly
-# totals from SunStrong's data export: one file per year (2018.csv, ...), each
-# with the header "Date Time,Solar (kWh),Consumption (kWh),Grid (kWh)". They are
-# imported at every start and shown on the dashboard's History tab, combined
-# with the months pvsapp measures itself. Example: history_dir = C:\solar\history
+# Monthly history (optional). A folder of CSV files with monthly totals from
+# before pvsapp started: SunStrong's yearly export files (2018.csv, ...), the
+# dashboard's own CSV, or a spreadsheet saved as CSV (a date or month column and
+# Solar / Consumption / Grid columns in kWh). Every .csv in it is imported at each
+# start and shown on the dashboard's History tab. Files can also be added without
+# this folder, on the History tab ("Add your history").
+# Example: history_dir = C:\solar\history
 history_dir =
 
 # ---------------------------------------------------------------------------
@@ -109,8 +111,9 @@ remote_access = 0
 # internet; never forward the dashboard's port (http_port) or SSH.
 remote_port = 51820
 
-# 1 = ask the router to forward remote_port (UPnP) and to tell the home's
-# public address. 0 = forward the port on the router by hand.
+# 1 = ask the router to forward remote_port (UPnP, else PCP / NAT-PMP), to tell
+# the home's public address, and to let the port in over IPv6. 0 = forward the
+# port on the router by hand.
 remote_upnp = 1
 
 # Optional: the home's public address or a dynamic-DNS name that always points

@@ -16,12 +16,13 @@ import org.pvsc.solar.data.parseSummary
  * One widget update: fetch the summary (home address first, then the tunnel when away from home
  * and remote access is set up), save it where the app keeps it, redraw the widgets. When the
  * app isn't open, the tunnel is closed again right after: nothing stays connected between
- * updates. About 3 KB on the home network, about 10 KB through the tunnel.
+ * updates. With alert notifications on (Settings), it also runs without widgets: [AlertNotifier].
+ * About 3 KB on the home network, about 10 KB through the tunnel.
  */
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
-        if (!Widgets.anyPlaced(ctx)) {
+        if (!Widgets.anyPlaced(ctx) && !AlertNotifier.enabled(ctx)) {
             Widgets.unschedule(ctx)
             return Result.success()
         }
@@ -31,7 +32,8 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             if (base != null) {
                 val remote = loadRemote(prefs)
                 val (text, viaInternet) = withContext(Dispatchers.IO) { HomeLink.getOnce(base, remote, "/api/mobile/summary") }
-                parseSummary(text)   // only save an answer the widgets can show
+                val s = parseSummary(text)   // only save an answer the widgets can show
+                AlertNotifier.check(ctx, s.alerts)
                 prefs.edit {
                     putString("summary_json", text)
                     putLong("summary_at", System.currentTimeMillis())

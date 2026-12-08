@@ -5,11 +5,7 @@ Everything known to be unfinished, in one place. The other documents point here.
 | What | Where it matters |
 |---|---|
 | [Verify the macOS version on a real Mac](#verify-the-macos-version-on-a-real-mac) | macOS |
-| [Away from home without UPnP: NAT-PMP and PCP](#away-from-home-without-upnp-nat-pmp-and-pcp) | pvsapp (all versions) |
-| [Away from home over IPv6](#away-from-home-over-ipv6) | pvsapp, phone app |
-| [Notifications for alerts in the phone app](#notifications-for-alerts-in-the-phone-app) | Android app |
-| [Monthly history import on Linux and macOS](#monthly-history-import-on-linux-and-macos) | Linux, macOS |
-| [Flag phones that stopped connecting](#flag-phones-that-stopped-connecting) | dashboard |
+| [Try Away from home over a real IPv6 connection](#try-away-from-home-over-a-real-ipv6-connection) | pvsapp, phone app |
 
 Ideas, not planned: [below](#ideas-not-planned).
 
@@ -35,6 +31,8 @@ Ideas, not planned: [below](#ideas-not-planned).
    the router's port forward, a phone pairs, and the Solar app works over mobile data.
 10. **Finding the PVS again:** `pvs_find_on_network` lists the PVS (the log line after 3
     minutes without data, or a short test program), using `getifaddrs` on macOS.
+11. **History import:** a folder in `history_dir` is imported at start (`opendir`), and the
+    dashboard's *History › Add your history* card adds and removes files.
 
 The parts most likely to need fixing, because they are the only macOS-specific code: the event
 wait in `src/compat.c` (`#ifdef __APPLE__`), `rotate_log_if_big` and the executable path in
@@ -47,48 +45,16 @@ Without a Mac, a compile-only check is possible from Windows with the Zig compil
 When it's verified, remove the "not tested" notes from `macos/README.md`, the main `README.md` and
 `docs/PORTING.md`.
 
-## Away from home without UPnP: NAT-PMP and PCP
+## Try Away from home over a real IPv6 connection
 
-pvsapp asks the router to forward its UDP port only with UPnP-IGD (`remote/tunnel/upnp.go`).
-Routers that speak NAT-PMP or PCP instead (many Apple and some ISP routers) need the port
-forwarded by hand today. Add both (UDP 5351 to the router: map `remote_port`, read the public
-address, renew before the lifetime ends), tried when UPnP finds no router, with the result on
-the dashboard's *System › Away from home* card like UPnP's. Described as not done in
-[docs/REMOTE.md](docs/REMOTE.md#as-built).
-
-## Away from home over IPv6
-
-Only IPv4 is used: the endpoint list holds `remote_address` and the router's public IPv4
-address. Homes behind CGNAT often have working IPv6, which would make Away from home possible
-for them. Needed: listen on IPv6 too, put the computer's global IPv6 address in
-`/api/mobile/endpoints`, open a firewall pinhole on the router (PCP, or UPnP's
-`WANIPv6FirewallControl`), and let the app try IPv6 endpoints. The CGNAT message on the
-dashboard would then say whether IPv6 can be used instead. See
-[docs/REMOTE.md](docs/REMOTE.md#reaching-the-home-from-outside).
-
-## Notifications for alerts in the phone app
-
-The app shows alerts (a silent panel, the collector unable to reach the PVS, ...) only when it
-is opened. It could notify instead, reusing the widgets' 15-minute check
-(`widget/RefreshWorker.kt`): notify once per new alert, never repeat a known one. No push
-service, so no Google dependency. Android 13 and later need the notification permission,
-asked when the user turns notifications on in Settings (off by default). Listed in
-[android/README.md](android/README.md#not-done-yet).
-
-## Monthly history import on Linux and macOS
-
-Only the Windows version imports SunStrong's monthly CSV export (`history_dir`,
-`import_history` in `windows/app/pvsapp.c`); the Linux and macOS READMEs say to import it on
-Windows and copy the database. Porting `import_history` to `linux/pvsapp.c` and
-`macos/pvsapp.c` (the three copies rule) would remove that detour. Apart from listing the
-folder (`FindFirstFileA`, `opendir` there) it is plain file reading and SQLite.
-
-## Flag phones that stopped connecting
-
-The dashboard's phone list shows each paired phone's last connection, but nothing stands out
-when a phone hasn't connected for weeks (lost, replaced, app removed). Mark it after, for
-example, 30 days, and suggest **Remove**. From
-[docs/REMOTE.md](docs/REMOTE.md#open-questions).
+pvsapp lists the computer's public IPv6 addresses as endpoints and asks the router for an IPv6
+pinhole (UPnP `WANIPv6FirewallControl`), and the app connects to IPv6 endpoints. This was tested
+with unit tests and a tunnel over the IPv6 loopback address (`::1`), not from a phone on a
+mobile network with IPv6 to a home with public IPv6, because the home it was written in has
+none. On such a connection, check: the dashboard's *System › Away from home* card lists the
+IPv6 address under "Phones reach home at", says whether the router's IPv6 firewall let the port
+in, and the Solar app connects over mobile data with Wi-Fi off (`remote/cmd/pairtest -endpoint
+[address]:51820` does the same from a computer outside the home).
 
 ## Ideas, not planned
 

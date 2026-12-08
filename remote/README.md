@@ -6,7 +6,7 @@ permission. Why it is built this way: [docs/REMOTE.md](../docs/REMOTE.md).
 
 | Folder | What |
 |---|---|
-| `tunnel/` | Both sides: `StartServer` (home: WireGuard on a UDP port, and inside the tunnel a read-only proxy to the dashboard at `10.77.0.1:80`), `StartClient` (phone: forwards `127.0.0.1:<port>` into the tunnel), keys, the pairing MAC, UPnP-IGD port mapping (the router is asked both network-wide and directly, so a firewall treating the network as Public doesn't hide its answer). Tests: `go test ./tunnel`. |
+| `tunnel/` | Both sides: `StartServer` (home: WireGuard on a UDP port, and inside the tunnel a read-only proxy to the dashboard at `10.77.0.1:80`), `StartClient` (phone: forwards `127.0.0.1:<port>` into the tunnel), keys, the pairing MAC, UPnP-IGD port mapping (the router is asked both network-wide and directly, so a firewall treating the network as Public doesn't hide its answer), PCP and NAT-PMP when UPnP fails (`natpmp.go`), and the computer's public IPv6 addresses and UPnP IPv6 pinholes (`ipv6.go`). Tests: `go test ./tunnel` (`PVSC_UPNP_LIVE=1` also asks the home router, without forwarding anything). |
 | `capi/` | C functions for pvsapp (`pvs_remote_start`, `_set_peers`, `_status`, ...), built as a C archive. Used by `src/pvsapp_remote.inc`. |
 | `mobile/` | The phone side for Android, built with gomobile. |
 | `cmd/pairtest/` | Pairs with a running pvsapp like the phone does, reads the summary through the tunnel and removes itself again: `go run ./cmd/pairtest -url http://pi.local:8080`. |

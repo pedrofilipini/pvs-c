@@ -28,9 +28,9 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
 | **libpvs** | C library: a port of SunStrong's [pypvs](https://github.com/SunStrong-Management/pypvs) 0.2.9 with the same API and behaviour, plus access to the PVS's full device list. | [docs/LIBRARY.md](docs/LIBRARY.md) |
 | **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
-| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts, today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
+| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts (and notifications for them), today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
 | **Away from home** (remote access) | The Solar phone app reaches pvsapp from anywhere through WireGuard built into pvsapp and the app: self-hosted, free, no separate VPN app or account. Turned on in Settings (Windows) or `pvsapp.ini` (Linux, macOS). | [docs/APP.md](docs/APP.md#remote-access) (setup), [docs/REMOTE.md](docs/REMOTE.md) (design) |
-| **To do** | All open work in one list: verifying the macOS version on a real Mac, Away from home without UPnP or over IPv6, alert notifications in the phone app, the monthly history import on Linux and macOS, and more. | [TODO.md](TODO.md) |
+| **To do** | All open work in one list: verifying the macOS version on a real Mac, and trying Away from home over a real IPv6 connection. | [TODO.md](TODO.md) |
 
 ## Features
 
@@ -39,8 +39,10 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   Linux and macOS, pvsapp uses the system's libcurl and SQLite (on macOS both come with the system).
 * **Live dashboard** with power flow, daily energy, per-panel output, a roof map of your
   panels and every raw PVS variable.
-* **Full history.** Monthly totals exported by SunStrong (back to installation) are imported
-  (by the Windows version) and combined with pvsapp's own measurements on a History tab.
+* **Full history.** Monthly totals from before pvsapp started (SunStrong's export back to
+  installation, another site's CSV, or a spreadsheet) are added by dropping the files on the
+  dashboard's History tab (or Settings › History on Windows), and combined with pvsapp's own
+  measurements.
 * **Silent-panel detection.** pypvs only sees a microinverter after it has sent data, so a
   failed microinverter is invisible to it. libpvs also reads the PVS's full device list, which
   includes every commissioned inverter, and pvsapp cross-checks panel totals against the
@@ -58,7 +60,9 @@ them) and serve the same dashboard. Everything else in this folder is shared by 
   `pvs_collector.py`, so existing history is kept.
 * **Phone app.** The Android app "Solar" finds pvsapp on the home network by itself, and with
   **Away from home** turned on it also works over mobile data, through WireGuard built into
-  pvsapp: no VPN app, account or cloud service.
+  pvsapp: no VPN app, account or cloud service. The router forward is set up by itself (UPnP,
+  PCP or NAT-PMP), and over IPv6 none is needed. The app can also notify about problems (the
+  PVS offline, panels silent), checked every 15 minutes, without a push service.
 * **Follows the PVS.** If the router gives the PVS a new address, pvsapp finds the same PVS
   (checked by serial number) on the local network after a few minutes and carries on.
 
@@ -191,6 +195,7 @@ src/                   library implementation                         (shared)
   pvsapp_panels.inc      panel energy per day (panel_daily), #included the same way
   pvsapp_refind.inc      finds the PVS again when its address changes, #included the same way
   pvsapp_remote.inc      Away from home: phones, pairing, /api/remote/*, #included the same way
+  pvsapp_history.inc     monthly history from CSV files: history_dir, /api/history/*, #included the same way
   pvsapp_mdns.c, .h      announces pvsapp on the home network so the phone app finds it (pvsapp only)
   fcgi.c                 login and /vars requests          (pypvs: pvs_fcgi.py)
   pvs.c                  PVS object, firmware, probe       (pvs.py, firmware.py)
@@ -209,7 +214,7 @@ tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
 docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md
 remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
-  tunnel/                server and client side, keys, pairing, UPnP
+  tunnel/                server and client side, keys, pairing, UPnP, PCP / NAT-PMP, IPv6
   capi/                  C functions for pvsapp, built as a C archive
   mobile/                the phone side (gomobile library for the Android app)
 

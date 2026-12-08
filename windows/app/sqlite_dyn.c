@@ -43,6 +43,7 @@ int sqlite_dyn_load(char *where, int where_len)
         LOAD(column_text, "sqlite3_column_text");
         LOAD(column_name, "sqlite3_column_name");
         LOAD(errmsg, "sqlite3_errmsg");
+        LOAD(changes, "sqlite3_changes");
         LOAD(busy_timeout, "sqlite3_busy_timeout");
         LOAD(free, "sqlite3_free");
         LOAD(libversion, "sqlite3_libversion");

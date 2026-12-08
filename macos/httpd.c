@@ -168,6 +168,33 @@ static void header_value(const char *req, const char *name, char *out, size_t n)
     }
 }
 
+/* A POST's body (Content-Length bytes, at most HTTP_MAX_BODY): the part already in `req`
+ * after the headers, then the rest from the socket. NULL (and *too_big) if it can't be read. */
+#define HTTP_MAX_BODY (8u * 1024 * 1024)
+static char *read_body(int s, const char *req, size_t n, size_t *len, int *too_big)
+{
+    char cl[32];
+    header_value(req, "Content-Length", cl, sizeof cl);
+    const char *end = strstr(req, "\r\n\r\n");
+    unsigned long want = strtoul(cl, NULL, 10);
+    *len = 0;
+    *too_big = want > HTTP_MAX_BODY;
+    if (!end || *too_big) return NULL;          /* no Content-Length: an empty body */
+    char *b = malloc(want + 1);
+    if (!b) return NULL;
+    size_t have = n - (size_t)(end + 4 - req);
+    if (have > want) have = want;
+    memcpy(b, end + 4, have);
+    while (have < want) {
+        ssize_t r = recv(s, b + have, want - have, 0);
+        if (r <= 0) { free(b); return NULL; }
+        have += (size_t)r;
+    }
+    b[want] = 0;
+    *len = want;
+    return b;
+}
+
 static void *conn_thread(void *p)
 {
     conn_arg a = *(conn_arg *)p;
@@ -190,11 +217,18 @@ static void *conn_thread(void *p)
         char *q = strchr(target, '?');
         char host[256];
         header_value(req, "Host", host, sizeof host);
-        http_req hr = { method, target, "", host };
+        http_req hr = { method, target, "", host, NULL, 0 };
         if (q) { *q = 0; hr.query = q + 1; }
         http_resp resp = { 0, "application/json", { 0 } };
         sb_init(&resp.body);
-        if (strcmp(method, "GET")) resp.status = 405;
+        int post = !strcmp(method, "POST") && !strncmp(target, "/api/", 5), too_big = 0;
+        char *body = post ? read_body(a.s, req, n, &hr.body_len, &too_big) : NULL;
+        hr.body = body;
+        if (too_big) resp.status = 413;
+        else if (strcmp(method, "GET") && !(post && body)) {
+            resp.status = post ? 400 : 405;
+            sb_puts(&resp.body, post ? "{\"error\":\"the request could not be read\"}" : "{\"error\":\"use GET\"}");
+        }
         else {
             a.h(&hr, &resp, a.user);
             if (!resp.status) serve_static(a.root, hr.path, &resp);
@@ -207,6 +241,7 @@ static void *conn_thread(void *p)
         send_all(a.s, hdr, (size_t)hl);
         if (resp.body.n) send_all(a.s, resp.body.s, resp.body.n);
         sb_free(&resp.body);
+        free(body);
     }
     shutdown(a.s, SHUT_WR);
     close(a.s);

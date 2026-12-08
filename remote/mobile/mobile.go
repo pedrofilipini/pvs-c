@@ -52,3 +52,6 @@ func (t *Tunnel) SetEndpoint(endpoint string) error { return t.c.SetEndpoint(end
 
 // Stop closes the tunnel.
 func (t *Tunnel) Stop() { t.c.Close() }
+
+// PublicKey is the public key of a private one (the phone tells pvsapp which phone checks in).
+func PublicKey(privateKey string) (string, error) { return tunnel.PublicKey(privateKey) }

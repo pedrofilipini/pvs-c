@@ -38,6 +38,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.Switch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.os.Build
+import org.pvsc.solar.widget.AlertNotifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +82,8 @@ fun SetupScreen(
     onDismissOffer: () -> Unit = {},
     remote: RemoteInfo? = null,
     onForgetRemote: () -> Unit = {},
+    notifyAlerts: Boolean = false,
+    onNotifyAlerts: (Boolean) -> Unit = {},
 ) {
     var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -203,6 +212,34 @@ fun SetupScreen(
                     }
                 }
                 Text("Auto follows the phone's dark mode. Day and Night stay as chosen, also the next time the app opens.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (current != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            val ctx = LocalContext.current
+            var denied by remember { mutableStateOf(false) }
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                denied = !ok
+                onNotifyAlerts(ok)
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Switch(checked = notifyAlerts, onCheckedChange = { on ->
+                        denied = false
+                        if (on && Build.VERSION.SDK_INT >= 33 && !AlertNotifier.permitted(ctx)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else onNotifyAlerts(on)
+                    })
+                }
+                Text(
+                    "Tell me when something goes wrong: the PVS stops answering, panels stop reporting, or there is no " +
+                        "production during the day. The phone checks about every 15 minutes (less often when it is idle), " +
+                        "on the home Wi‑Fi or, if this phone is paired for away from home, over the internet.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (denied) Text(
+                    "Notifications are blocked for this app. Allow them in the phone's Settings › Apps › Solar › Notifications.",
+                    style = MaterialTheme.typography.bodySmall, color = Pal.warning,
+                )
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {

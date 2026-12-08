@@ -21,9 +21,11 @@ import (
 // is asked. Routers without UPnP (or with it switched off) need a manual port forward.
 
 type igd struct {
-	control  string // control URL of the WANIPConnection / WANPPPConnection service
-	service  string // its service type
-	localIP  string // this computer's address towards the router
+	control string // control URL of the WANIPConnection / WANPPPConnection service
+	service string // its service type
+	localIP string // this computer's address towards the router
+	v6ctl   string // control URL of WANIPv6FirewallControl (IPv6 pinholes), "" if none
+	v6svc   string
 }
 
 var locationRe = regexp.MustCompile(`(?i)\r\nlocation:\s*(\S+)`)
@@ -120,15 +122,16 @@ type xmlDevice struct {
 	Devices  []xmlDevice  `xml:"deviceList>device"`
 }
 
-func (d *xmlDevice) find() *xmlService {
+func (d *xmlDevice) find(kinds ...string) *xmlService {
 	for i := range d.Services {
-		t := d.Services[i].ServiceType
-		if strings.Contains(t, ":WANIPConnection:") || strings.Contains(t, ":WANPPPConnection:") {
-			return &d.Services[i]
+		for _, k := range kinds {
+			if strings.Contains(d.Services[i].ServiceType, k) {
+				return &d.Services[i]
+			}
 		}
 	}
 	for i := range d.Devices {
-		if s := d.Devices[i].find(); s != nil {
+		if s := d.Devices[i].find(kinds...); s != nil {
 			return s
 		}
 	}
@@ -149,7 +152,7 @@ func readDescription(location string) (*igd, error) {
 	if err := xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&root); err != nil {
 		return nil, err
 	}
-	s := root.Device.find()
+	s := root.Device.find(":WANIPConnection:", ":WANPPPConnection:")
 	if s == nil {
 		return nil, errors.New("the UPnP device found is not an internet router")
 	}
@@ -173,17 +176,27 @@ func readDescription(location string) (*igd, error) {
 	}
 	local := d.LocalAddr().(*net.UDPAddr).IP.String()
 	d.Close()
-	return &igd{control: ctl.String(), service: s.ServiceType, localIP: local}, nil
+	g := &igd{control: ctl.String(), service: s.ServiceType, localIP: local}
+	if f := root.Device.find(":WANIPv6FirewallControl:"); f != nil {
+		if u, err := base.Parse(f.ControlURL); err == nil {
+			g.v6ctl, g.v6svc = u.String(), f.ServiceType
+		}
+	}
+	return g, nil
 }
 
 var faultRe = regexp.MustCompile(`<errorCode>(\d+)</errorCode>\s*<errorDescription>([^<]*)`)
 
 func (g *igd) call(action, args string) (string, error) {
+	return soapCall(g.control, g.service, action, args)
+}
+
+func soapCall(control, service, action, args string) (string, error) {
 	body := `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>` +
-		`<u:` + action + ` xmlns:u="` + g.service + `">` + args + `</u:` + action + `></s:Body></s:Envelope>`
-	req, _ := http.NewRequest("POST", g.control, bytes.NewBufferString(body))
+		`<u:` + action + ` xmlns:u="` + service + `">` + args + `</u:` + action + `></s:Body></s:Envelope>`
+	req, _ := http.NewRequest("POST", control, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
-	req.Header.Set("SOAPAction", `"`+g.service+`#`+action+`"`)
+	req.Header.Set("SOAPAction", `"`+service+`#`+action+`"`)
 	cl := http.Client{Timeout: 5 * time.Second}
 	resp, err := cl.Do(req)
 	if err != nil {
@@ -206,6 +219,7 @@ var extIPRe = regexp.MustCompile(`<NewExternalIPAddress>([^<]*)<`)
 type UPnPResult struct {
 	ExternalIP string `json:"external_ip,omitempty"`
 	Mapped     bool   `json:"mapped"`
+	Method     string `json:"method,omitempty"` // UPnP, PCP or NAT-PMP: what forwarded the port
 	LocalIP    string `json:"local_ip,omitempty"`
 	Error      string `json:"error,omitempty"`
 	At         int64  `json:"at"`
@@ -235,6 +249,7 @@ func MapPort(port int, desc string, lease time.Duration) UPnPResult {
 		r.Error = err.Error()
 	} else {
 		r.Mapped = true
+		r.Method = "UPnP"
 	}
 	if out, err2 := g.call("GetExternalIPAddress", ""); err2 == nil {
 		if m := extIPRe.FindStringSubmatch(out); m != nil {

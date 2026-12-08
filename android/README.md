@@ -4,10 +4,10 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.4.3.** Works on the home network, and away from home once the phone is
+Status: **version 0.5.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
-solar power at a glance.
+solar power at a glance, and the app can [notify](#notifications) about problems.
 
 | Now | History | One day | Panels |
 |---|---|---|---|
@@ -95,6 +95,21 @@ alert (panels not reporting, the collector can't read the PVS). The time turns o
 *Can't reach* when the last update failed; the numbers are then the last ones received. The
 widgets follow **Appearance** in Settings.
 
+## Notifications
+
+Off until turned on: **Settings › Notifications**. The phone then tells you when something goes
+wrong: the collector can't read the PVS, panels stop reporting, or there is no production
+during the day (the same alerts as at the top of the app). On Android 13 and later, Android asks
+once whether the app may show notifications.
+
+* It checks about every 15 minutes, with the widgets' update (Android may wait longer when the
+  phone is idle), on the home Wi‑Fi or, with [Away from home](#away-from-home), over the internet.
+  No push service, account or Google service is used.
+* Only a **new** problem notifies: one that is still there at the next check doesn't notify again,
+  nor one you already saw in the app. One that goes away and comes back does.
+* Tapping the notification opens the app. Android's own settings for the app can make them
+  silent or turn them off (channel *Problems with the solar system*).
+
 ## Install
 
 The app is a free download from this project's GitHub page, not from an app store: you
@@ -140,7 +155,8 @@ pvsapp) can't find them anymore.
 
 The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
 it says so. The pairing check (see [Away from home](#away-from-home)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
-updated that day); with an older one the app just doesn't warn.
+updated that day); with an older one the app just doesn't warn. The dashboard knows a phone used only at
+home is still in use from pvsapp 0.4.0 on.
 
 ## Away from home
 
@@ -148,7 +164,8 @@ updated that day); with an older one the app just doesn't warn.
    [windows/README.md](../windows/README.md#see-your-data-on-the-phone-away-from-home)); on
    Linux and macOS with `remote_access = 1` in `pvsapp.ini` (see
    [linux/README.md](../linux/README.md#your-data-on-the-phone)). The router must let UDP port
-   51820 in: pvsapp asks it to (UPnP), or forward it by hand. Your pvsapp must have been built
+   51820 in: pvsapp asks it to (UPnP, PCP or NAT-PMP), or forward it by hand. If the home has
+   public IPv6, phones whose mobile network has IPv6 connect over it, without a forward. Your pvsapp must have been built
    with Go; the Windows download and the Raspberry Pi steps in the Linux README include it.
    Details: [docs/APP.md](../docs/APP.md#remote-access).
 2. With the phone on the home Wi‑Fi: dashboard › *System* › *Away from home* › **Add a phone**,
@@ -290,9 +307,7 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 ## Not done yet
 
-* **Away from home:** no NAT-PMP/PCP or IPv6 yet (UPnP or a manual port forward only).
-* **Notifications** for alerts (they could reuse the widgets' 15-minute check; no push
-  service, so no Google dependency).
+* **Away from home over IPv6** is built but hasn't been tried over a real IPv6 connection yet.
 * **More than one home:** a phone keeps one pairing (an idea, not planned).
 
 What each involves, with the rest of the project's open work: [TODO.md](../TODO.md).
