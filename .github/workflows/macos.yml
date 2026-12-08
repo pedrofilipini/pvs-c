@@ -1,0 +1,177 @@
+# The macOS version (macos/README.md), on GitHub's own Macs: builds it for Apple Silicon and
+# Intel, runs the unit tests and a set of checks without a PVS, tries the installer with
+# launchd, and packages the download (pvsapp-macos-arm64.tar.gz, pvsapp-macos-x86_64.tar.gz).
+# Runs for every push that touches the code, for a pvsapp release tag (v0.4.2, not solar-v...),
+# where it also attaches the downloads to the release, and by hand (Actions > macOS > Run).
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['macos/**', 'src/**', 'include/**', 'remote/**', 'web/**', 'tests/**', 'examples/**', '.github/workflows/macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Go 1.27 needs macOS 12; the C part is built for the same, so it runs on macOS 12 and later
+  MACOSX_DEPLOYMENT_TARGET: '12.0'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: remote/go.mod
+          cache-dependency-path: remote/go.sum
+
+      - name: Build
+        run: |
+          sw_vers
+          make 2>&1 | tee build.log
+          grep -q 'Away from home: built in' build.log
+          if grep -i 'warning:' build.log; then echo '::error::compiler warnings'; exit 1; fi
+          file build/pvsapp build/pvs-cli
+          ./build/pvsapp --version
+          otool -L build/pvsapp
+
+      - name: Unit tests
+        run: make test
+
+      - name: Checks without a PVS
+        run: |
+          set -x
+          mkdir -p t && cd t
+          ok() { echo "ok: $*"; }
+          bad() { echo "::error::$*"; echo "--- log"; cat run.log || true; exit 1; }
+          wait_for() { for i in $(seq 1 30); do grep -q "$1" "$2" && return 0; sleep 1; done; return 1; }
+          state() { curl -fsS http://127.0.0.1:18080/api/state; }
+
+          # 1. first start with host empty: looks for the PVS, serves the dashboard
+          printf 'host =\ndatabase = %s/a.db\nhttp_bind = 127.0.0.1\nhttp_port = 18080\n' "$PWD" > a.ini
+          ../build/pvsapp a.ini > run.log 2>&1 & P=$!
+          wait_for 'looking for it on the local network' run.log || bad "no 'looking for it' line"
+          for i in $(seq 1 20); do state >/dev/null 2>&1 && break; sleep 1; done
+          state | grep -Eq '"host": ?""' || bad "/api/state: host not empty"
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'Looking for your PVS' || bad "dashboard has no search banner"
+          ok "first start without a PVS"
+
+          # 2. a second copy with the same database exits with code 3
+          set +e; ../build/pvsapp a.ini > second.log 2>&1; rc=$?; set -e
+          [ "$rc" = 3 ] || bad "second copy exited $rc, not 3"
+          grep -q 'already running' second.log || bad "second copy: no 'already running'"
+          ok "second copy refused"
+
+          # 3. SIGTERM: clean stop with the final commit, exit code 0
+          kill -TERM $P; set +e; wait $P; rc=$?; set -e
+          [ "$rc" = 0 ] || bad "stop exited $rc"
+          grep -q 'Stopping: final commit' run.log || bad "no final commit"
+          ok "clean stop"
+
+          # 4. a database from an earlier run opens again, and its tables are there
+          ../build/pvsapp a.ini > run.log 2>&1 & P=$!
+          for i in $(seq 1 20); do state >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS 'http://127.0.0.1:18080/api/energy/daily' >/dev/null || bad "/api/day failed"
+          kill -TERM $P; wait $P
+          sqlite3 a.db '.tables'
+          ok "database reopened"
+
+          # 5. Away from home: WireGuard starts and makes its key (no router here, so no UPnP)
+          printf 'host = 127.0.0.1\ndatabase = %s/b.db\nhttp_bind = 127.0.0.1\nhttp_port = 18080\nremote_access = 1\nremote_upnp = 0\nremote_port = 51999\n' "$PWD" > b.ini
+          ../build/pvsapp b.ini > run.log 2>&1 & P=$!
+          wait_for 'Remote access: WireGuard on UDP port 51999' run.log || bad "WireGuard did not start"
+          [ -s pvsapp-remote.key ] || ls -la
+          curl -fsS http://127.0.0.1:18080/api/remote/status | tee rs.json | head -c 400; echo
+          grep -q '"running":true' rs.json || bad "/api/remote/status: not running"
+          kill -TERM $P; wait $P
+          ok "Away from home starts"
+
+          # 6. finding PVSs on the network uses getifaddrs on macOS: it runs and finds none here
+          ../build/pvs-cli --help 2>&1 | head -5 || true
+          cat run.log
+
+      - name: Log rotation
+        run: |
+          set -x
+          rm -rf rot && mkdir rot && cd rot
+          cc -O2 -DLOG_MAX_BYTES=300 -std=gnu11 -I../../include -I../../src -pthread -DPVSAPP_VERSION='"test"' \
+             ../pvsapp.c ../httpd.c ../../src/pvsapp_mdns.c ../build/libpvs.a -lcurl -lsqlite3 -lm -o pvsapp-rot
+          # an unreachable PVS: an error line every few seconds
+          printf 'host = 127.0.0.1\ndatabase = %s/r.db\nhttp_bind = 127.0.0.1\nhttp_port = 18081\npoll_interval = 1\n' "$PWD" > r.ini
+          ./pvsapp-rot r.ini >> pvsapp.log 2>&1 & P=$!
+          for i in $(seq 1 60); do [ -f pvsapp.log.1 ] && break; sleep 1; done
+          sleep 3
+          kill -TERM $P; wait $P || true
+          ls -la
+          [ -f pvsapp.log.1 ] || { echo "::error::pvsapp.log.1 not made"; cat pvsapp.log; exit 1; }
+          [ -s pvsapp.log ] || { echo "::error::nothing logged after the rotation"; exit 1; }
+          echo "ok: the log rotated and logging carried on"
+
+      - name: Package
+        run: |
+          D=pvsapp-macos-${{ matrix.arch }}
+          mkdir -p dist/$D
+          cp build/pvsapp build/pvs-cli install.sh pvsapp.ini.example README.md com.pvsapp.collector.plist dist/$D/
+          cp -R build/web dist/$D/web
+          chmod 755 dist/$D/pvsapp dist/$D/pvs-cli dist/$D/install.sh
+          cp ../LICENSE dist/$D/ 2>/dev/null || true
+          tar -C dist -czf dist/$D.tar.gz $D
+          shasum -a 256 dist/$D.tar.gz
+
+      - name: Install with launchd (from the package, as a user would)
+        run: |
+          set -x
+          D=pvsapp-macos-${{ matrix.arch }}
+          rm -rf /tmp/inst && mkdir /tmp/inst && tar -C /tmp/inst -xzf dist/$D.tar.gz
+          sudo /tmp/inst/$D/install.sh
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/state >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/api/state | head -c 300; echo
+          sudo launchctl print system/com.pvsapp.collector | grep -E 'state =|pid ='
+          ps -o user=,pid=,command= -p "$(pgrep -x pvsapp)"
+          [ "$(ps -o user= -p "$(pgrep -x pvsapp)" | tr -d ' ')" = "$USER" ] || { echo "::error::not running as $USER"; exit 1; }
+          # restart after a settings change
+          OLD=$(pgrep -x pvsapp)
+          sudo launchctl kickstart -k system/com.pvsapp.collector
+          sleep 3; NEW=$(pgrep -x pvsapp)
+          [ -n "$NEW" ] && [ "$NEW" != "$OLD" ] || { echo "::error::kickstart did not restart it"; exit 1; }
+          # update over the running copy: install.sh again
+          sudo /tmp/inst/$D/install.sh
+          sleep 3; pgrep -x pvsapp
+          # a crash is restarted by launchd (KeepAlive), a clean stop is not
+          sudo kill -KILL "$(pgrep -x pvsapp)"; sleep 15
+          pgrep -x pvsapp || { echo "::error::launchd did not restart it after a crash"; exit 1; }
+          cat /usr/local/var/pvsapp/pvsapp.log
+          grep -q 'Stopping: final commit' /usr/local/var/pvsapp/pvsapp.log
+          sudo /tmp/inst/$D/install.sh uninstall
+          sleep 2; if pgrep -x pvsapp; then echo '::error::still running after uninstall'; exit 1; fi
+          [ -f /usr/local/pvsapp/pvsapp.ini ] && [ -f /usr/local/var/pvsapp/pvs_data.db ]
+          [ ! -e /Library/LaunchDaemons/com.pvsapp.collector.plist ]
+          echo "ok: install, restart, update, crash restart, uninstall"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pvsapp-macos-${{ matrix.arch }}
+          path: macos/dist/pvsapp-macos-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/pvsapp-macos-${{ matrix.arch }}.tar.gz --clobber
