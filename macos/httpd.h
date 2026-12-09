@@ -23,6 +23,7 @@ typedef struct {
     const char *host;      /* Host header, may be "" */
     const char *body;      /* POST body (NULL for GET) */
     size_t body_len;
+    const char *password;  /* X-Pvsapp-Password header (percent-encoded), may be "": changes need it */
 } http_req;
 
 typedef struct {

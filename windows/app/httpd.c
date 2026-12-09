@@ -183,7 +183,7 @@ static int is_loopback_peer(SOCKET s)
 
 /* A POST's body (Content-Length bytes, at most HTTP_MAX_BODY): the part already in `req`
  * after the headers, then the rest from the socket. NULL (and *too_big) if it can't be read. */
-#define HTTP_MAX_BODY (8u * 1024 * 1024)
+#define HTTP_MAX_BODY (16u * 1024 * 1024)   /* a history CSV: the largest the dashboard downloads fits */
 static char *read_body(SOCKET s, const char *req, size_t n, size_t *len, int *too_big)
 {
     char cl[32];
@@ -229,7 +229,10 @@ static DWORD WINAPI conn_thread(LPVOID p)
         char *q = strchr(target, '?');
         char host[256];
         header_value(req, "Host", host, sizeof host);
-        http_req hr = { method, target, "", host, is_loopback_peer(a.s), NULL, 0 };
+        http_req hr = { method, target, "", host, is_loopback_peer(a.s), NULL, 0, "" };
+        char pw[300];
+        header_value(req, "X-Pvsapp-Password", pw, sizeof pw);
+        hr.password = pw;
         if (q) { *q = 0; hr.query = q + 1; }
         http_resp resp = { 0, "application/json", { 0 } };
         sb_init(&resp.body);

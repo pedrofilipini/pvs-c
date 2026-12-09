@@ -126,8 +126,12 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .remote .warnbox p { margin: 0 0 6px; } .remote .warnbox p:last-child { margin: 0; }
 .drop { border: 1.5px dashed var(--border); border-radius: 10px; padding: 18px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .drop.over { border-color: var(--accent, #d97706); background: var(--surface-2); color: var(--text-secondary); }
-#hi-out p { margin: 10px 0 0; } #hi-out .bad { color: #b45309; }
-#hi-list table { margin-top: 12px; } .hi-help { margin-top: 12px; } .hi-help pre { background: var(--surface-2); padding: 8px 10px; border-radius: 8px; overflow-x: auto; }
+#hi-out p { margin: 10px 0 0; } #hi-out .bad { color: var(--critical); font-weight: 600; }
+.hi-ask { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.hi-ask p { margin: 0 0 8px !important; } .hi-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hi-row input { font: inherit; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); min-width: 0; flex: 1 1 160px; max-width: 260px; }
+#hi-card.locked .drop, #hi-card.locked label[for="hi-file"] { display: none; }
+#hi-list table { margin-top: 12px; } .hi-help { margin-top: 12px; } .hi-help .hi-h { font-weight: 650; color: var(--text); margin: 14px 0 4px; } .hi-help table { margin: 6px 0 8px; } .hi-help td { vertical-align: top; } .hi-help pre { background: var(--surface-2); padding: 8px 10px; border-radius: 8px; overflow-x: auto; }
 .phone-old td:first-child { opacity: .75; } .remote .stale { color: #b45309; }
 .remote table { margin-top: 6px; }
 .remote .invite { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
@@ -257,6 +261,19 @@ dialog::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(3px); }
 .btn-sm:hover { color: var(--text-primary); }
 .pager .iconbtn { width: 28px; height: 28px; font-size: 16px; }
 .pager .iconbtn:disabled { opacity: .35; cursor: default; }
+/* a CSV button with its own message line right under it (progress, saved, or what went wrong) */
+.csvbox { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.csvmsg { font-size: 12px; line-height: 1.35; color: var(--text-muted); max-width: 260px; text-align: right; }
+.csvmsg:empty { display: none; }
+/* a message appearing doesn't move the buttons beside it, and on a narrow screen the row wraps
+   (rather than growing past the card) */
+.ctrls:has(> .csvbox) { align-items: flex-start; justify-content: flex-end; }
+.card-h > .ctrls:has(> .csvbox) { flex: 0 1 auto; min-width: 0; }
+.csvbox { min-width: 0; }
+.csvmsg.err { color: var(--critical); font-weight: 600; }
+/* a second part of the same card (Each panel under Through the day): same days, same controls */
+.subsec { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.dpick { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); border-radius: 9px; padding: 4px 8px; font: inherit; font-size: 12.5px; font-weight: 550; color-scheme: inherit; }
 .pager span { min-width: 190px; text-align: center; font-size: 12.5px; font-weight: 550; color: var(--text-secondary); }
 .ychips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ychip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
@@ -336,6 +353,8 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
   .seg button { padding: 7px 11px; }
   .btn-sm { padding: 7px 11px; }
   .ychip { padding: 5px 11px; }
+  .card-h > .ctrls:has(> .csvbox) { flex: 1 1 100%; }   /* CSV buttons and their messages on the right edge, like the others */
+  #lg-dcp .ychip .pos { display: none; }       /* phones: two panels per row; the table and tooltip give the position */
   .pager .iconbtn { width: 36px; height: 36px; }
   .pager span { min-width: 0; }
   .plist button { padding: 8px; }
@@ -373,8 +392,8 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     <div class="brand"><div class="logo"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="logo-clip"><rect width="100" height="100" rx="29"/></clipPath></defs><g clip-path="url(#logo-clip)"><rect width="100" height="49.2" fill="#da9c14"/><g stroke="#fff" stroke-linecap="round" stroke-width="6"><line x1="26.1" y1="44.9" x2="13.7" y2="42.3"/><line x1="34.7" y1="31.0" x2="26.7" y2="21.2"/><line x1="50" y1="25.6" x2="50" y2="12.9"/><line x1="65.3" y1="31.0" x2="73.3" y2="21.2"/><line x1="73.9" y1="44.9" x2="86.3" y2="42.3"/></g><path d="M30.5 49.2 A19.5 19.5 0 0 1 69.5 49.2 Z" fill="#fff"/><rect y="49.2" width="100" height="1.6" fill="#fff"/><rect y="50.8" width="100" height="49.2" fill="#1c2256"/></g></svg></div><div><h1>Solar</h1><div class="meta" id="hdr-meta">connecting…</div></div></div>
     <nav class="tabs" id="tabs">
       <a href="#overview" data-tab="overview">Overview</a>
-      <a href="#panels" data-tab="panels">Panels</a>
       <a href="#history" data-tab="history">History</a>
+      <a href="#panels" data-tab="panels">Panels</a>
       <a href="#system" data-tab="system">System</a>
       <a href="#faq" data-tab="faq" id="tab-faq">FAQ</a>
     </nav>
@@ -485,6 +504,26 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     <div class="hkpis" id="h-kpis"></div>
     <section class="card">
       <div class="card-h">
+        <div class="t"><h2>Through the day</h2><p class="sub">Solar, home use and the grid for the days you pick, like Power flow on the Overview tab. Choose the last day with the date box, or step back and forth with ‹ ›.</p></div>
+        <div class="ctrls"><span class="csvbox"><button class="btn-sm" id="dc-csv" title="Download solar, home and grid on these days as a CSV file, one row a minute"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><span class="csvmsg" id="dc-csv-msg" role="status"></span></span><div class="seg" id="dc-rng"><button data-v="1" aria-pressed="true">1 day</button><button data-v="3">3 d</button><button data-v="7">7 d</button><button data-v="30">30 d</button></div></div>
+      </div>
+      <div class="ebar">
+        <div class="pager"><button class="iconbtn" id="dc-prev" title="Earlier" aria-label="Earlier">‹</button><input type="date" class="dpick" id="dc-date" aria-label="Last day shown"><button class="iconbtn" id="dc-next" title="Later" aria-label="Later">›</button><button class="link" id="dc-today">Today</button></div>
+        <span class="legend" id="lg-dc"></span>
+        <span class="note" id="dc-sum" style="margin-left:auto"></span>
+      </div>
+      <div class="note" id="dc-note" style="margin-bottom:8px"></div>
+      <div class="chart" id="ch-dc"></div>
+      <div class="subsec">
+        <div class="card-h"><div class="t"><h2>Each panel</h2><p class="sub">Every panel's AC power on the same days, from its own reports: grey lines for context, the panels you pick in colour. Click a panel below, or its line, to pick it out; point at a line to see which panel it is.</p></div>
+          <div class="ctrls"><span class="csvbox"><button class="btn-sm" id="dcp-csv" title="Download every report of every panel on these days as a CSV file (one each 5 minutes, with all its values)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><span class="csvmsg" id="dcp-csv-msg" role="status"></span></span></div></div>
+        <div class="ychips" id="lg-dcp" style="margin-bottom:10px"></div>
+        <div class="chart" id="ch-dcp"></div>
+        <p class="note" id="dcp-note" style="margin-bottom:0"></p>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h">
         <div class="t"><h2 id="e-title">Energy per year</h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from the files added on the History tab (such as SunStrong's monthly export).</p></div>
         <div class="ctrls"><button class="btn-sm" id="e-csv" title="Download every day of the chart as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><div class="seg" id="e-unit"><button data-v="day">Days</button><button data-v="month">Months</button><button data-v="year" aria-pressed="true">Years</button></div></div>
       </div>
@@ -515,23 +554,43 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     </section>
     <section class="card" id="hi-card">
       <div class="card-h">
-        <div class="t"><h2>Add your history</h2><p class="sub">Monthly totals from before this app ran, so the charts above reach back further: SunStrong's data export, this dashboard's own CSV download, or a table you made yourself. Drop the CSV files here, or choose them.</p></div>
+        <div class="t"><h2>Add your history</h2><p class="sub">Data from before this app ran, or from times it was off, so the charts reach back further: SunStrong's data export, this dashboard's own CSV downloads, or a table you made yourself. Drop the CSV files here, or choose them. Adding and removing files asks for a password.</p></div>
         <div class="ctrls"><label class="btn-sm" for="hi-file" tabindex="0">Choose files…</label><input type="file" id="hi-file" accept=".csv,text/csv,text/plain" multiple hidden></div>
       </div>
+      <p class="note" id="hi-off" hidden></p>
       <div class="drop" id="hi-drop">Drop CSV files here</div>
       <div id="hi-out" aria-live="polite"></div>
       <div id="hi-list"></div>
-      <details class="note hi-help"><summary>What a file needs</summary>
-        <p>A first line naming the columns, then one line per month (or per day). pvsapp needs:</p>
+      <details class="note hi-help"><summary>What a file can hold</summary>
+        <p class="hi-h">The easy way: a CSV this dashboard downloaded</p>
+        <p>Every CSV button on this tab saves a file that can be dropped here again exactly as it is, with no editing: into this pvsapp, or into another one (after moving to a new SD card or computer, say). Use the same buttons to keep a copy of your data.</p>
+        <div class="scroll"><table>
+          <tr><th>Downloaded from</th><th>What it adds back</th></tr>
+          <tr><td><b>Through the day</b> › CSV</td><td>Solar, home and grid one minute at a time, as pvsapp keeps them. The day charts, and the day, month and year totals, are worked out from them like pvsapp's own.</td></tr>
+          <tr><td><b>Each panel</b> › CSV</td><td>Every report of every panel (one each 5 minutes). The panel charts, and each panel's energy per day, are worked out from them. Only for panels this system has.</td></tr>
+          <tr><td><b>Energy per</b> › CSV, with Days, Months or Years<br><b>Every month</b> › CSV</td><td>Energy totals. Months and years are stored as they are; days are added up into months, and a month is kept only when every one of its days is in the file.</td></tr>
+        </table></div>
+        <p>The finer the file, the more it brings back: a Through the day file restores the charts too, a monthly file only the totals. Each panel's energy per day (the CSV under <b>Energy today by panel</b> on the Panels tab) isn't needed: it is worked out again from the Each panel file.</p>
+        <p class="hi-h">SunStrong's export</p>
+        <p>One CSV per year (<code>2018.csv</code>, <code>2019.csv</code>, …) with the monthly totals, as SunStrong sends it (ask them for a copy of your data). Drop all the years at once.</p>
+        <p class="hi-h">A table of your own</p>
+        <p>From a spreadsheet saved as CSV, or another monitoring site's export: a first line naming the columns, then one line per year, month or day.</p>
         <ul>
-          <li>a column with the month, like <code>2024-05</code>, or the day, like <code>2024-05-17</code> (days are added up per month; a month is kept only if every day is there);</li>
-          <li>at least one of <b>Solar</b> (or Production), <b>Consumption</b> (or Home) and <b>Grid</b> (bought minus sent; negative = more sent), in kWh. Columns marked Wh or MWh are converted.</li>
+          <li>a column with the period: a year (<code>2024</code>), a month (<code>2024-05</code>, <code>05/2024</code>) or a day (<code>2024-05-17</code>, <code>17/05/2024</code>, <code>5/17/2024</code>);</li>
+          <li>at least one of <b>Solar</b> (or Production, Generation, Yield, PV), <b>Consumption</b> (or Home, Usage, Load) and <b>Grid</b> (bought minus sent: negative when more was sent), in kWh. Columns marked Wh or MWh are converted; columns in kW (power, not energy) are not used.</li>
         </ul>
-        <p>Commas, semicolons or tabs between columns all work, as Excel saves them. Example:</p>
+        <p>Commas, semicolons or tabs between columns all work, as Excel saves them, and so do numbers written <code>1,234.5</code> or <code>1.234,5</code>. Example:</p>
         <pre>Month,Solar (kWh),Consumption (kWh)
 2023-01,412.5,890
 2023-02,520.1,760</pre>
-        <p>Importing a file with the same name again replaces its months. Where both a file and this app's own meters have a month, the more complete one is shown.</p>
+        <p class="hi-h">What is kept and what is left out</p>
+        <ul>
+          <li>A file only fills gaps: what this app measured itself is never changed, so dropping a download of days it already has adds nothing.</li>
+          <li>Where another file already added the same times, you choose which to keep.</li>
+          <li>Times that haven't passed yet, and totals for a day, month or year that hasn't ended, are left out, and so are rows marked "so far", impossible values and times before 2000. The message after adding says how many.</li>
+          <li>Adding a file with the same name again replaces what it added, and Remove takes out exactly what a file added.</li>
+          <li>A file can be up to 16 MB: more than the largest download (30 days).</li>
+        </ul>
       </details>
     </section>
   </section>
@@ -646,11 +705,36 @@ let pmView = localStorage.getItem("pmView") || "roof", pmMetric = "now";
 let gid = 0;
 function niceTicks(a, b, n) { const step0 = (b - a) / n || 1, mag = Math.pow(10, Math.floor(Math.log10(step0))), f = step0 / mag; const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
 function nearest(pts, t) { let lo = 0, hi = pts.length - 1; if (hi < 0) return null; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; } return Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi]; }
+/* Time-axis labels on whole hours or days (local time), as many as fit in width px: for charts
+   of picked days, where "3 AM, 6 AM, …" reads better than evenly split odd times. */
+function timeTicks(xs, width) {
+  const span = xs[1] - xs[0], maxN = Math.max(2, Math.floor(width / 64));
+  const step = [1, 2, 3, 4, 6, 12].map(h => h * 3600).concat([1, 2, 5, 7, 14].map(d => d * 86400)).find(s => span / s <= maxN) || 14 * 86400;
+  const d = new Date(xs[0] * 1000); d.setHours(0, 0, 0, 0);
+  const out = [];
+  for (let i = 0; i < 400 && d / 1000 <= xs[1]; i++) {
+    const t = d / 1000;
+    if (t >= xs[0]) out.push({ t, lab: step >= 86400 ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : d.getHours() === 0 && span > 86400 ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })
+      : d.toLocaleTimeString(undefined, { hour: "numeric" }), day: d.getHours() === 0, mid: step === 86400 });
+    if (step >= 86400) d.setDate(d.getDate() + step / 86400); else d.setHours(d.getHours() + step / 3600);
+  }
+  return out;
+}
+/* draws timeTicks: a faint line at each, a stronger one at each midnight, and the label; with
+   one label per day (mid), the label goes under the middle of its day rather than on midnight,
+   so each day's curve sits right above its date */
+function timeAxis(ticks, X, m, W, H) {
+  return ticks.map(({ t, lab, day, mid }) => {
+    const x = X(t), lx = mid ? X(t + 43200) : x, a = mid ? "middle" : x < m.l + 24 ? "start" : x > W - m.r - 24 ? "end" : "middle";
+    return `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}" stroke="var(--grid)"${day ? "" : ' stroke-dasharray="2 4"'}/>`
+      + (lx > W - m.r ? "" : `<text x="${lx}" y="${H - 6}" text-anchor="${a}" font-size="11" fill="var(--text-muted)">${lab}</text>`); }).join("");
+}
 function gradDef(id, color, a = .32) { return `<linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${a}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>`; }
 
 /* Charts replace their content in one step and never empty the box first: an empty box
    shortens the page for a moment, and near the bottom the browser then scrolls up. */
-function lineChart(el, { series, height = 280, yLabel = "kW", zeroLine = false, xDomain, yFmt = v => fmt(v, 2) }) {
+function lineChart(el, { series, height = 280, yLabel = "kW", zeroLine = false, xDomain, yFmt = v => fmt(v, 2), xTicks = false }) {
   const pts = series.flatMap(s => s.points).filter(p => p[1] != null);
   if (!pts.length) { el.innerHTML = '<div class="empty">No data in this time range.</div>'; return; }
   const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 8, t: 12, b: 26 };
@@ -663,7 +747,8 @@ function lineChart(el, { series, height = 280, yLabel = "kW", zeroLine = false, 
   for (const v of niceTicks(y0, y1, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${yFmt(v)}</text>`;
   if (zeroLine && y0 < 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-opacity=".6"/>`;
   const span = xs[1] - xs[0], nx = Math.max(2, Math.floor((W - m.l - m.r) / 110));
-  for (let i = 0; i <= nx; i++) {
+  if (xTicks) g += timeAxis(timeTicks(xs, W - m.l - m.r), X, m, W, H);
+  else for (let i = 0; i <= nx; i++) {
     const t = xs[0] + span * i / nx, d = new Date(t * 1000);
     const lab = span > 3 * 86400 ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : hm(t) + (span > 86400 ? " " + d.toLocaleDateString(undefined, { weekday: "short" }) : "");
     g += `<text x="${X(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === nx ? "end" : "middle"}" font-size="11" fill="var(--text-muted)">${lab}</text>`;
@@ -845,6 +930,7 @@ async function loadMonthly() {
   MONTHLY = await api("/api/energy/monthly"); hKey = "";
   if (TAB === "history") renderHistory();
   if (TAB === "history") renderDaily();
+  if (TAB === "history") renderDayCurves();
   if (TAB === "overview") renderWeek();
 }
 function monthRows() {
@@ -866,6 +952,13 @@ function yearRows(rows) {
     if (r.home != null) { o.home += r.home; o.grid += r.grid ?? 0; o.nh++; }
     ys.set(y, o);
   }
+  /* yearly totals from added files, for years without any months (yearOnly: no month detail) */
+  for (const [y, solar, home, grid, months] of MONTHLY?.history_years || []) {
+    if (ys.has(y)) continue;
+    const n = months || 12;                       /* a file without months_with_data: a whole year */
+    ys.set(y, { y, solar: solar ?? 0, home: home ?? 0, grid: grid ?? (solar != null && home != null ? home - solar : 0),
+                ns: solar != null ? n : 0, nh: home != null ? n : 0, months: Array(12).fill(null), yearOnly: true });
+  }
   return [...ys.values()].sort((a, b) => a.y.localeCompare(b.y));
 }
 const hVal = (r, k) => r ? r[k] : null;
@@ -873,7 +966,7 @@ const kWhOrMWh = v => Math.abs(v) >= 10000 ? fmt(v / 1000, 1) + "<small>MWh</sma
 
 function renderHistory() {
   if (!MONTHLY) return;
-  const key = [MONTHLY.history.length, MONTHLY.own.map(r => r[1]).join(), hMetric, $("ch-yoy").clientWidth, document.documentElement.dataset.theme].join("|");
+  const key = [MONTHLY.history.length, (MONTHLY.history_years || []).length, MONTHLY.own.map(r => r[1]).join(), hMetric, $("ch-yoy").clientWidth, document.documentElement.dataset.theme].join("|");
   if (key === hKey) return;                       // nothing changed since the last draw
   hKey = key;
   const rows = monthRows(), years = yearRows(rows);
@@ -887,7 +980,8 @@ function renderHistory() {
   const withSolar = rows.filter(r => r.solar != null);
 
   /* KPIs */
-  const total = withSolar.reduce((a, r) => a + r.solar, 0);
+  const yOnly = years.filter(y => y.yearOnly && y.ns);
+  const total = withSolar.reduce((a, r) => a + r.solar, 0) + yOnly.reduce((a, y) => a + y.solar, 0);
   const full = years.filter(y => y.ns === 12);
   const best = full.length ? full.reduce((a, b) => b.solar > a.solar ? b : a) : null;
   const bestM = withSolar.reduce((a, b) => b.solar > a.solar ? b : a);
@@ -908,7 +1002,8 @@ function renderHistory() {
   const lyr = years.find(y => +y.y === +thisY - 1), lyr2 = years.find(y => +y.y === +thisY - 2);
   const yearNote = y => y && y.ns < 12 ? ` · ${y.ns} of 12 months` : "";
   $("h-kpis").innerHTML =
-    kpi("Produced since " + monthName(withSolar[0].m), kWhOrMWh(total), `${withSolar.length} months with data`) +
+    kpi("Produced since " + (yOnly[0] && yOnly[0].y < withSolar[0].m ? yOnly[0].y : monthName(withSolar[0].m)), kWhOrMWh(total),
+        `${withSolar.length} months with data${yOnly.length ? ` and ${yOnly.length} yearly total${yOnly.length === 1 ? "" : "s"}` : ""}`) +
     kpi("This year so far", ytd != null ? kWhOrMWh(ytd) : "–", cmp || (thisY + ", up to today")) +
     kpi("Last month · " + monthName(lmK), lm?.solar != null ? kWhOrMWh(lm.solar) : "–", lm?.solar != null ? vsFoot(lm.solar, lmPrev?.solar, monthName(yearEarlier(lmK))) : "no data") +
     kpi("Last year · " + (+thisY - 1), lyr?.ns ? kWhOrMWh(lyr.solar) : "–", lyr?.ns ? vsFoot(lyr.solar, lyr2?.ns ? lyr2.solar : null, String(+thisY - 2)) + yearNote(lyr) : "no data") +
@@ -1116,22 +1211,97 @@ function monthLines(el, { lines, unit, height = 300, zero, onPick }) {
   if (onPick) svg.addEventListener("click", ev => { const { near } = at(ev); if (near) onPick(near); });   /* also works for a tap, with no hover first */
 }
 
+/* Many lines over time on one scale (each panel's power): monthLines' rules on a time axis.
+   lines = [{ name, label, points: [[t, kW]], color, width, opacity, selected }]. Pointing at a
+   line picks it out and names it; clicking it calls onPick(name). A gap of over an hour
+   between reports breaks the line. */
+function panelLines(el, { lines, xDomain, height = 300, unit = "W", onPick }) {
+  if (!lines.some(l => l.points.length)) { el.innerHTML = '<div class="empty">No panel reports on these days.</div>'; return; }
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 8, t: 12, b: 26 };
+  const xs = xDomain, span = xs[1] - xs[0], GAP = 3600;
+  const y1 = Math.max(0.01, ...lines.flatMap(l => l.points.map(p => p[1]))) * 1.06;
+  const X = t => m.l + (t - xs[0]) / (span || 1) * (W - m.l - m.r), Y = v => m.t + (1 - v / y1) * (H - m.t - m.b);
+  let g = "";
+  for (const v of niceTicks(0, y1, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fmt(v * 1000, 0)}</text>`;
+  g += timeAxis(timeTicks(xs, W - m.l - m.r), X, m, W, H);
+  g += `<text x="0" y="${m.t - 2}" font-size="11" fill="var(--text-muted)">${unit}</text>`;
+  /* grey panels first, coloured ones on top */
+  for (const l of [...lines].sort((a, b) => a.width - b.width)) {
+    let d = "", prev = null;
+    for (const p of l.points) { d += (prev == null || p[0] - prev > GAP ? "M" : "L") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); prev = p[0]; }
+    g += `<g class="pl" data-y="${esc(l.name)}" data-w="${l.width}" data-o="${l.opacity}" data-c="${l.color}"><path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width}" stroke-opacity="${l.opacity}" stroke-linejoin="round" stroke-linecap="round"/></g>`;
+  }
+  g += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-dasharray="3 3" style="display:none"/>`;
+  g += `<circle class="mk" r="4.5" stroke="var(--surface-1)" stroke-width="2" style="display:none"/>`;
+  g += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), groups = [...svg.querySelectorAll(".pl")];
+  const xh = svg.querySelector(".xh"), mk = svg.querySelector(".mk");
+
+  let current = null;
+  const highlight = y => {
+    if (y === current) return;
+    current = y;
+    for (const gEl of groups) {
+      const p = gEl.querySelector("path"), me = gEl.dataset.y === y, w = +gEl.dataset.w, o = +gEl.dataset.o;
+      p.setAttribute("stroke", y && me && o < 1 ? css("--text-primary") : gEl.dataset.c);
+      p.setAttribute("stroke-width", y && me ? w + 1.5 : w);
+      p.setAttribute("stroke-opacity", y == null ? o : me ? 1 : Math.min(o, .15));
+    }
+    const top = svg.querySelector(".xh");
+    if (y) { const me = groups.find(gEl => gEl.dataset.y === y); me && svg.insertBefore(me, top); }
+    else for (const gEl of groups) svg.insertBefore(gEl, top);       /* original order */
+    document.querySelectorAll("#lg-dcp .ychip").forEach(c => c.style.outline = y && c.dataset.y === y ? "2px solid var(--text-muted)" : "");
+  };
+  el._highlight = highlight;
+
+  /* the time under the pointer, and the line nearest to the pointer there if it is close */
+  const at = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
+    const t = xs[0] + (px - m.l) / (W - m.l - m.r) * span;
+    let near = null, best = 18, nearP = null;
+    const vals = lines.map(l => { const p = nearest(l.points, t); return p && Math.abs(p[0] - t) <= Math.max(900, span / 80) ? p : null; });
+    lines.forEach((l, k) => { const p = vals[k]; if (p && Math.abs(Y(p[1]) - py) < best) { best = Math.abs(Y(p[1]) - py); near = l.name; nearP = p; } });
+    return { r, t, near, nearP, vals };
+  };
+  svg.addEventListener("pointermove", ev => {
+    const { r, t, near, nearP, vals } = at(ev);
+    highlight(near);
+    svg.style.cursor = near && onPick ? "pointer" : "";
+    xh.style.display = ""; xh.setAttribute("x1", X(t)); xh.setAttribute("x2", X(t));
+    const nl = lines.find(l => l.name === near);
+    if (nearP) { mk.style.display = ""; mk.setAttribute("cx", X(nearP[0])); mk.setAttribute("cy", Y(nearP[1])); mk.setAttribute("fill", nl.opacity < 1 ? css("--text-primary") : nl.color); }
+    else mk.style.display = "none";
+    /* the panel pointed at, then the picked ones */
+    const show = lines.map((l, k) => ({ l, p: vals[k] })).filter(x => x.p && (x.l.name === near || x.l.selected)).sort((a, b) => (b.l.name === near) - (a.l.name === near));
+    const rows = show.map(({ l, p }) => `<div class="r" style="${l.name === near ? "font-weight:700" : ""}"><span><span class="swatch" style="background:${l.selected ? l.color : "transparent"};border:1.5px solid ${l.selected ? l.color : css("--text-muted")}"></span> ${esc(l.label)}</span><span>${fmt(p[1] * 1000, 0)} ${unit}</span></div>`).join("");
+    tip.innerHTML = `<b>${new Date(t * 1000).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</b>${rows || '<div class="muted">Point at a line to see which panel it is</div>'}`;
+    tip.style.display = "block"; placeTip(tip, ev, r);
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.style.display = "none"; mk.style.display = "none"; highlight(null); });
+  if (onPick) svg.addEventListener("click", ev => { const { near } = at(ev); if (near) onPick(near); });
+}
+
 /* ---------------- CSV downloads ---------------- */
 /* Standard CSV: comma-separated, "." decimals, UTF-8 with a byte-order mark (so Excel reads
    it as UTF-8), kWh with 3 decimals, empty cell = no data. Built in the page from the data it
    already shows. */
-function downloadCsv(name, header, rows) {
-  const cell = v => v == null || (typeof v === "number" && isNaN(v)) ? ""
-    : typeof v === "number" ? String(+v.toFixed(3))
-    : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-  const text = "\ufeff" + [header, ...rows].map(r => r.map(cell).join(",")).join("\r\n") + "\r\n";
+const csvCell = v => v == null || (typeof v === "number" && isNaN(v)) ? ""
+  : typeof v === "number" ? String(+v.toFixed(3))
+  : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+const csvLines = rows => rows.map(r => r.map(csvCell).join(",") + "\r\n").join("");
+/* saves CSV text given in parts (a big file is built a day at a time, never as one string) */
+function saveCsv(name, parts) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.href = URL.createObjectURL(new Blob(["\ufeff", ...parts], { type: "text/csv;charset=utf-8" }));
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+function downloadCsv(name, header, rows) { saveCsv(name, [csvLines([header, ...rows])]); }
 const csvDate = () => ymd(new Date());
+/* local date and time of a unix time, as a spreadsheet reads it: 2026-12-08 13:05:02 */
+const csvTime = t => { const d = new Date(t * 1000); return ymd(d) + " " + d.toTimeString().slice(0, 8); };
 const SRC = { own: "measured by pvsapp", ssm: "SunStrong export" };
 
 /* every day / month / year of the energy chart (the whole range, not just the page shown) */
@@ -1285,7 +1455,12 @@ function showTab(t) {
 function renderTab() {
   if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); }
   else if (TAB === "panels") { renderRank(); renderTemps(); renderMultiples(); loadHealth().catch(console.error); }
-  else if (TAB === "history") { if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); } if (!HIMP) loadImports(); }
+  else if (TAB === "history") {
+    if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); }
+    /* today is still filling in: read it again when the shown copy is over a minute old */
+    if (!DC || (DC.end > Date.now() / 1000 && Date.now() / 1000 - DC.at > 60)) loadDayCurves().catch(console.error); else renderDayCurves();
+    if (!HIMP) loadImports();
+  }
   else if (TAB === "system") { renderMeters(); renderSystem(); renderRaw(); renderPhone(); renderRemote(); }
   else if (TAB === "faq") { renderMeterVsPanels(); }
 }
@@ -1419,6 +1594,175 @@ function renderLive() {
   else note.innerHTML = liveEnd ? `Showing period ending ${dt(liveEnd)}. <button class="link" id="nowbtn">Back to now</button>` : "";
   $("jump") && ($("jump").onclick = () => { liveEnd = d.prev_latest + 60; loadLive(); });
   $("nowbtn") && ($("nowbtn").onclick = () => { liveEnd = null; loadLive(); });
+}
+
+/* ---------------- history: through the day ---------------- */
+/* Whole local days picked on the History tab: dcDays days ending with dcDate (YYYY-MM-DD,
+   null = today). Solar, home and grid come from the same stored readings as Power flow
+   (/api/history/live), each panel's power from its own reports (/api/history/panels).
+   Both are read once per pick; the two cards draw from them. */
+let dcDays = 1, dcDate = null, DC = null, dcSeq = 0;
+let dcSel = null, dcSlot = {};                      /* picked panels and their colour slot, like hSel / hSlot */
+const keyStart = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d) / 1000; };
+const addDays = (k, n) => { const [y, m, d] = k.split("-").map(Number); return ymd(new Date(y, m - 1, d + n, 12)); };
+const dayLabel = k => new Date(k + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: k.slice(0, 4) === todayKey().slice(0, 4) ? undefined : "numeric" });
+
+async function loadDayCurves() {
+  const key = dcDate && dcDate < todayKey() ? dcDate : todayKey();
+  const start = keyStart(addDays(key, 1 - dcDays)), end = keyStart(addDays(key, 1));
+  const q = `hours=${Math.round((end - start) / 3600)}&end=${end}`, seq = ++dcSeq;
+  $("dc-date").value = key; $("dc-date").max = todayKey(); $("dc-next").disabled = key >= todayKey();
+  $("dc-sum").textContent = "Loading…"; csvMsg("dc-csv", ""); csvMsg("dcp-csv", "");
+  const [live, pan] = await Promise.all([api("/api/history/live?" + q), api("/api/history/panels?" + q)]);
+  if (seq !== dcSeq) return;                       /* a newer pick is on its way */
+  DC = { key, start, end, live, pan, at: Date.now() / 1000 };
+  if (TAB === "history") renderDayCurves();
+}
+const dcGo = key => { dcDate = key >= todayKey() ? null : key; loadDayCurves().catch(console.error); };
+
+function renderDayCurves() {
+  const d = DC; if (!d) return;
+  const now = Date.now() / 1000, days = Array.from({ length: dcDays }, (_, i) => addDays(d.key, i + 1 - dcDays));
+  const first = days[0], running = d.end > now;
+
+  /* solar, home and grid, drawn like Power flow */
+  const pv = [], net = [], load = [];
+  for (const [t, a, b, c] of d.live.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
+  const metered = load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
+  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.live.bucket * 6, area: true }];
+  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap: d.live.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.live.bucket * 6 });
+  $("lg-dc").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
+  lineChart($("ch-dc"), { series: ser, zeroLine: true, xDomain: [d.start, d.end], xTicks: true });
+
+  /* the days' totals, from the stored daily energy (the same numbers as the charts below) */
+  const tot = new Map((MONTHLY?.own_days || DAILY?.meter || []).map(r => [r[0], r]));
+  const have = days.filter(k => tot.get(k)?.[1] != null);
+  const sum = i => have.reduce((a, k) => a + (tot.get(k)[i] ?? 0), 0);
+  const when = dcDays === 1 ? dayLabel(d.key) : `${dayLabel(first)} – ${dayLabel(d.key)}`;
+  $("dc-sum").innerHTML = `<b style="color:var(--text-secondary)">${when}</b>` + (!have.length ? "" :
+    ` · solar ${fmt(sum(1), 1)} kWh` + (metered ? ` · home ${fmt(sum(2), 1)} kWh` : "") + (running ? " so far" : "")
+    + (dcDays > 1 && have.length < dcDays ? ` (${have.length} of ${dcDays} days with data)` : ""));
+
+  /* nothing on these days: offer the nearest days with data on either side (the days the
+     stored daily totals list; before those load, what the readings themselves say) */
+  const note = $("dc-note");
+  let before = null, after = null;
+  if (d.live.rows.length < 3) {
+    const known = [...tot.keys()].filter(k => tot.get(k)[1] != null).sort();
+    before = known.filter(k => k < first).at(-1) ?? (d.live.prev_latest ? ymd(new Date(d.live.prev_latest * 1000)) : null);
+    after = known.find(k => k > d.key) ?? (d.live.earliest && d.live.earliest >= d.end ? ymd(new Date(d.live.earliest * 1000)) : null);
+  }
+  note.innerHTML = !before && !after ? "" : `No readings on ${dcDays === 1 ? "this day" : "these days"}.`
+    + (before ? ` Closest earlier data: ${dayLabel(before)}, <button class="link" id="dc-back">show it</button>.` : "")
+    + (after ? ` Next data: ${dayLabel(after)}, <button class="link" id="dc-fwd">show it</button>.` : "");
+  $("dc-back") && ($("dc-back").onclick = () => dcGo(before));
+  $("dc-fwd") && ($("dc-fwd").onclick = () => dcGo(addDays(after, dcDays - 1)));
+
+  renderPanelCurves(d, days);
+}
+
+/* every panel's power on the picked days: grey context, picked panels in colour, each keeping
+   its colour slot until it is unpicked (the year chips' rules, max 8, or 3 in accessibility mode) */
+function renderPanelCurves(d, days) {
+  const by = new Map();
+  for (const r of d.pan.rows) { if (r[2] == null) continue; if (!by.has(r[0])) by.set(r[0], []); by.get(r[0]).push([r[1], r[2]]); }
+  const sns = [...new Set([...allPanels().map(p => p.sn), ...by.keys()])].sort((a, b) => roofOrder(a) - roofOrder(b) || a.localeCompare(b));
+  if (!dcSel) {
+    try { const v = JSON.parse(localStorage.getItem("dcPanels") || "null"); if (v && Array.isArray(v.sel)) { dcSel = v.sel.filter(s => sns.includes(s)); dcSel.forEach(s => dcSlot[s] = v.slot?.[s]); } } catch {}
+    if (!dcSel || dcSel.some(s => !(dcSlot[s] >= 0 && dcSlot[s] < YEAR_SLOTS.length))) { dcSel = []; dcSlot = {}; }
+  }
+  if (dcSel.length > maxYears() || dcSel.some(s => dcSlot[s] >= maxYears())) {   /* accessibility mode turned on */
+    const keep = dcSel.filter(s => dcSlot[s] < maxYears()).slice(0, maxYears()), old = dcSlot; dcSlot = {};
+    keep.forEach(s => dcSlot[s] = old[s]);
+    for (const s of dcSel.filter(s => !keep.includes(s))) { if (Object.keys(dcSlot).length >= maxYears()) break; const used = new Set(Object.values(dcSlot)); dcSlot[s] = [0, 1, 2].find(i => !used.has(i)); }
+    dcSel = dcSel.filter(s => s in dcSlot); saveDcPanels();
+  }
+  const pick = sn => {
+    if (dcSel.includes(sn)) { dcSel = dcSel.filter(x => x !== sn); delete dcSlot[sn]; }
+    else {
+      if (dcSel.length >= maxYears()) { const old = dcSel.shift(); delete dcSlot[old]; }   /* replace the first picked */
+      const used = new Set(Object.values(dcSlot));
+      dcSlot[sn] = YEAR_SLOTS.findIndex((_, i) => i < maxYears() && !used.has(i)); dcSel.push(sn);
+    }
+    saveDcPanels(); renderPanelCurves(d, days);
+  };
+
+  /* each panel's energy on these days: the stored daily totals where the dashboard has them
+     (the last 120 days), otherwise added up from the curve */
+  const dk = new Set(days), fromDaily = DAILY?.panels && days[0] >= (DAILY.meter?.[0]?.[0] ?? "9999");
+  const kwh = new Map();
+  if (fromDaily) { for (const [day, sn, v] of DAILY.panels) if (dk.has(day) && v != null) kwh.set(sn, (kwh.get(sn) ?? 0) + v); }
+  else for (const [sn, pts] of by) { let e = 0; for (let i = 1; i < pts.length; i++) e += (pts[i - 1][1] + pts[i][1]) / 2 * Math.min(pts[i][0] - pts[i - 1][0], 1800) / 3600; kwh.set(sn, e); }
+  const vals = [...kwh.values()].filter(v => v > 0).sort((a, b) => a - b), median = vals.length ? vals[vals.length >> 1] : null;
+
+  const any = dcSel.length > 0;
+  const color = sn => dcSel.includes(sn) ? css(YEAR_SLOTS[dcSlot[sn]]) : any ? css("--text-muted") : css("--series-1");
+  const lab = sn => shortSn(sn) + (roofPos(sn) ? ` · R${roofPos(sn)[0] + 1}·${roofPos(sn)[1] + 1}` : "");
+  const lines = sns.filter(sn => by.has(sn)).map(sn => ({ name: sn, label: lab(sn), points: by.get(sn), color: color(sn), selected: dcSel.includes(sn),
+    width: dcSel.includes(sn) ? 2.5 : 1.2, opacity: dcSel.includes(sn) ? 1 : any ? .3 : .55 }));
+
+  $("lg-dcp").innerHTML = sns.map(sn => {
+    const on = dcSel.includes(sn), c = on ? color(sn) : "transparent", e = kwh.get(sn), none = !by.has(sn);
+    return `<button class="ychip" data-y="${esc(sn)}" aria-pressed="${on}" title="${esc(sn)} · ${esc(posLabel(sn))}${none ? " · no reports on these days" : ""}"${none ? ' style="opacity:.55"' : ""}><i style="background:${c};border-color:${on ? c : "var(--text-muted)"}"></i>${esc(shortSn(sn))}${roofPos(sn) ? `<span class="pos">· R${roofPos(sn)[0] + 1}·${roofPos(sn)[1] + 1}</span>` : ""}<span style="font-weight:450;color:var(--text-muted)">${none ? "no data" : fmt(e, 2) + " kWh"}</span></button>`;
+  }).join("") + `<span class="note" style="margin-left:6px">up to ${maxYears()} in colour ·</span><button class="link" id="dcp-none">Clear</button>`;
+  $("dcp-none").onclick = () => { dcSel = []; dcSlot = {}; saveDcPanels(); renderPanelCurves(d, days); };
+  $("lg-dcp").querySelectorAll(".ychip").forEach(b => {
+    b.onclick = () => pick(b.dataset.y);
+    b.onmouseenter = () => $("ch-dcp")._highlight?.(b.dataset.y);
+    b.onmouseleave = () => $("ch-dcp")._highlight?.(null);
+  });
+  panelLines($("ch-dcp"), { lines, xDomain: [d.start, d.end], onPick: pick });
+
+  /* the picked panels in numbers, the others summed up */
+  const peak = pts => pts.reduce((a, p) => p[1] > (a?.[1] ?? -1) ? p : a, null);
+  const silent = sns.filter(sn => !by.has(sn));
+  const rows = dcSel.map(sn => {
+    const e = kwh.get(sn), pk = by.has(sn) ? peak(by.get(sn)) : null, rel = e != null && median > 0.05 ? e / median : null;
+    const rp = roofPos(sn);
+    return `<tr><td style="white-space:nowrap"><span class="swatch" style="background:${color(sn)}"></span> ${esc(shortSn(sn))}</td><td>${rp ? `Row ${rp[0] + 1}, #${rp[1] + 1}` : "not placed"}</td><td class="num" style="white-space:nowrap">${e != null ? fmt(e, 2) + " kWh" : "no data"}</td>
+      <td class="num"${rel != null && rel < .85 ? ' style="color:var(--warning)"' : ""}>${rel != null ? fmt(rel * 100, 0) + " %" : "–"}</td><td class="num">${pk && pk[1] > 0 ? fmt(pk[1] * 1000, 0) + " W at " + (dcDays > 1 ? dt(pk[0]) : hm(pk[0])) : "–"}</td></tr>`;
+  }).join("");
+  $("dcp-note").innerHTML = (rows ? `<div class="scroll" style="margin-bottom:8px"><table><thead><tr><th>Panel</th><th>On the roof</th><th class="num">Energy</th><th class="num">vs. middle panel</th><th class="num">Peak</th></tr></thead><tbody>${rows}</tbody></table></div>` : "")
+    + (!by.size ? "No panel reports stored for these days." : (median != null ? `Middle panel (median): ${fmt(median, 2)} kWh${fromDaily ? "" : ", added up from the curves"}. ` : "")
+      + (silent.length ? `No reports on these days: ${silent.map(shortSn).join(", ")}.` : ""));
+}
+const saveDcPanels = () => { try { localStorage.setItem("dcPanels", JSON.stringify({ sel: dcSel, slot: dcSlot })); } catch {} };
+
+/* CSV of the picked days. Solar, home and grid: one row a minute, the finest detail kept for
+   every day (older days are compacted to it), with the meters' lifetime counters. Panels: every
+   report of every panel (one each 5 minutes) with all its values. */
+/* the message under a CSV button; err = red, with a warning sign so it's not colour alone */
+const csvMsg = (id, text, err = false) => { const el = $(id + "-msg"); el.textContent = err ? "▲ " + text : text; el.classList.toggle("err", err); };
+const dcFileName = (what, d) => `solar-${what}-${dcDays === 1 ? d.key : addDays(d.key, 1 - dcDays) + "-to-" + d.key}.csv`;
+async function csvDayPower(btn) {
+  const d = DC; if (!d || btn.disabled) return;
+  btn.disabled = true; csvMsg("dc-csv", "Preparing the CSV…");
+  try {
+    /* one row a minute: the finest detail kept for every day (older days are compacted to it) */
+    const r = await api(`/api/history/live?per_minute=1&hours=${Math.round((d.end - d.start) / 3600)}&end=${d.end}`);
+    if (!r.rows) throw new Error(r.error || "no rows");
+    if (!r.columns?.includes("pv_kwh")) throw new Error("this pvsapp is older than the dashboard; update pvsapp");
+    if (!r.rows.length) { csvMsg("dc-csv", "No readings on these days: nothing to download.", true); return; }
+    const rows = r.rows.map(([t, pv, net, load, pve, nete, loade]) => [csvTime(t), t, pv, net, load, pve, nete, loade]);
+    downloadCsv(dcFileName("power", d), ["time_local", "unix_time", "solar_kw", "grid_kw", "home_kw", "solar_lifetime_kwh", "grid_net_lifetime_kwh", "home_lifetime_kwh"], rows);
+    csvMsg("dc-csv", `Saved ${rows.length.toLocaleString()} minutes.`);
+  } catch (err) { csvMsg("dc-csv", "Couldn't prepare the CSV: " + err.message, true); }
+  finally { btn.disabled = false; }
+}
+async function csvDayPanels(btn) {
+  const d = DC; if (!d || btn.disabled) return;
+  btn.disabled = true; csvMsg("dcp-csv", "Preparing the CSV…");
+  try {
+    const r = await api(`/api/history/panels?full=1&hours=${Math.round((d.end - d.start) / 3600)}&end=${d.end}`);
+    if (!r.rows) throw new Error(r.error || "no rows");
+    if (!r.columns?.includes("dc_kw")) throw new Error("this pvsapp is older than the dashboard; update pvsapp");
+    if (!r.rows.length) { csvMsg("dcp-csv", "No panel reports on these days: nothing to download.", true); return; }
+    const pos = sn => { const p = roofPos(sn); return p ? `R${p[0] + 1}-${p[1] + 1}` : ""; };
+    const rows = r.rows.map(([sn, t, ac, dcv, dca, temp, lte, dckw, acv, aca, hz]) => [csvTime(t), t, String(sn), pos(sn), ac, dckw, dcv, dca, acv, aca, hz, temp, lte]);
+    saveCsv(dcFileName("panels-power", d), [csvLines([["time_local", "unix_time", "serial", "roof_position", "ac_kw", "dc_kw", "dc_v", "dc_a", "ac_v", "ac_a", "freq_hz", "temp_c", "lifetime_kwh"], ...rows])]);
+    csvMsg("dcp-csv", `Saved ${rows.length.toLocaleString()} panel reports.`);
+  } catch (err) { csvMsg("dcp-csv", "Couldn't prepare the CSV: " + err.message, true); }
+  finally { btn.disabled = false; }
 }
 
 /* ---------------- overview: panel map ---------------- */
@@ -1564,6 +1908,7 @@ async function loadEnergy() {
   DAILY = await api("/api/energy/daily?days=120");
   if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); }
   if (TAB === "history" && eUnit === "day") renderDaily();
+  if (TAB === "history") renderDayCurves();
   if (TAB === "panels") renderRank();
   if (TAB === "faq") renderMeterVsPanels();
 }
@@ -1589,7 +1934,7 @@ function energyPeriods(unit) {
   } else if (unit === "month") {
     for (const r of monthRows()) map.set(r.m, { k: r.m, solar: r.solar, home: r.home, grid: r.grid, src: r.src });
   } else {
-    for (const y of yearRows(monthRows())) map.set(y.y, { k: y.y, solar: y.ns ? y.solar : null, home: y.nh ? y.home : null, months: y.ns });
+    for (const y of yearRows(monthRows())) map.set(y.y, { k: y.y, solar: y.ns ? y.solar : null, home: y.nh ? y.home : null, months: y.ns, byMonth: y.months, yearOnly: y.yearOnly });
   }
   const keys = [...map.keys()].sort();
   if (!keys.length) return { list: [], map };
@@ -1642,6 +1987,18 @@ function renderDaily() {
 
   /* comparisons need data from a year earlier; days only exist since this app started */
   const prevOf = (r, key) => map.get(yearEarlier(r.k))?.[key] ?? null;
+  /* a year and the year before, over only the months both have data for: [this, before], or null
+     (a history that starts in June compares June to December, not a half year with a whole one) */
+  const shared = (r, key) => {
+    const p = map.get(yearEarlier(r.k));
+    if (r.yearOnly || p?.yearOnly)                /* a yearly total without months: only whole years compare */
+      return p && r[key] != null && p[key] != null && r.months === 12 && p.months === 12 ? [r[key], p[key], 12] : null;
+    if (!r.byMonth || !p?.byMonth) return null;
+    let a = 0, b = 0, n = 0;
+    r.byMonth.forEach((m, i) => { const pm = p.byMonth[i]; if (m?.[key] != null && pm?.[key] != null) { a += m[key]; b += pm[key]; n++; } });
+    return n ? [a, b, n] : null;
+  };
+  const change = (r, key) => { if (eUnit !== "year") return pctChange(r[key], prevOf(r, key)); const m = shared(r, key); return m ? pctChange(m[0], m[1]) : null; };
   if (eCmp !== "both" && !list.some(r => prevOf(r, "solar") != null || prevOf(r, "home") != null)) {
     const first = list.length ? fmtK(list[0].k) : "–";
     const firstNext = list.length ? fmtK(String(+list[0].k.slice(0, 4) + 1) + list[0].k.slice(4)) : "–";   /* a year after the first */
@@ -1664,9 +2021,10 @@ function renderDaily() {
     const prev = rows.map(r => map.get(yearEarlier(r.k))?.[key] ?? null), cur = rows.map(r => r[key]);
     ser = [{ name: what + ", a year earlier", color: rgba(c, .38), values: prev }, { name: what, color: c, values: cur }];
     opts.extra = i => {
-      const p = pctChange(cur[i], prev[i]);
+      const m = eUnit === "year" ? shared(rows[i], key) : null, p = m ? pctChange(m[0], m[1]) : eUnit === "year" ? null : pctChange(cur[i], prev[i]);
       const ch = p == null ? (prev[i] == null ? '<div class="muted">no data a year earlier</div>' : "")
-        : `<div class="r"><span>Change</span><span style="color:${p >= 0 ? "var(--up)" : "var(--down)"}">${signed(p)}% (${signed(cur[i] - prev[i], 1)} kWh)</span></div>`;
+        : `<div class="r"><span>Change</span><span style="color:${p >= 0 ? "var(--up)" : "var(--down)"}">${signed(p)}% (${signed(m ? m[0] - m[1] : cur[i] - prev[i], 1)} kWh)</span></div>`
+          + (m && m[2] < 12 ? `<div class="muted">over the ${m[2]} month${m[2] === 1 ? "" : "s"} both years have</div>` : "");
       return ch + note(i) + (rows[i].k === curK && prev[i] != null ? '<div class="muted">compared with the whole period a year earlier</div>' : "");
     };
   }
@@ -1676,7 +2034,7 @@ function renderDaily() {
   /* change vs. a year earlier, under the bars in every mode (the period in progress is left out):
      Solar & home = both changes side by side; "vs last year" = that one, green up / orange down */
   $("e-chg").style.display = "";
-  const chg = key => rows.map(r => r.k === curK ? null : pctChange(r[key], prevOf(r, key)));
+  const chg = key => rows.map(r => r.k === curK ? null : change(r, key));
   const both = eCmp === "both";
   const chgSeries = both ? [{ name: "Solar", color: cS, values: chg("solar") }, { name: "Home use", color: cH, values: chg("home") }]
                          : [{ name: eCmp === "solar" ? "Solar" : "Home use", values: chg(eCmp) }];
@@ -2038,54 +2396,156 @@ seg("pm-metric", v => { pmMetric = v; renderPanelMap(); });
 seg("h-metric", v => { hMetric = v; renderHistory(); });
 seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); });
 seg("e-cmp", v => { eCmp = v; renderDaily(); });
+seg("dc-rng", v => { dcDays = +v; loadDayCurves().catch(console.error); });
+$("dc-date").onchange = e => e.target.value && dcGo(e.target.value);
+$("dc-prev").onclick = () => dcGo(addDays(DC?.key || todayKey(), -dcDays));
+$("dc-next").onclick = () => dcGo(addDays(DC?.key || todayKey(), dcDays));
+$("dc-today").onclick = () => dcGo(todayKey());
+$("dc-csv").onclick = e => csvDayPower(e.currentTarget);
+$("dcp-csv").onclick = e => csvDayPanels(e.currentTarget);
 $("e-csv").onclick = () => { if (eUnit !== "day" && !MONTHLY) return; csvEnergy(eUnit); };
 $("h-csv").onclick = () => MONTHLY && csvEnergy("month");
 
 /* ---------------- adding history from CSV files ---------------- */
 
+/* Changes need the password set as admin_password in pvsapp.ini. It is asked for on every
+   change (one Remove, or one drop or choice of files, however many), and kept only in memory
+   while that change runs: never stored in the browser. */
+try { sessionStorage.removeItem("pvsapp-admin-password"); } catch {}   /* stored by 0.4.5~dev2 */
 async function loadImports() {
   try { const r = await fetch("/api/history/imports"); HIMP = await r.json(); if (!r.ok) throw new Error(HIMP.error || r.status); }
   catch (e) { HIMP = { error: e.message || "Couldn't read the imported files." }; }
   renderImports();
 }
+/* "2024" / "2024-05" / "2024-05-17" for people */
+const periodName = k => !k ? "" : k.length === 4 ? k : k.length === 7 ? monthName(k)
+  : new Date(k + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const KIND_NAME = { months: ["month", "months"], years: ["year", "years"], readings: ["minute of readings", "minutes of readings"], panel_reports: ["panel report", "panel reports"] };
+const kindCount = (kind, n) => `${n.toLocaleString()} ${KIND_NAME[kind]?.[n === 1 ? 0 : 1] || kind}`;
 function renderImports() {
   const el = $("hi-list");
   if (!HIMP) return;
   if (HIMP.error) { el.innerHTML = `<p class="note">${esc(HIMP.error)}</p>`; return; }
+  const on = HIMP.password_set !== false;
+  $("hi-card").classList.toggle("locked", !on);
+  $("hi-off").hidden = on;
+  if (!on) $("hi-off").innerHTML = HIMP.platform === "windows"
+    ? `Adding and removing files here is off until you choose a password for it. On the computer running pvsapp: right-click pvsapp's icon in the tray and choose <b>Settings</b>, go to the <b>History</b> tab, type a password under <b>Changes on the dashboard</b> and click <b>Save and restart</b>. Settings › History › <b>Import files…</b> works without one.`
+    : `Adding and removing files here is off until you choose a password for it: add a line <code>admin_password = …</code> to pvsapp.ini (on a Raspberry Pi or Linux package: <code>sudo nano /opt/pvsapp/pvsapp.ini</code>) and restart pvsapp (<code>sudo systemctl restart pvsapp</code>). The CSV files in the <code>history_dir</code> folder are still read at every start.`;
   const folder = HIMP.folder ? `<p class="note">Also read at every start: the CSV files in <code>${esc(HIMP.folder)}</code> (<code>history_dir</code>). A file removed here that is still in that folder comes back at the next start.</p>` : "";
-  el.innerHTML = HIMP.sources.length
-    ? `<div class="scroll"><table><tr><th>File</th><th class="num">Months</th><th>From</th><th>To</th><th></th></tr>${HIMP.sources.map(([src, n, a, b]) =>
-        `<tr><td>${esc(src || "(unnamed)")}</td><td class="num">${n}</td><td>${esc(monthName(a))}</td><td>${esc(monthName(b))}</td><td><button class="btn-sm" data-src="${esc(src || "")}">Remove</button></td></tr>`).join("")}</table></div>${folder}`
+  const files = new Map();                     /* one row per file: what it added, from and to */
+  for (const [src, kind, n, a, b] of HIMP.sources || []) {
+    const f = files.get(src) || { what: [], a, b };
+    f.what.push(kindCount(kind, n));
+    if (a && (!f.a || a < f.a)) f.a = a;
+    if (b && (!f.b || b > f.b)) f.b = b;
+    files.set(src, f);
+  }
+  el.innerHTML = files.size
+    ? `<div class="scroll"><table><tr><th>File</th><th>Added</th><th>From</th><th>To</th><th></th></tr>${[...files].map(([src, f]) =>
+        `<tr><td>${esc(src || "(unnamed)")}</td><td>${esc(f.what.join(", "))}</td><td>${esc(periodName(f.a))}</td><td>${esc(periodName(f.b))}</td><td>${on ? `<button class="btn-sm" data-src="${esc(src || "")}">Remove</button>` : ""}</td></tr>`).join("")}</table></div>${folder}`
     : `<p class="note">Nothing added yet.</p>${folder}`;
   el.querySelectorAll("[data-src]").forEach(b => b.onclick = async () => {
-    if (!confirm(`Remove the months from "${b.dataset.src}"? Months this app measured itself stay.`)) return;
-    const r = await fetch(`/api/history/remove?token=${encodeURIComponent(HIMP.token)}&source=${encodeURIComponent(b.dataset.src)}`, { method: "POST", body: "" });
-    const j = await r.json().catch(() => ({}));
-    $("hi-out").innerHTML = r.ok ? `<p class="note">Removed ${esc(b.dataset.src)}: ${j.removed ?? 0} month${j.removed === 1 ? "" : "s"}.</p>` : `<p class="bad">${esc(j.error || "Couldn't remove it.")}</p>`;
-    loadImports(); loadMonthly();
+    if (!confirm(`Remove everything "${b.dataset.src}" added? What this app measured itself stays.`)) return;
+    const { r, j } = await histPost(`/api/history/remove?source=${encodeURIComponent(b.dataset.src)}`, "", {});
+    if (!r) return;
+    const what = ["readings", "panel_reports", "months", "years"].filter(k => j[k]).map(k => kindCount(k, j[k]));
+    $("hi-out").innerHTML = r.ok ? `<p class="note">Removed ${esc(b.dataset.src)}${what.length ? ": " + esc(what.join(", ")) : ""}.</p>` : `<p class="bad">${esc(j.error || "Couldn't remove it.")}</p>`;
+    histChanged();
   });
+}
+function histChanged() { loadImports(); loadMonthly(); loadEnergy(); }
+
+/* Ask in the card for the password, or a choice; resolves with the answer, or null for Cancel. */
+function askInCard(html, focus) {
+  return new Promise(done => {
+    const box = document.createElement("div");
+    box.className = "hi-ask";
+    box.innerHTML = html;
+    $("hi-out").append(box);
+    const end = v => { box.remove(); done(v); };
+    box.querySelectorAll("[data-v]").forEach(b => b.onclick = e => { e.preventDefault(); end(b.dataset.v === "pw" ? box.querySelector("input").value : b.dataset.v); });
+    box.querySelector("[data-cancel]").onclick = e => { e.preventDefault(); end(null); };
+    box.querySelector(focus || "button")?.focus();
+  });
+}
+async function askPassword(why) {
+  const pw = await askInCard(`<form><p>${esc(why)}</p><div class="hi-row"><input type="password" autocomplete="current-password" aria-label="Password" placeholder="Password">` +
+    `<button class="btn-sm" data-v="pw" type="submit">Continue</button><button class="btn-sm" data-cancel type="button">Cancel</button></div></form>`, "input");
+  return pw;
+}
+/* POST a change with the token and the password. `act` is one change: the password is asked
+   for on its first request and kept in act.pw for the rest of it (an import posts each file
+   twice: check, then add). Returns {r, j}, or {r: null} when the person cancelled. */
+async function histPost(path, body, act) {
+  if (!HIMP?.token) await loadImports();
+  if (!HIMP?.token) { $("hi-out").innerHTML = `<p class="bad">${esc(HIMP?.error || "Can't change the history here.")}</p>`; return { r: null }; }
+  let pw = act.pw || await askPassword(HIMP.platform === "windows" ? "Adding and removing history needs the password set in pvsapp's Settings (History tab)." : "Adding and removing history needs the password set in pvsapp.ini (admin_password).");
+  for (;;) {
+    if (!pw) { act.cancelled = true; return { r: null }; }
+    const r = await fetch(`${path}&token=${encodeURIComponent(HIMP.token)}`, { method: "POST", headers: { "Content-Type": "text/csv", "X-Pvsapp-Password": encodeURIComponent(pw) }, body });
+    const j = await r.json().catch(() => ({ error: `the collector answered ${r.status}` }));
+    if (r.status === 403 && j.need_password) { pw = await askPassword(j.error); continue; }
+    if (r.ok) act.pw = pw;
+    if (r.status === 403 && j.password_set === false) { HIMP.password_set = false; renderImports(); }
+    return { r, j };
+  }
+}
+
+const UNIT = { energy: ["period", "periods"], readings: ["minute", "minutes"], panel_reports: ["panel report", "panel reports"] };
+const unitN = (kind, n) => `${n.toLocaleString()} ${UNIT[kind][n === 1 ? 0 : 1]}`;
+/* what an import did (or, checking, would do), in one line */
+function importLine(name, j) {
+  const range = j.first ? (j.first === j.last ? `, ${periodName(j.first)}` : `, ${periodName(j.first)} to ${periodName(j.last)}`) : "";
+  const added = j.kind === "energy"
+    ? [j.months && kindCount("months", j.months), j.years && kindCount("years", j.years)].filter(Boolean).join(" and ") || "nothing new"
+    : kindCount(j.kind, j.added);
+  const left = [
+    j.measured && `${unitN(j.kind, j.measured)} this app measured itself (kept)`,
+    j.kept && `${unitN(j.kind, j.kept)} another file already added (kept)`,
+    j.replaced && `replaced ${unitN(j.kind, j.replaced)} from other files`,
+    j.skipped_incomplete && `${j.skipped_incomplete} incomplete month${j.skipped_incomplete === 1 ? "" : "s"} left out (not every day was in the file)`,
+    j.future && `${j.future.toLocaleString()} row${j.future === 1 ? "" : "s"} for times that haven't passed yet left out`,
+    j.invalid && `${j.invalid.toLocaleString()} row${j.invalid === 1 ? "" : "s"} with impossible values left out`,
+    j.unknown && `${j.unknown.toLocaleString()} row${j.unknown === 1 ? "" : "s"} for panels this system doesn't have left out`].filter(Boolean);
+  return `<p><b>${esc(name)}</b>: added ${esc(added)}${esc(range)}.${left.length ? ` <span class="note">${esc(left.join("; "))}.</span>` : ""}</p>`;
 }
 async function importFiles(files) {
   const out = $("hi-out");
-  if (!HIMP || !HIMP.token) await loadImports();
-  if (!HIMP?.token) { out.innerHTML = `<p class="bad">${esc(HIMP?.error || "Can't import here.")}</p>`; return; }
-  out.innerHTML = `<p class="note">Importing…</p>`;
-  const lines = [];
+  out.innerHTML = "";
+  const lines = [], show = extra => { out.innerHTML = lines.join("") + (extra || ""); };
+  const act = {};                          /* one password for all the files dropped together */
   for (const f of files) {
+    if (act.cancelled) { lines.push(`<p class="note"><b>${esc(f.name)}</b>: not added.</p>`); show(); continue; }
     let msg;
     try {
-      if (f.size > 8 * 1024 * 1024) throw new Error("larger than 8 MB");
-      const r = await fetch(`/api/history/import?token=${encodeURIComponent(HIMP.token)}&name=${encodeURIComponent(f.name)}`,
-        { method: "POST", headers: { "Content-Type": "text/csv" }, body: await f.text() });
-      const j = await r.json().catch(() => ({ error: `the collector answered ${r.status}` }));
+      if (f.size > 16 * 1024 * 1024) throw new Error("larger than 16 MB: download fewer days at a time");
+      const text = await f.text(), q = `name=${encodeURIComponent(f.name)}`;
+      show(`<p class="note">Checking ${esc(f.name)}…</p>`);
+      let { r, j } = await histPost(`/api/history/import?mode=check&${q}`, text, act);
+      if (!r) { lines.push(`<p class="note"><b>${esc(f.name)}</b>: not added.</p>`); show(); continue; }
       if (!r.ok) throw new Error(j.error);
-      msg = `<p><b>${esc(f.name)}</b>: ${j.months} month${j.months === 1 ? "" : "s"}, ${esc(monthName(j.first))} to ${esc(monthName(j.last))}` +
-        (j.skipped_incomplete ? ` <span class="note">(${j.skipped_incomplete} incomplete month${j.skipped_incomplete === 1 ? "" : "s"} left out: not every day was in the file)</span>` : "") + ".</p>";
+      let mode = "keep";
+      const overlap = (j.conflicts || []).reduce((n, c) => n + c.count, 0);
+      if (overlap) {                       /* earlier files already have some of these times: ask */
+        show();
+        const from = j.conflicts.map(c => `${esc(c.source)} (${esc(unitN(j.kind, c.count))})`).join(", ");
+        mode = await askInCard(`<p><b>${esc(f.name)}</b> has ${esc(unitN(j.kind, overlap))} that other files already added: ${from}. ` +
+          `${j.added ? `The other ${esc(unitN(j.kind, j.added))} are new. ` : ""}What should stay?</p>` +
+          `<div class="hi-row"><button class="btn-sm" data-v="keep">Keep what's there</button><button class="btn-sm" data-v="replace">Use this file</button>` +
+          `<button class="btn-sm" data-cancel>Cancel</button></div>`);
+        if (!mode) { lines.push(`<p class="note"><b>${esc(f.name)}</b>: not added.</p>`); show(); continue; }
+      }
+      show(`<p class="note">Adding ${esc(f.name)}…</p>`);
+      ({ r, j } = await histPost(`/api/history/import?mode=${mode}&${q}`, text, act));
+      if (!r) { lines.push(`<p class="note"><b>${esc(f.name)}</b>: not added.</p>`); show(); continue; }
+      if (!r.ok) throw new Error(j.error);
+      msg = importLine(f.name, j);
     } catch (e) { msg = `<p class="bad"><b>${esc(f.name)}</b>: ${esc(e.message || "failed")}</p>`; }
     lines.push(msg);
-    out.innerHTML = lines.join("");
+    show();
   }
-  loadImports(); loadMonthly();
+  histChanged();
 }
 $("hi-file").onchange = e => { if (e.target.files.length) importFiles([...e.target.files]); e.target.value = ""; };
 document.querySelector('label[for="hi-file"]').onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("hi-file").click(); } };

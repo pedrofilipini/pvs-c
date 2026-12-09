@@ -24,7 +24,7 @@
 enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP,
        ID_IMPORT, ID_IMPSTATUS, ID_BROWSE, ID_HINT = 300 };
 enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_HIST, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST, K_ADMIN };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -69,6 +69,11 @@ static field F[] = {
       "dashboard (System tab > Away from home > Add a phone) while it is on your home Wi-Fi. "
       "This also lets phones on your network open the dashboard, which pairing needs. The "
       "router's forward points at this computer's address: reserve it in the router first.", K_AWAY, P_AWAY, 0, 0 },
+    /* the History tab, below the folder: changes to the history from the dashboard */
+    { "admin_password", "", "Password",
+      "Adding and removing files on the dashboard (History tab, Add your history) asks for this "
+      "password, so others on your network can't change your history. Empty = that is off; "
+      "Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
     /* a checkbox in the footer, on every tab; "" = not chosen yet (asked once) */
     { "start_with_windows", "", NULL, NULL, K_START, -1, 0, 0 },
 };
@@ -84,7 +89,7 @@ static int g_dpi = 96, g_busy, g_status_kind;     /* 0 neutral, 1 good, 2 proble
 static char g_bind_orig[64], g_start_orig[8];   /* as read; g_start_orig "" = never chosen */
 static int g_footer_y, g_start_touched;          /* the user clicked Start with Windows */
 static HBRUSH g_br_footer;
-static struct { HWND h; int page; } g_ctl[96];
+static struct { HWND h; int page; } g_ctl[128];
 static int g_nctl;
 
 #define S(x) MulDiv((x), g_dpi, 96)
@@ -643,19 +648,20 @@ static void build(HWND w, const char *note)
             continue;
         }
         if (f->kind == K_HIST) {       /* the History tab: import files now, or name a folder */
-            add("STATIC", "Add the monthly totals from before pvsapp started collecting: for example the "
-                "yearly files from SunStrong's data export, or a spreadsheet saved as CSV. They show on "
-                "the dashboard's History tab, where you can also drop files.", 0, x0, y, 470, 54, ID_HINT + 70, f->page, NULL);
-            y += 60;
+            add("STATIC", "Add history from before pvsapp started collecting: the yearly files from "
+                "SunStrong's data export, a spreadsheet saved as CSV, or any CSV the dashboard's History "
+                "tab downloaded (from this computer or another pvsapp). A file only fills gaps: what "
+                "pvsapp measured itself is never changed.", 0, x0, y, 470, 72, ID_HINT + 70, f->page, NULL);
+            y += 78;
             add("BUTTON", "Import files...", WS_TABSTOP | BS_PUSHBUTTON, x0, y, 150, 30, ID_IMPORT, f->page, NULL);
             y += 38;
-            g_imp_status = add("STATIC", "", 0, x0, y, 470, 72, ID_IMPSTATUS, f->page, NULL);
-            y += 78;
-            add("STATIC", "What a file needs: a column with the month (2019-01, 01/2019 or a date) "
-                "and columns with kWh for solar, home use or grid, named for example \"Solar kWh\", "
-                "\"Consumption\", \"Grid import\". Daily rows are added up into months; a month "
-                "with missing days is left out.", 0, x0, y, 470, 70, ID_HINT + 71, f->page, NULL);
-            y += 80;
+            g_imp_status = add("STATIC", "", 0, x0, y, 470, 54, ID_IMPSTATUS, f->page, NULL);
+            y += 58;
+            add("STATIC", "A spreadsheet needs a column with the year, month or day (2019, 2019-01, "
+                "2019-01-31) and kWh columns for solar, home use or grid (\"Solar kWh\", "
+                "\"Consumption\", \"Grid\"). The dashboard explains more under What a file can hold.",
+                0, x0, y, 470, 52, ID_HINT + 71, f->page, NULL);
+            y += 60;
             add("STATIC", "Folder imported at every start", 0, x0, y, 470, 20, -1, f->page, g_font_bold);
             y += 26;
             f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL, x0, y, 370, 26, 1000 + i, f->page, NULL);
@@ -664,6 +670,17 @@ static void build(HWND w, const char *note)
             y += 32;
             add("STATIC", f->hint, 0, x0, y, 470, 36, ID_HINT + i, f->page, NULL);
             page_y[f->page] = y + 44;
+            continue;
+        }
+        if (f->kind == K_ADMIN) {      /* the History tab: password for changes on the dashboard */
+            add("STATIC", "Changes on the dashboard", 0, x0, y, 470, 20, -1, f->page, g_font_bold);
+            y += 26;
+            add("STATIC", f->label, 0, x0, y + 4, 80, 20, -1, f->page, NULL);
+            f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, x0 + 84, y, f->width, 26, 1000 + i, f->page, NULL);
+            SendMessageA(f->edit, EM_SETLIMITTEXT, 120, 0);
+            y += 32;
+            add("STATIC", f->hint, 0, x0, y, 470, 52, ID_HINT + i, f->page, NULL);
+            page_y[f->page] = y + 58;
             continue;
         }
         if (f->kind == K_BIND) {

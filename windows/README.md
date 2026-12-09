@@ -49,15 +49,19 @@ Also read [Before the first run: fixed addresses](#before-the-first-run-fixed-ad
 ### Add your history from before pvsapp
 
 pvsapp measures from the day it first runs. To see the years before that on the dashboard's
-**History** tab, add CSV files of monthly totals: SunStrong's yearly export files, another
-monitoring site's export, or a spreadsheet saved as CSV (a month or date column, and Solar,
-Consumption or Grid columns in kWh).
+**History** tab, add CSV files: SunStrong's yearly export files, another monitoring site's
+export, a spreadsheet saved as CSV (a year, month or date column, and Solar, Consumption or
+Grid columns in kWh), or any CSV the dashboard's History tab downloaded. A file only fills
+gaps: what pvsapp measured itself is never changed.
 
 * In **Settings**, on the **History** tab, click **Import files…** and pick one or more files.
-  It says how many months each file added, or why a file couldn't be read.
-* Or drag the files onto *History › Add your history* on the dashboard.
+  It says what each file added, or why a file couldn't be read.
+* Or drag the files onto *History › Add your history* on the dashboard. That needs a
+  password, so others on your home network can't change your history: in **Settings** ›
+  **History**, type one under **Changes on the dashboard** and click **Save and restart**.
+  The dashboard asks for it every time you add or remove files.
 
-What a file may look like: [docs/APP.md](../docs/APP.md#monthly-history).
+What a file may look like: [docs/APP.md](../docs/APP.md#adding-history).
 
 ### See your data on the phone away from home
 

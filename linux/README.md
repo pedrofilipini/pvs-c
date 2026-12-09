@@ -35,7 +35,7 @@ can be copied from one version to the other), the compaction of old live data, t
 and yearly energy totals, the JSON API and the dashboard itself (the same `web/` files), the
 Solar phone app with [Away from home](#your-data-on-the-phone) (when built with Go), and
 [finding the PVS again](../docs/APP.md#when-the-pvss-address-changes) when its address changes, and
-[adding monthly history](../docs/APP.md#monthly-history) from CSV files (on the dashboard's History tab, or
+[adding monthly history](../docs/APP.md#adding-history) from CSV files (on the dashboard's History tab, or
 from a `history_dir` folder).
 
 **Left out**, because a server has no desktop, or because Linux already does it better:
@@ -244,7 +244,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `compact_after_days` | `30` | Live data older than this keeps 2 readings per minute |
 | `remote_access` | `0` | `1` = [Away from home](#your-data-on-the-phone) for the phone app (needs a pvsapp built with Go) |
 | `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it (UPnP, PCP or NAT-PMP) and to let it in over IPv6; a fixed public name or address instead of the one the router reports |
-| `history_dir` | (empty) | A folder of CSV files with [monthly history](../docs/APP.md#monthly-history), imported at every start (readable by pvsapp). Files can also be added on the dashboard's History tab. |
+| `history_dir` | (empty) | A folder of CSV files with [monthly history](../docs/APP.md#adding-history), imported at every start (readable by pvsapp). Files can also be added on the dashboard's History tab. |
 
 After any change: `sudo systemctl restart pvsapp`.
 

@@ -44,6 +44,11 @@ Linux version also comes as a **Docker image**, for a Linux server that already 
 
 ## Features
 
+![The dashboard's Overview tab](docs/screenshots/overview.png)
+
+More pictures of the dashboard: [docs/APP.md](docs/APP.md#dashboard). They show made-up
+demo data, not a real system.
+
 * **No runtime to install.** On Windows, HTTPS and WebSocket use Windows' WinHTTP and the
   database uses Windows' built-in `winsqlite3.dll`; the executables are statically linked. On
   Linux and macOS, pvsapp uses the system's libcurl and SQLite (on macOS both come with the system).
@@ -259,6 +264,7 @@ tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
 docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md
+  screenshots/         the dashboard pictures, made from made-up data by make_screenshots.py (demo_server.py)
 remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
   tunnel/                server and client side, keys, pairing, UPnP, PCP / NAT-PMP, IPv6
   capi/                  C functions for pvsapp, built as a C archive

@@ -78,7 +78,7 @@ Stopping commits pending rows to the database first.
 | **Panels** | Number of panels; roof layout, one row of panels per line. |
 | **Dashboard** | Port; *Let phones and other computers on my network open the dashboard* (`http_bind = 0.0.0.0`). |
 | **Away from home** | *Let the Solar phone app reach this computer when I'm away from home* (`remote_access`; ticking it also ticks the Dashboard tab's network option, which pairing needs), and whether Windows Firewall lets phones in, with **Allow through Windows Firewall** (see [Windows Firewall](#windows-firewall)). |
-| **History** | **Import files…** adds CSV files of monthly totals to the History tab right away (one or several at once; the result says how many months each added, or why a file couldn't be read). A folder imported at every start (`history_dir`), with **Browse…**. See [Monthly history](#monthly-history). |
+| **History** | **Import files…** adds CSV files to the History tab right away (one or several at once; the result says what each added, or why a file couldn't be read). A folder imported at every start (`history_dir`), with **Browse…**. **Changes on the dashboard**: the password (`admin_password`) that adding and removing files on the dashboard asks for; empty = that is off. See [Adding history](#adding-history). |
 | **Advanced** | Database file, log file, login user, poll and save intervals, compaction age. |
 | *(bottom of every tab)* | **Start with Windows**: start pvsapp in the tray when you sign in (`start_with_windows`; see [Start with Windows](#start-with-windows)). |
 
@@ -186,7 +186,8 @@ take effect at the next start.
 | `panel_layout` | *(empty)* | Roof map for the dashboard; see below. |
 | `poll_interval` | `10` | Seconds between device polls (minimum 2). |
 | `commit_interval` | `10` | Seconds between database commits. |
-| `history_dir` | *(empty)* | Folder of CSV files with monthly totals, imported at every start and shown on the History tab; see [Monthly history](#monthly-history). Files can also be added without it (dashboard, or Settings on Windows). |
+| `history_dir` | *(empty)* | Folder of CSV files with history (energy totals, readings or panel reports), imported at every start and shown on the History tab; see [Adding history](#adding-history). Files can also be added without it (dashboard, or Settings on Windows). |
+| `admin_password` | *(empty)* | Password for adding and removing history on the dashboard (*History › Add your history*). Empty = that is off; the `history_dir` folder and Windows Settings still work. On Windows, set it in Settings › History › *Changes on the dashboard*. See [Adding history](#adding-history). |
 | `compact_after_days` | `30` | Live data older than this is compacted to the first and last reading of each minute; see [Database size](#database-size). `0` keeps every reading. |
 | `start_with_windows` | *(empty)* | `1` = start pvsapp in the tray when you sign in to Windows, `0` = don't; empty = not chosen yet (pvsapp asks once). See [Start with Windows](#start-with-windows). Windows version only. |
 | `remote_access` | `0` | `1` = Away from home for the phone app; see [Remote access](#remote-access). |
@@ -221,11 +222,27 @@ layout, the roof view shows the panels in serial order.
 
 ## Dashboard
 
+| | |
+|---|---|
+| ![Overview: production now, home use, the grid, and the power flow of the last 24 hours](screenshots/overview.png) | ![The same in night mode](screenshots/overview-dark.png) |
+| **Overview** | **Overview**, night mode |
+| ![History: totals, Through the day, and Each panel with two panels picked](screenshots/history.png) | ![History: energy per year, the change against a year earlier, and month by month](screenshots/history-energy.png) |
+| **History**: totals, Through the day, Each panel | **History**: energy per year, month by month |
+| ![The roof map: one tile per panel, with power now and energy today](screenshots/roof-map.png) | ![Panels: energy and temperature per panel, and panel health over time, with one panel losing output](screenshots/panels.png) |
+| **Overview**: the roof map | **Panels**, with a panel slowly losing output |
+| ![System: the PVS, the collector, the phone app and remote access](screenshots/system.png) | |
+| **System** | |
+
+The pictures show made-up data from a demo system (12 panels), not a real one. To make them
+again after changing the dashboard: `python docs/screenshots/make_screenshots.py` (needs
+Chrome or Edge, and Pillow). `docs/screenshots/demo_server.py` serves the dashboard with that
+data on its own, for trying out changes.
+
 | Tab | Contents |
 |---|---|
 | **Overview** | Current solar production with a capacity gauge, home use, grid import/export, energy today, panels online and lifetime production; power-flow chart (6 h to 30 days); the last 7 days as rings (outer: solar, inner: home use, a full ring = the week's highest value, with kWh and net to the grid); panel map with a *Roof* / *Grid* toggle, coloured by power now or energy today. |
+| **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records. **Through the day**: solar, home use and the grid as curves for the days you pick (1, 3, 7 or 30 days ending on a date chosen with the date box or ‹ ›), with their totals; days without readings link to the nearest days that have some. **Each panel**: every panel's power on the same days as grey lines, with up to eight panels picked out in colour (three in accessibility mode, remembered by the browser; click a panel chip or its line, point at a line to see which panel it is), each panel's energy on those days, and a table of the picked panels (energy, % of the middle panel, peak). Both parts have a **CSV** button that saves the picked days in full detail (see below). Then an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Adding history](#adding-history). |
 | **Panels** | Energy today and temperature per panel, side by side in the same panel order (most energy first), so each row is one panel; panel health over time (each panel's daily energy as a % of the median panel, sunny days only, gaps marked) with a table per panel: last 7 days' share, change since the start, lifetime kWh and lifetime vs median, and a status: OK, Watch (fell 5+ points or under 92%), Low (under 85%) or Silent; one small chart per panel on a shared scale, which makes a weak or failing panel stand out. |
-| **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records; an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Monthly history](#monthly-history). |
 | **System** | PVS gateway (firmware, uptime, CPU, RAM, flash), collector status, the **Phone app** card (a QR code that opens the phone app with this collector's address, see [Phone app](#phone-app)), both meters, and a searchable list of every PVS variable (the Wi-Fi password is hidden). |
 | **FAQ** | Silent-panel analysis and answers to common questions. |
 
@@ -236,6 +253,8 @@ layout, the roof view shows the panels in serial order.
 |---|---|---|
 | History, energy chart | `solar-energy-daily/monthly/yearly-<date>.csv`: every day, month or year of the view shown (the whole range, not just the page on screen) | period, `solar_kwh`, `home_kwh`, `net_grid_kwh` (negative = sent to the grid), `source` (measured by pvsapp / SunStrong export) or `months_with_data`, `note` ("so far" for the period in progress) |
 | History, Every month | `solar-energy-monthly-<date>.csv` | as above, every month |
+| History, Through the day | `solar-power-<day>.csv` or `solar-power-<first day>-to-<last day>.csv`: the days picked (up to 30), one row a minute: the finest detail kept for every day, since readings older than `compact_after_days` are compacted to it; about 100 KB a day | `time_local` (start of the minute), `unix_time`, the minute's average `solar_kw`, `grid_kw` (+ import / − export) and `home_kw`, and the meters' lifetime counters at the end of the minute `solar_lifetime_kwh`, `grid_net_lifetime_kwh`, `home_lifetime_kwh` |
+| History, Each panel | `solar-panels-power-<days>.csv`: every report of every panel on the days picked (one each 5 minutes) | `time_local`, `unix_time`, `serial`, `roof_position`, `ac_kw`, `dc_kw`, `dc_v`, `dc_a`, `ac_v`, `ac_a`, `freq_hz`, `temp_c`, `lifetime_kwh` |
 | Panels, Energy today by panel | `solar-panels-daily-<date>.csv`: the days the dashboard keeps (120) | `day`, `serial`, `roof_position` (`R2-3` = row 2, position 3), `kwh` |
 
 Excel shows the 15-digit panel serials in scientific notation until the column is widened;
@@ -254,40 +273,80 @@ lifetime energy and its power history.
 When there is little recent data (for example right after the first start), charts offer a
 **Show that period** link that jumps to the most recent stored history.
 
-### Monthly history
+### Adding history
 
-pvsapp only measures from the day it first runs. Monthly totals from before that can be added
-from CSV files, in three ways:
+pvsapp only measures from the day it first runs. History from before that, or from times it
+was off, can be added from CSV files, in three ways:
 
 * **On the dashboard:** *History › Add your history*: choose files, or drop them on the card.
-  The list below it shows each file's months, with **Remove**.
-* **On Windows:** Settings › **History** › **Import files…**.
+  The list below it shows what each file added, with **Remove**. This needs the password set
+  as `admin_password` in `pvsapp.ini` (on Windows: Settings › **History** › *Changes on the
+  dashboard*), asked for on every change (once for a drop of several files) and never stored
+  in the browser; without one, adding
+  and removing on the dashboard is off. Anyone on your home network can open the dashboard,
+  so the password is what keeps them from changing your history.
+* **On Windows:** Settings › **History** › **Import files…** (no password: it runs on the
+  computer itself).
 * **A folder** (`history_dir` in `pvsapp.ini`, or *Folder imported at every start* on the
   Windows History tab): every `.csv` in it is imported again at each start, so a file you add
   or change there is picked up. A file removed on the dashboard that is still in the folder
   comes back at the next start.
 
-Importing a file with the same name again replaces its months; months stay until removed.
-pvsapp reads most files as they are:
+A file holds one of three kinds of data, found from its first line:
+
+* **Energy totals** per year, month or day: SunStrong's export, the dashboard's *Energy per*
+  CSV (day, month or year), or a table you made. Stored in `monthly_history` (months) and
+  `yearly_history` (years; shown only for years without any months).
+* **Readings, one a minute:** the dashboard's *Through the day* CSV (`unix_time`, `solar_kw`,
+  …, `solar_lifetime_kwh`, …). Stored in `live_data` one row a minute, the same detail
+  compaction keeps, so the charts, the day, month and year totals and the comparisons treat
+  them like pvsapp's own readings.
+* **Panel reports:** the dashboard's *Each panel* CSV (`unix_time`, `serial`, `ac_kw`, …,
+  `lifetime_kwh`). Stored in `inverter_data`, for panels this system has (in the PVS's device
+  list or seen before); each panel's daily energy is worked out again from them.
+
+So every CSV on the History tab (*Through the day*, *Each panel*, *Energy per*, *Every month*)
+can be dropped back in as it is, into this pvsapp or another one (after a new SD card, say):
+the easiest way to keep a copy of your data. Each panel's energy per day (the CSV under
+*Energy today by panel* on the Panels tab) isn't needed: it is worked out again from the
+*Each panel* file. A file can be up to 16 MB, more than the largest download (30 days).
+
+Rules that keep a file from damaging what pvsapp has:
+
+* **What pvsapp measured itself is never changed or removed.** A file only fills gaps: rows
+  for minutes, panel reports or periods pvsapp already has are left out and counted.
+* **Every file can be removed again.** Each row a file adds carries its name (`import_source`
+  in `live_data` and `inverter_data`, `source` in `monthly_history` and `yearly_history`), and
+  **Remove** takes out exactly those rows; the day, month and year totals are then worked out
+  again. Compaction leaves added rows alone. Importing a file with the same name again
+  replaces what it added before.
+* **Overlaps between files are your choice.** The dashboard first checks a file
+  (`mode=check`); where another file already added the same times, it asks whether to keep
+  what's there or use the new file. The `history_dir` folder and Windows Settings keep what's
+  there.
+* **Nothing from the future.** Readings and reports with a time that hasn't passed yet, days
+  from today on, and the month and year still running are left out, so a wrong clock or a bad
+  file can't put data ahead of today. Times before 2000 and impossible values (more than
+  1000 kW, a panel over 10 kW, a non-number) are left out too.
+
+pvsapp reads most energy files as they are:
 
 * **SunStrong's export:** one CSV per year (`2018.csv`, …), header
   `Date Time,Solar (kWh),Consumption (kWh),Grid (kWh)`, one row per month, `No Data` where
   there is none. Request it from SunStrong (for example as a data-access request).
-* **The dashboard's own CSV** (*Every month* › CSV), from this or another pvsapp.
+* **The dashboard's own CSV** (*Energy per* › CSV), from this or another pvsapp.
 * **A spreadsheet saved as CSV**, or another monitoring site's export. The first line names the
-  columns; a column with the date or month, and at least one of solar, home use or grid in kWh.
+  columns; a column with the date, month or year, and at least one of solar, home use or grid in kWh.
   Columns are found by name: solar (*Solar*, *Production*, *Generation*, *Yield*, *PV*, and the
   German, Dutch, French, Spanish and Portuguese words), home (*Consumption*, *Usage*, *Home*,
   *Load*, …), grid (*Grid*, *Net*, …). *Wh* or *MWh* in the name is converted; power (kW),
   battery and lifetime columns are ignored. The separator can be `,`, `;` or a tab; numbers
   can be written `1,234.5` or `1.234,5`.
-* **Dates:** `2019-01`, `2019/01`, `01/2019`, or a full date (`2019-01-31`, `31.01.2019`,
+* **Dates:** `2019`, `2019-01`, `2019/01`, `01/2019`, or a full date (`2019-01-31`, `31.01.2019`,
   `1/31/2019`; day or month first is worked out from the file). Rows of days are added up into
   months; a month with missing days is left out (and counted in the result), so a partial
   month never looks like a bad one. A file with one row per month dated on the 1st is read as
-  months. Rows marked "so far" (the month in progress in the dashboard's CSV) are skipped.
-
-The months go into the `monthly_history` table, with the file name in `source`.
+  months. Rows marked "so far" (the period in progress in the dashboard's CSV) are skipped.
 
 The History tab combines the two sources month by month: the imported total, or pvsapp's
 own stored total (`energy_monthly`, see [Energy totals](#energy-totals)), whichever is more complete (more solar
@@ -323,8 +382,8 @@ All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state
 | Endpoint | Returns |
 |---|---|
 | `/api/state` | Current data: live power, gateway, inverters (with PVS index), meters, ESS, transfer switches, collector status, configuration, and `registered_inverters` from the device list (`state`, `has_data`, `data_time`, `lifetime_kwh`). |
-| `/api/history/live?hours=24[&end=<unix>]` | `[t, pv_kw, net_kw, load_kw]` averaged into about 720 buckets, plus `latest`, `earliest`, `prev_latest`. |
-| `/api/history/panels?hours=24[&end=…][&serial=…]` | Per-panel 5-minute readings `[serial, t, ac_kw, dc_v, dc_a, temp_c, lte_kwh]` (DC and temperature only with `serial`). |
+| `/api/history/live?hours=24[&end=<unix>]` | `[t, pv_kw, net_kw, load_kw]` averaged into about 720 buckets, plus `latest`, `earliest`, `prev_latest`. With `&per_minute=1`: one row a minute, `[t, pv_kw, net_kw, load_kw, pv_kwh, net_kwh, load_kwh]`: the minute's average power and the meters' lifetime counters at its last reading, at most 31 days per request. |
+| `/api/history/panels?hours=24[&end=…][&serial=…][&full=1]` | Per-panel 5-minute readings `[serial, t, ac_kw, dc_v, dc_a, temp_c, lte_kwh]` (DC and temperature only with `serial`). With `full=1`: every panel with all values, `[…, dc_kw, ac_v, ac_a, freq_hz]` added, placed by measurement time. |
 | `/api/panels/health` | Per-panel energy per local day for the last year: `[day, serial, kWh, lifetime kWh at the day's last report]` (cached 10 minutes). |
 | `/api/energy/monthly` | Monthly kWh: the imported SunStrong history (`history`), and this app's stored months and years (`own`, `own_years`, and every stored day as `own_days`, each with the first and last reading time). Cached 1 minute. |
 | `/api/energy/daily?days=120` | Daily kWh from `energy_daily` (`meter`: day, solar, home, first and last reading time), and per panel (cached 5 minutes). |
@@ -339,9 +398,9 @@ All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state
 | `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
 | `/api/remote/pair?pub=&name=&mac=` | Called by the phone app on the home network: pairs the phone's public key when `mac` = HMAC-SHA256(code, key). Returns `server_public_key`, `tunnel_ip`, `port`, `endpoints`. |
 | `/api/remote/remove?token=&pub=` | Removes a paired phone; it is cut off at once. |
-| `/api/history/imports` | The added history files: `sources` (`[file, months, first month, last month, imported at]`), `folder` (`history_dir`), and the `token` the two calls below need. |
-| `POST /api/history/import?token=&name=` | Imports the request body (a CSV file, at most 8 MB) as the file `name`; importing a file with the same name again replaces its months. Returns `months`, `first`, `last` and `skipped_incomplete` (months whose daily rows miss days), or `error`. |
-| `POST /api/history/remove?token=&source=` | Removes the months that came from one file. Returns `removed`. |
+| `/api/history/imports` | The added history files: `sources` (`[file, kind, count, first, last, imported at]`, one row per file and kind: `months`, `years`, `readings`, `panel_reports`), `folder` (`history_dir`), `password_set`, and the `token` the two calls below need. |
+| `POST /api/history/import?token=&name=&mode=` | Imports the request body (a CSV file, at most 16 MB) as the file `name`. Needs the `X-Pvsapp-Password` header (`admin_password`, percent-encoded); 5 wrong passwords in 15 minutes lock changes for 15 minutes. `mode`: `check` (only count, change nothing), `keep` (default: where another file has the same times, keep its rows) or `replace` (use this file's). Returns `kind` (`energy`, `readings`, `panel_reports`), `added`, `months`, `years`, `first`, `last`, and what was left out: `measured` (pvsapp has it), `kept`, `replaced`, `future`, `invalid`, `unknown` (panels this system doesn't have), `skipped_incomplete`; `conflicts` lists the other files with the same times (`source`, `count`). Or `error`. |
+| `POST /api/history/remove?token=&source=` | Needs the password too. Removes everything one file added. Returns `removed` and `readings`, `panel_reports`, `months`, `years`. |
 
 ### `/api/mobile/summary`
 
@@ -480,8 +539,8 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 
 | Table | Written | Contents |
 |---|---|---|
-| `live_data` | every WebSocket update (about 1 per second) | `pvs_timestamp`, `pv_p`, `pv_en`, `net_p`, `net_en`, `site_load_p`, `site_load_en` (same as `pvs_collector.py`) |
-| `inverter_data` | each new 5-minute panel reading | same columns as `pvs_collector.py` (`serial_number`, `power_3ph_kw`, `lifetime_energy_kwh`, `measurement_time`, …) |
+| `live_data` | every WebSocket update (about 1 per second) | `pvs_timestamp`, `pv_p`, `pv_en`, `net_p`, `net_en`, `site_load_p`, `site_load_en` (same as `pvs_collector.py`); `import_source`: the file a row was [added](#adding-history) from (NULL = measured) |
+| `inverter_data` | each new 5-minute panel reading | same columns as `pvs_collector.py` (`serial_number`, `power_3ph_kw`, `lifetime_energy_kwh`, `measurement_time`, …); `import_source` as in `live_data` |
 | `meter_data` | each new meter reading | every meter field |
 | `gateway_data` | every 5 minutes | uptime, CPU, RAM, flash space used (%), firmware |
 | `flash_wear` | read hourly, stored when the level changes | the PVS flash chip's own life estimate (`/sys/pvs/flashwear_type_b`): `raw_value` as sent (e.g. `0x03`) and `level`, in 10 % steps (1 = 0–10 % of rated life used … 10 = 90–100 %, 11 = past its rated life). Shown on the dashboard under System > PVS gateway |
@@ -491,6 +550,7 @@ SQLite tool can read it, for example [DB Browser for SQLite](https://sqlitebrows
 | `energy_daily`, `energy_monthly`, `energy_yearly` | every 5 minutes, and when the dashboard asks | this app's own energy per local day, month and year: solar, home and net grid kWh, and the first and last reading used; see [Energy totals](#energy-totals) |
 | `panel_daily` | every 5 minutes, and when the dashboard asks | each panel's energy per local day (`kwh`) and its lifetime counter at the day's last report; see [Energy totals](#energy-totals) |
 | `monthly_history` | at start, from `history_dir`, and when a file is added (dashboard, Windows Settings) | Imported monthly totals: month (local `YYYY-MM`), solar, consumption and net grid kWh (NULL = no data), source file, time imported |
+| `yearly_history` | the same | Imported yearly totals: year, solar, consumption and net grid kWh, `months` with data (if the file said), source file, time imported. Shown for years without any months |
 | `app_meta` | by pvsapp's own maintenance | bookkeeping: `live_compacted_until` (the first UTC day whose live data is not yet compacted), `running` (1 while pvsapp runs, 0 after a clean stop), `alive_at` (Unix time of the last commit), `pvs_serial` (the serial number of the PVS pvsapp collects from), and while it uses an address it [found by itself](#when-the-pvss-address-changes): `pvs_host_found` (that address) and `pvs_host_ini` (the `host` in `pvsapp.ini` at that time; when you change `host` by hand, both are removed) |
 | `pvs_device_list` | every 60 seconds | one row per device in the PVS device list: state, `has_data`, last data time, all fields as JSON |
 | `device_state_log` | when a device's state or `has_data` changes | history of state changes (for example `error` → `working` at sunrise) |
@@ -542,6 +602,7 @@ older than `compact_after_days` (default 30):
 * Both rows carry the minute's **average power** (`pv_p`, `net_p`, `site_load_p`), so charts
   keep 1-minute detail.
 * Partial readings without `pv_en` or `pvs_timestamp` are dropped.
+* Rows [added from a file](#adding-history) are left as they are (one a minute already).
 
 That is about 2,900 rows a day instead of 86,000, a 30-fold reduction. Compaction runs two
 minutes after startup and then every 6 hours, one UTC day at a time (each day takes well

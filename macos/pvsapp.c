@@ -53,7 +53,7 @@
 #include "compat.h"
 
 #ifndef PVSAPP_VERSION
-#define PVSAPP_VERSION "0.4.4"   /* set by the Makefile (VERSION) */
+#define PVSAPP_VERSION "0.4.5"   /* set by the Makefile (VERSION) */
 #endif
 
 #include <ctype.h>
@@ -85,12 +85,13 @@ typedef struct {
     int  remote_access, remote_port, remote_upnp; /* WireGuard for the phone app, src/pvsapp_remote.inc */
     char remote_address[128];
     char history_dir[MAX_PATH]; /* folder of monthly-history CSV files, read at start (pvsapp_history.inc) */
+    char admin_password[128];  /* changes to the history from the dashboard need it; empty = they are off */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list. Keys only the
  * Windows version uses (log_file) are ignored, so one pvsapp.ini
  * works for both. */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "" };
 
 static char *trim(char *s)
 {
@@ -123,7 +124,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!pvs_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!pvs_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(remote_address) S(history_dir)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(remote_address) S(history_dir) S(admin_password)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp)
 #undef S
@@ -808,6 +809,8 @@ static void *commit_thread(void *u)
  *     every minute: energy over any day or hour is unchanged, and
  *   - the minute's average power (pv_p, net_p, site_load_p) on both rows.
  * Readings without pv_en or pvs_timestamp (partial messages) are dropped.
+ * Rows added from a CSV file (import_source set, pvsapp_history.inc) are left as they are:
+ * they are one a minute already, and keep their file's name so they can be removed again.
  * Progress is stored in app_meta.live_compacted_until (start of the first UTC
  * day not yet compacted), so each day is processed exactly once. */
 
@@ -815,7 +818,7 @@ static const char *LIVE_COLS = "received_at,pvs_time,pvs_timestamp,pv_p,pv_en,ne
 static const char *COMPACT_SELECT =
     "SELECT received_at, pvs_time, %s(pvs_timestamp), avg(pv_p), pv_en, avg(net_p), net_en, avg(site_load_p), site_load_en"
     " FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND id <= ?3"
-    " AND pv_en IS NOT NULL AND pvs_timestamp IS NOT NULL GROUP BY pvs_timestamp / 60 %s";
+    " AND pv_en IS NOT NULL AND pvs_timestamp IS NOT NULL AND import_source IS NULL GROUP BY pvs_timestamp / 60 %s";
 
 /* run one statement on the writer connection with (text, text, int64) parameters */
 static int wexec(const char *sql, const char *a, const char *b, int64_t c, int64_t *out)
@@ -850,9 +853,9 @@ static int compact_day(const char *d0, const char *d1, int64_t *rows_before, int
     int64_t maxid, n0 = 0, n1 = 0;
     char sql[1024];
     *rows_before = *rows_after = 0;
-    if (wexec("SELECT max(id) FROM live_data WHERE received_at >= ?1 AND received_at < ?2", d0, d1, -1, &maxid)) return -1;
+    if (wexec("SELECT max(id) FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND import_source IS NULL", d0, d1, -1, &maxid)) return -1;
     if (maxid >= 0) {
-        wexec("SELECT count(*) FROM live_data WHERE received_at >= ?1 AND received_at < ?2", d0, d1, -1, &n0);
+        wexec("SELECT count(*) FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND import_source IS NULL", d0, d1, -1, &n0);
         char sel[512];
         snprintf(sel, sizeof sel, COMPACT_SELECT, "min", "");
         snprintf(sql, sizeof sql, "INSERT INTO live_data(%s) %s", LIVE_COLS, sel);
@@ -860,8 +863,8 @@ static int compact_day(const char *d0, const char *d1, int64_t *rows_before, int
         snprintf(sel, sizeof sel, COMPACT_SELECT, "max", "HAVING count(*) > 1");
         snprintf(sql, sizeof sql, "INSERT INTO live_data(%s) %s", LIVE_COLS, sel);
         if (wexec(sql, d0, d1, maxid, NULL)) return -1;
-        if (wexec("DELETE FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND id <= ?3", d0, d1, maxid, NULL)) return -1;
-        wexec("SELECT count(*) FROM live_data WHERE received_at >= ?1 AND received_at < ?2", d0, d1, -1, &n1);
+        if (wexec("DELETE FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND id <= ?3 AND import_source IS NULL", d0, d1, maxid, NULL)) return -1;
+        wexec("SELECT count(*) FROM live_data WHERE received_at >= ?1 AND received_at < ?2 AND import_source IS NULL", d0, d1, -1, &n1);
     }
     if (wexec("INSERT INTO app_meta(key, value) VALUES('live_compacted_until', ?1)"
               " ON CONFLICT(key) DO UPDATE SET value = excluded.value", d1, NULL, -1, NULL)) return -1;
@@ -1302,12 +1305,30 @@ static void api_history_live(const http_req *r, sb *b)
 {
     int64_t s, e;
     window(r, &s, &e);
+    /* per_minute=1: one row a minute (for the dashboard's CSV download), the same for every
+     * day whether or not it has been compacted yet: the minute's average power and the
+     * lifetime energy counters at its last reading (SQLite takes the bare columns from the
+     * row that max() picks). Readings without counters are left out, as compaction does.
+     * At most 31 days per request, about 45,000 rows. */
+    if (http_query_int(r, "per_minute", 0)) {
+        if (e - s > 31 * 86400) s = e - 31 * 86400;
+        int64_t rp[2] = { s, e };
+        sb_printf(b, "{\"start\":%lld,\"end\":%lld,\"columns\":[\"t\",\"pv_kw\",\"net_kw\",\"load_kw\",\"pv_kwh\",\"net_kwh\",\"load_kwh\"],\"rows\":",
+                  (long long)s, (long long)e);
+        q_rows(b, "SELECT t, pv, net, load, pv_en, net_en, site_load_en FROM ("
+                  "SELECT (pvs_timestamp / 60) * 60 AS t, avg(pv_p) AS pv, avg(net_p) AS net, avg(site_load_p) AS load,"
+                  " pv_en, net_en, site_load_en, max(pvs_timestamp) FROM live_data"
+                  " WHERE pvs_timestamp >= ?1 AND pvs_timestamp < ?2 AND pv_en IS NOT NULL"
+                  " GROUP BY pvs_timestamp / 60) ORDER BY t", NULL, 0, rp, 2);
+        sb_puts(b, "}");
+        return;
+    }
     int64_t bucket = (e - s) / 720;
     if (bucket < 10) bucket = 10;
     int64_t ip[3] = { bucket, s, e };
     sb_printf(b, "{\"start\":%lld,\"end\":%lld,\"bucket\":%lld,", (long long)s, (long long)e, (long long)bucket);
-    sb_printf(b, "\"latest\":%.0f,", q_double("SELECT max(pvs_timestamp) FROM live_data", NULL));
-    sb_printf(b, "\"earliest\":%.0f,", q_double("SELECT min(pvs_timestamp) FROM live_data", NULL));
+    sb_puts(b, "\"latest\":"); sb_json_num(b, q_double("SELECT max(pvs_timestamp) FROM live_data", NULL)); sb_puts(b, ",");   /* null when empty */
+    sb_puts(b, "\"earliest\":"); sb_json_num(b, q_double("SELECT min(pvs_timestamp) FROM live_data", NULL)); sb_puts(b, ",");   /* null when empty */
     {
         char sbuf[32];
         snprintf(sbuf, sizeof sbuf, "%lld", (long long)s);
@@ -1337,9 +1358,24 @@ static void api_history_panels(const http_req *r, sb *b)
         sb_json_str(b, pl[0] ? pl : NULL);
         sb_puts(b, ",");
     }
-    sb_printf(b, "\"start\":%lld,\"end\":%lld,\"columns\":[\"serial\",\"t\",\"ac_kw\",\"dc_v\",\"dc_a\",\"temp_c\",\"lte_kwh\"],\"rows\":",
-              (long long)s, (long long)e);
-    if (http_query_str(r, "serial", sn, sizeof sn)) {
+    int full = http_query_int(r, "full", 0);
+    sb_printf(b, "\"start\":%lld,\"end\":%lld,\"columns\":[\"serial\",\"t\",\"ac_kw\",\"dc_v\",\"dc_a\",\"temp_c\",\"lte_kwh\"%s],\"rows\":",
+              (long long)s, (long long)e, full ? ",\"dc_kw\",\"ac_v\",\"ac_a\",\"freq_hz\"" : "");
+    if (full) {
+        /* full=1: every panel's every report with all its values (the dashboard's CSV download),
+         * placed by when it was measured: reports arriving up to 15 minutes after the window
+         * are read too, so the last ones measured inside it are not missed */
+        char es2[40];
+        iso_from_unix(e + 900, es2, sizeof es2, 1);
+        const char *tpf[2] = { ss, es2 };
+        int64_t ipf[2] = { s, e };
+        q_rows(b, "SELECT serial_number, CAST(strftime('%s', measurement_time) AS INTEGER) t, avg(power_3ph_kw),"
+                  " avg(voltage_mppt1_v), avg(current_mppt1_a), avg(heatsink_temp_c), max(lifetime_energy_kwh),"
+                  " avg(power_mppt1_kw), avg(voltage_ln_3ph_avg_v), avg(current_3ph_a), avg(freq_hz)"
+                  " FROM inverter_data WHERE received_at >= ?1 AND received_at < ?2 AND measurement_time IS NOT NULL"
+                  " GROUP BY serial_number, measurement_time HAVING t >= ?3 AND t < ?4 ORDER BY t, serial_number",
+                  tpf, 2, ipf, 2);
+    } else if (http_query_str(r, "serial", sn, sizeof sn)) {
         const char *tp3[3] = { ss, es, sn };
         q_rows(b, "SELECT serial_number, CAST(strftime('%s', measurement_time) AS INTEGER) t, avg(power_3ph_kw),"
                   " avg(voltage_mppt1_v), avg(current_mppt1_a), avg(heatsink_temp_c), max(lifetime_energy_kwh)"
@@ -1420,6 +1456,10 @@ static void api_energy_monthly(sb *b)
     sb_init(&out);
     sb_puts(&out, "{\"history_columns\":[\"month\",\"solar_kwh\",\"home_kwh\",\"grid_kwh\",\"source\"],\"history\":");
     q_rows(&out, "SELECT month, solar_kwh, consumption_kwh, grid_kwh, source FROM monthly_history ORDER BY month",
+           NULL, 0, NULL, 0);
+    /* yearly totals imported from CSV files (pvsapp_history.inc): shown for years without months */
+    sb_puts(&out, ",\"history_years_columns\":[\"year\",\"solar_kwh\",\"home_kwh\",\"grid_kwh\",\"months\",\"source\"],\"history_years\":");
+    q_rows(&out, "SELECT year, solar_kwh, consumption_kwh, grid_kwh, months, source FROM yearly_history ORDER BY year",
            NULL, 0, NULL, 0);
     /* this app's own totals (energy_monthly / energy_yearly), current period refreshed first */
     rollup_now();

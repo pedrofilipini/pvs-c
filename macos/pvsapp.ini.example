@@ -86,7 +86,8 @@ commit_interval = 10
 # same; charts keep 1-minute detail. 0 = keep every reading forever.
 compact_after_days = 30
 
-# Monthly history (optional). A folder of CSV files with monthly totals from
+# History (optional). A folder of CSV files with history (monthly totals, or the
+# dashboard's CSV downloads) from
 # before pvsapp started: SunStrong's yearly export files (2018.csv, ...), the
 # dashboard's own CSV, or a spreadsheet saved as CSV (a date or month column and
 # Solar / Consumption / Grid columns in kWh). Every .csv in it is imported at each
@@ -94,6 +95,12 @@ compact_after_days = 30
 # this folder, on the History tab ("Add your history").
 # Example: history_dir = /usr/local/var/pvsapp/history
 history_dir =
+
+# Password for adding and removing history on the dashboard (History > Add your
+# history). Anyone on your home network can open the dashboard; this keeps them
+# from changing your history. Empty = adding and removing there is off (the
+# history_dir folder above still works).
+admin_password =
 
 # ---------------------------------------------------------------------------
 # Remote access for the phone app (see docs/REMOTE.md)
