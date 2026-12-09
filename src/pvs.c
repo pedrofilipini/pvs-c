@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define LOGGER "pypvs.pvs"
 
@@ -54,6 +55,7 @@ struct pvs {
     pvs_common_properties common;
     pvs_firmware firmware;
     int  probed;                  /* _supported_features is not None */
+    time_t last_probe;            /* C port: see PVS_REPROBE_SECONDS */
     unsigned supported_features;
     pvs_updater *updaters;
     size_t n_updaters;
@@ -265,7 +267,32 @@ pvs_err pvs_probe(pvs_t *p)
     p->n_updaters = nu;
     p->supported_features = features;
     p->probed = 1;
+    p->last_probe = time(NULL);
     return PVS_OK;
+}
+
+/* C port addition (not in pypvs): right after the PVS boots it answers with only
+ * its own gateway data, before the inverters and meters show up in the
+ * varserver. A probe made then finds no inverters or meters, and pypvs would
+ * never look again, so the app would stay without per-panel and meter data
+ * until restarted (seen after a power blink rebooted the PVS). While either is
+ * missing, probe again now and then; a failed re-probe keeps the old updaters. */
+#define PVS_REPROBE_SECONDS 300
+
+static void reprobe_if_devices_missing(pvs_t *p)
+{
+    const unsigned want = PVS_FEATURE_INVERTERS | PVS_FEATURE_METERING;
+    if ((p->supported_features & want) == want) return;
+    if (time(NULL) - p->last_probe < PVS_REPROBE_SECONDS) return;
+    unsigned before = p->supported_features;
+    if (pvs_probe(p)) {
+        p->last_probe = time(NULL);   /* try again after the next interval */
+        pvs_log(PVS_LOG_DEBUG, LOGGER, "Re-probe for inverters and meters failed: %s", pvs_last_error());
+        return;
+    }
+    if (p->supported_features != before)
+        pvs_log(PVS_LOG_INFO, LOGGER, "PVS now reports more devices: features %u (was %u)",
+                p->supported_features, before);
 }
 
 pvs_err pvs_update(pvs_t *p, const pvs_data_t **out)
@@ -274,6 +301,8 @@ pvs_err pvs_update(pvs_t *p, const pvs_data_t **out)
     if (!p->probed || !p->supported_features) {
         pvs_err e = pvs_probe(p);
         if (e) return e;
+    } else {
+        reprobe_if_devices_missing(p);
     }
     pvs_data_t *d = pvs_data_new();
     if (!d) return PVS_ERR_NOMEM;
