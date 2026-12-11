@@ -17,6 +17,8 @@ ar rcs build\libpvs.a build\compat.o build\util.o build\json.o build\fcgi.o buil
 
 gcc %CFLAGS% ..\examples\pvs_cli.c build\libpvs.a -lwinhttp -static -o build\pvs-cli.exe || exit /b 1
 gcc %CFLAGS% ..\tests\test_unit.c build\libpvs.a -lwinhttp -static -o build\test_unit.exe || exit /b 1
+rem connection test for troubleshooting other people's systems (diag\pvs_diag.c)
+gcc %CFLAGS% diag\pvs_diag.c build\libpvs.a -lwinhttp -lws2_32 -liphlpapi -static -o build\pvs-diag.exe || exit /b 1
 windres -I app app\pvsapp.rc -O coff -o build\pvsapp_res.o || exit /b 1
 rem remote access for the phone app (WireGuard, ..\remote) is written in Go: with Go installed
 rem it is built in, without Go pvsapp is built without it
