@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.6.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.7.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance, and the app can [notify](#notifications) about problems. One phone can
@@ -61,6 +61,13 @@ can't be reached, how old the data on screen is. Pull down to refresh.
 **Settings** (the gear): the collector, and **Appearance**: *Auto* follows the phone's dark
 mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the app opens the
 same way next time.
+
+**Only what the PVS measures.** A meter without current clamps reads 0, and a system with one
+central inverter has no panels: then the app (screens and widgets) leaves out home use and the
+grid, or the Panels tab, and takes solar from the panels added up when the production meter
+reads nothing. **Settings › Show everything** shows every part anyway. It changes the setting
+on the collector, so the dashboard and other phones follow; only a phone paired for
+[away from home](#away-from-home) can switch it (the request is signed with its pairing key).
 
 ## Home-screen widgets
 

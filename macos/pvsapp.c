@@ -53,7 +53,7 @@
 #include "compat.h"
 
 #ifndef PVSAPP_VERSION
-#define PVSAPP_VERSION "0.4.5"   /* set by the Makefile (VERSION) */
+#define PVSAPP_VERSION "0.4.6"   /* set by the Makefile (VERSION) */
 #endif
 
 #include <ctype.h>

@@ -58,6 +58,10 @@ demo data, not a real system.
   installation, another site's CSV, or a spreadsheet) are added by dropping the files on the
   dashboard's History tab (or Settings › History on Windows), and combined with pvsapp's own
   measurements.
+* **Shows only what your PVS measures.** A meter without current clamps reads 0: pvsapp
+  notices, leaves home use and the grid out (or takes solar from the panels added up) and
+  switches back by itself when clamps are fitted. *Show everything* (pvsapp.ini, Windows
+  Settings, or the phone app) shows every part anyway.
 * **Silent-panel detection.** pypvs only sees a microinverter after it has sent data, so a
   failed microinverter is invisible to it. libpvs also reads the PVS's full device list, which
   includes every commissioned inverter, and pvsapp cross-checks panel totals against the
