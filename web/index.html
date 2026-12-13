@@ -447,7 +447,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
 
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2>Last 7 days</h2><p class="sub">Outer ring: solar. Inner ring: home use. Middle: the difference. More on the <a href="#history" style="color:inherit">History</a> tab.</p></div>
+        <div class="t"><h2>Last 7 days</h2><p class="sub" id="week-sub">Outer ring: solar. Inner ring: home use. Middle: the difference. More on the <a href="#history" style="color:inherit">History</a> tab.</p></div>
         <div class="ctrls"><span class="legend" id="lg-week"></span></div>
       </div>
       <div class="week" id="week"></div>
@@ -1501,6 +1501,28 @@ function capacityKw() {
   return n * w / 1000;
 }
 
+/* the header chip says how fresh the dashboard's data is, not the live stream's state alone:
+   red only when pvsapp can't reach the PVS. "polling": this PVS won't turn its live stream on,
+   so pvsapp reads the live values every 5 s. Neither meter measuring: nothing on the dashboard
+   is live, solar comes from the panels' reports every few minutes ("idle" = no polling then) */
+function connChip(s) {
+  const c = s.collector, ws = c.websocket, src = s.sources || {};
+  const good = "var(--good)", warn = "var(--warning)", bad = "var(--critical)";
+  const pollT = c.updated_at ? isoT(c.updated_at) : null;
+  const stale = Math.max(120, 3 * (s.config.poll_interval || 30));
+  const at = t => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (!pollT && !s.config.host) return { col: warn, text: "Looking for the PVS", tip: "pvsapp is searching the local network for the PVS." };
+  if (!pollT) return c.last_error ? { col: bad, text: "No contact", tip: `pvsapp can't read the PVS: ${c.last_error}` }
+                                  : { col: warn, text: "Connecting", tip: `Connecting to the PVS at ${s.config.host}.` };
+  if (Date.now() / 1000 - pollT > stale)
+    return { col: bad, text: `No contact since ${at(pollT)}`, tip: `pvsapp hasn't been able to read the PVS since ${new Date(pollT * 1000).toLocaleString()}${c.last_error ? `: ${c.last_error}` : "."}` };
+  if (src.known && !src.production_meter && !src.consumption_meter)
+    return { col: good, text: "Connected · every few min", tip: "pvsapp reads the PVS fine. This PVS's meters measure nothing, so nothing here is live: solar is the panels' own reports added up, which they send every few minutes." };
+  if (ws === "connected") return { col: good, text: "Live", pulse: true, tip: "Live readings from the PVS's live stream, every second." };
+  if (ws === "polling") return { col: good, text: "Live · every 5 s", tip: "This PVS doesn't let pvsapp turn on its live stream, so pvsapp reads the live values every 5 seconds instead." };
+  return { col: warn, text: "Connecting to the live stream", tip: "pvsapp reads the PVS fine and is turning on its live stream. If the PVS refuses it, pvsapp reads the live values every 5 seconds instead, after a minute." };
+}
+
 async function loadState() {
   try { STATE = await api("/api/state"); } catch { $("hdr-meta").textContent = "dashboard server not reachable"; return; }
   const s = STATE, ws = s.collector.websocket;
@@ -1512,17 +1534,16 @@ async function loadState() {
   const updTxt = !upd ? "–" : Date.now() / 1000 - upd > 30 ? `last data ${ago(upd)}`
     : `updated ${new Date(upd * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
   $("hdr-meta").innerHTML = `<span class="hdr-sn">PVS ${esc(s.pvs.serial || "…")} · </span>${updTxt}`;
-  // "polling": this PVS won't turn its live stream on, so pvsapp reads the live values every few seconds
-  const col = ws === "connected" || ws === "polling" ? "var(--good)" : ws === "connecting" ? "var(--warning)" : "var(--critical)";
-  $("ws-chip").innerHTML = `<span class="dot ${ws === "connected" ? "live" : ""}" style="background:${col}"></span>${ws === "connected" ? "Live" : ws === "polling" ? "Live · every 5 s" : esc(ws)}`;
-  $("ws-chip").title = ws === "polling" ? "This PVS doesn't let pvsapp turn on its live stream, so pvsapp reads the live values every 5 seconds instead." : "";
+  const chip = connChip(s);
+  $("ws-chip").innerHTML = `<span class="dot ${chip.pulse ? "live" : ""}" style="background:${chip.col}"></span>${esc(chip.text)}`;
+  $("ws-chip").title = chip.tip;
   const silent = allPanels().filter(p => !p.inv).length;
   $("tab-faq").innerHTML = "FAQ" + (silent ? '<span class="badge" title="Some panels are not reporting"></span>' : "");
   const err = s.collector.last_error;
   $("banner").innerHTML = !s.config.host ? `<div class="banner"><b>Looking for your PVS on the local network…</b> ${esc(err || "")} Showing stored history meanwhile.</div>`
     : !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
   applySources();
-  if (TAB === "overview") { renderKpis(); renderPanelMap(); }
+  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); }
   $("pan-empty").innerHTML = s.collector.updated_at && !allPanels().length
     ? `<div class="banner"><b>The PVS hasn't listed any panels.</b> Per-panel data needs microinverters that are registered on the PVS. Systems with one central (string) inverter only report total production, and a replacement PVS may need its installer to register the panels again. Solar production and the other tiles still work. If your system has no per-panel inverters, set <code>expected_panels = 0</code> in <code>pvsapp.ini</code> and restart the app.</div>` : "";
   if (TAB === "panels") { renderTemps(); if (HEALTH && !$("tb-health").innerHTML) renderHealth(); }   /* health data may arrive before the panel list */
@@ -1590,8 +1611,13 @@ function renderKpis() {
     $("k-net").innerHTML = net == null ? "–" : kW(Math.abs(net));
     $("k-net-l").textContent = net == null ? "Grid" : net < -0.005 ? "Exporting to grid" : net > 0.005 ? "Importing from grid" : "Grid";
     $("k-net-f").innerHTML = net == null ? "needs a home-use meter" : net < -0.005 ? "↗ surplus solar going out" : net > 0.005 ? "↙ home drawing from the grid" : "balanced";
-    $("k-life").innerHTML = live.pv_en == null ? "–" : live.pv_en >= 1000 ? fmt(live.pv_en / 1000, 2) + "<small>MWh</small>" : fmt(live.pv_en, 0) + "<small>kWh</small>";
-    $("k-life-f").textContent = src.fromPanels ? "all panels added up" : "production meter";
+    /* the server's lifetime: the panels added up when there is no production meter, or when
+       the meter is clearly newer than the panels (it counts only since its clamps were fitted) */
+    const lifeP = s.solar?.lifetime_source === "panels" && s.solar.lifetime_kwh != null;
+    const life = lifeP ? s.solar.lifetime_kwh : live.pv_en;
+    $("k-life").innerHTML = life == null ? "–" : life >= 1000 ? fmt(life / 1000, 2) + "<small>MWh</small>" : fmt(life, 0) + "<small>kWh</small>";
+    $("k-life-f").textContent = !lifeP ? "production meter" : src.fromPanels ? "all panels added up" : "panels added up (newer meter)";
+    $("k-life-f").title = lifeP && !src.fromPanels ? "The production meter counts only since its clamps were fitted, so the panels' own counters, added up, show the system's whole lifetime." : "";
   }
   const ps = allPanels(), on = ps.filter(p => p.inv).length, exp = Math.max(s.config.expected_panels, ps.length);
   $("k-panels").innerHTML = `${on}<small>of ${exp}</small>`;
@@ -1911,8 +1937,14 @@ function renderWeek() {
   if (mt) map.set(mt[0], { solar: mt[1], home: mt[2] });
   const days = [];
   for (let i = 6; i >= 0; i--) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); const k = ymd(d); days.push({ k, d, ...(map.get(k) || { solar: null, home: null }) }); }
-  const top = Math.max(0.1, ...days.flatMap(x => [x.solar, x.home]).filter(v => v != null));
   const cS = css("--series-1"), cH = css("--series-2");
+  /* no home-use meter (and Show everything off): solar only, like the tiles above */
+  const homeOn = sources().showHome;
+  const hist = `More on the <a href="#history" style="color:inherit">History</a> tab.`;
+  $("week-sub").innerHTML = homeOn ? `Outer ring: solar. Inner ring: home use. Middle: the difference. ${hist}`
+                                   : `Ring: solar each day, against the week's best day. ${hist}`;
+  if (!homeOn) return renderWeekSolar(el, days, cS);
+  const top = Math.max(0.1, ...days.flatMap(x => [x.solar, x.home]).filter(v => v != null));
   $("lg-week").innerHTML = `<span><span class="swatch" style="background:${cS}"></span>Solar (outer)</span><span><span class="swatch" style="background:${cH}"></span>Home (inner)</span>`;
   el.innerHTML = days.map((x, i) => {
     const today = i === 6, none = x.solar == null && x.home == null;
@@ -1925,6 +1957,33 @@ function renderWeek() {
         ${none ? `<text x="50" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">no data</text>` : netCenter(net, 50, 64)}</svg>
       ${dayLines(x.solar, x.home, cS, cH)}</div>`;
   }).join("") + weekTotal(days, cS, cH);
+}
+/* solar only: one ring per day, the day's kWh in the middle; the 8th tile the week's total */
+function renderWeekSolar(el, days, cS) {
+  const top = Math.max(0.1, ...days.map(x => x.solar).filter(v => v != null));
+  const noData = `<text x="50" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">no data</text>`;
+  const mid = (v, size = 17) => `<text x="50" y="50" text-anchor="middle" font-size="${size}" font-weight="700" fill="${cS}">${fmt(v, v >= 100 ? 0 : 1)}</text>
+        <text x="50" y="63" text-anchor="middle" font-size="9.5" fill="var(--text-muted)">kWh</text>`;
+  $("lg-week").innerHTML = `<span><span class="swatch" style="background:${cS}"></span>Solar</span>`;
+  const line = v => `<div class="h"><i style="background:${cS}"></i>${v == null ? "–" : `Solar ${fmt(v, 1)}`}</div>`;
+  el.innerHTML = days.map((x, i) => {
+    const today = i === 6;
+    const tip = x.solar == null ? "no data" : `Solar ${fmt(x.solar, 1)} kWh${today ? " (so far)" : ""}`;
+    return `<div class="wday${today ? " today" : ""}" title="${tip}">
+      <div class="d">${today ? "Today" : x.d.toLocaleDateString(undefined, { weekday: "short" })}</div>
+      <div class="n">${x.d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}${today ? " · so far" : ""}</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true">${ring(40, x.solar == null ? null : x.solar / top, cS, 10)}${x.solar == null ? noData : mid(x.solar)}</svg>
+      ${line(x.solar)}</div>`;
+  }).join("") + (() => {
+    const have = days.filter(x => x.solar != null), sum = have.reduce((a, x) => a + x.solar, 0);
+    const tip = !have.length ? "no data" : `Last 7 days including today so far: Solar ${fmt(sum, 1)} kWh (${fmt(sum / have.length, 1)} a day)`;
+    return `<div class="wday wsum" title="${tip}">
+      <div class="d">7 days</div>
+      <div class="n">${have.length === 7 ? "total" : `${have.length} of 7 days`}</div>
+      <svg viewBox="0 0 100 100" aria-hidden="true">${!have.length ? noData : `${mid(sum, 21)}
+        <text x="50" y="84" text-anchor="middle" font-size="9.5" fill="var(--text-muted)">${fmt(sum / have.length, 1)} a day</text>`}</svg>
+      ${have.length ? line(sum) : `<div class="h">&nbsp;</div>`}</div>`;
+  })();
 }
 /* the 8th tile: the 7 days added up. Not a ring: the rings are scaled to the week's best day,
    and a total doesn't fit that scale, so it shows the numbers and two bars (solar vs home). */
@@ -2403,7 +2462,7 @@ function renderSystem() {
     return `not reported (${w.raw})`;
   };
   $("kv-gw").innerHTML = kv(g ? { "Serial": STATE.pvs.serial, "Type": g.pvs_type, "Hardware": g.hardware_version, "Firmware": g.software_version, "System": g.model, "Uptime": fmt(g.uptime_s / 3600, 1) + " h", "CPU": g.cpu_usage_percent + " %", "RAM": g.ram_usage_percent + " %", "Flash": g.flash_usage_percent + " % full", "Flash wear": wear(g.flash_wear), "MAC": g.mac, "Wi‑Fi hotspot": STATE.pvs.ssid, "Features": feats } : { "Status": "waiting for first poll" });
-  $("kv-col").innerHTML = kv({ "Live stream": c.websocket === "polling" ? "refused by the PVS: live values read every 5 s instead" : c.websocket, "Last device poll": c.updated_at ? new Date(c.updated_at).toLocaleTimeString() : "–", "Polls": c.polls, "Poll errors": c.poll_errors, "Live rows saved": c.live_rows, "Panel rows saved": c.inverter_rows, "Meter rows saved": c.meter_rows, "Last error": c.last_error || "none", "Library": c.library });
+  $("kv-col").innerHTML = kv({ "Live stream": c.websocket === "polling" ? "refused by the PVS: live values read every 5 s instead" : c.websocket === "idle" ? "not working, and not needed: the meters measure nothing (solar is the panels' reports)" : c.websocket, "Last device poll": c.updated_at ? new Date(c.updated_at).toLocaleTimeString() : "–", "Polls": c.polls, "Poll errors": c.poll_errors, "Live rows saved": c.live_rows, "Panel rows saved": c.inverter_rows, "Meter rows saved": c.meter_rows, "Last error": c.last_error || "none", "Library": c.library });
   const e = [...STATE.ess.map(x => `ESS ${x.serial_number}: ${x.op_mode}, ${fmt(x.soc_val, 0)} % charged, ${fmt(x.power_3ph_kw, 2)} kW`), ...STATE.transfer_switches.map(t => `Transfer switch ${t.serial_number}: ${t.mid_state}`)];
   $("ess").innerHTML = e.length ? e.map(x => `<div>${esc(x)}</div>`).join("") : `None installed (the PVS reports no ESS or transfer switch).`;
 }

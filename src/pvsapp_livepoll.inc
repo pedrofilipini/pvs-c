@@ -15,6 +15,11 @@
  * phone app work unchanged, only updating every few seconds instead of every second. The
  * stream keeps retrying in the background; once it works, the polling stops by itself.
  *
+ * When neither meter measures (meters without current clamps), the live values are all zero
+ * and solar comes from the panels' reports (pvsapp_sources.inc), so there is nothing worth
+ * reading every few seconds: the polling waits ("idle") until the device poll sees a meter
+ * measure, then starts by itself.
+ *
  * Testing: the environment variable PVSAPP_NO_LIVE_STREAM=1 never starts the stream. */
 
 #define LIVEPOLL_AFTER_S 60
@@ -22,6 +27,7 @@
 
 static struct {
     int active;             /* polling instead of the stream */
+    int idle;               /* would poll, but no meter measures: nothing live to read */
     int have;
     pvs_live_data_t ld;     /* newest polled reading */
     long fails;
@@ -53,14 +59,16 @@ static int live_get_now(pvs_live_data_t *ld)
 }
 #endif
 
-/* "connected" (stream), "polling" (this fallback), or the stream's own state */
+/* "connected" (stream), "polling" (this fallback), "idle" (no stream and no meter measures,
+ * so nothing to poll), or the stream's own state */
 static const char *live_state(void)
 {
     if (live_stream_ok()) return "connected";
     APP_LOCK(&g_state_lock);
-    int a = LP.active;
+    int a = LP.active, idle = LP.idle;
     APP_UNLOCK(&g_state_lock);
     if (a) return "polling";
+    if (idle) return "idle";
     return g_ws ? pvs_conn_state_str(pvs_ws_state(g_ws)) : "disconnected";
 }
 
@@ -83,17 +91,28 @@ static void *livepoll_thread(void *u)
             last_ok = now;
             APP_LOCK(&g_state_lock);
             int was = LP.active;
-            LP.active = LP.have = 0;
+            LP.active = LP.have = LP.idle = 0;
             APP_UNLOCK(&g_state_lock);
             if (was) LOG_INFO("The live stream works again: stopped reading the live values every %d s", LIVEPOLL_EVERY_S);
             continue;
         }
         if (now - last_ok < LIVEPOLL_AFTER_S) continue;
 
+        app_sources src = sources_get();
+        int idle = src.known && !src.production_meter && !src.consumption_meter;
         APP_LOCK(&g_state_lock);
-        int was = LP.active;
-        LP.active = 1;
+        int was = LP.active, was_idle = LP.idle;
+        LP.idle = idle;
+        LP.active = !idle;
+        if (idle) LP.have = 0;
         APP_UNLOCK(&g_state_lock);
+        if (idle) {
+            if (!was_idle)
+                LOG_INFO("No live stream, and this PVS's meters measure nothing: not reading the live values "
+                         "(solar comes from the panels); this starts by itself once a meter measures");
+            continue;
+        }
+        if (was_idle) LOG_INFO("A meter measures now: reading the live values every %d s", LIVEPOLL_EVERY_S);
         if (!was)
             LOG_INFO("The PVS's live stream (port 9002) hasn't worked for %d s: reading the live values every %d s "
                      "instead (some firmware doesn't let the owner account turn the stream on)", LIVEPOLL_AFTER_S, LIVEPOLL_EVERY_S);

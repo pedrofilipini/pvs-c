@@ -140,20 +140,31 @@ typedef struct {
     int from_panels;
     double kw, lifetime_kwh;   /* PVS_NONE = unknown */
     int64_t at;                /* when kw was measured (0 = unknown) */
+    int lifetime_from_panels;  /* lifetime_kwh is the panels added up */
 } src_solar;
 
 static src_solar sources_solar(const app_sources *src, const pvs_live_data_t *ld, int have_ld)
 {
-    src_solar r = { 0, PVS_NONE, PVS_NONE, 0 };
+    src_solar r = { 0, PVS_NONE, PVS_NONE, 0, 0 };
     if (!src->solar_from_panels) {
         if (have_ld) {
             r.kw = ld->pv_p;
             r.lifetime_kwh = ld->pv_en;
             r.at = ld->has_time ? (int64_t)ld->time : 0;
         }
+        /* a production meter newer than the panels (clamps fitted years later) counts only
+         * from then on: the panels' own counters, clearly ahead, are the system's lifetime.
+         * Meter and panels the same age agree within a few percent: the meter stays. */
+        APP_LOCK(&g_state_lock);
+        double pl = src_panels_lifetime_locked();
+        APP_UNLOCK(&g_state_lock);
+        if (!PVS_IS_NONE(pl) && (PVS_IS_NONE(r.lifetime_kwh) ? have_ld : pl > r.lifetime_kwh * 1.10)) {
+            r.lifetime_kwh = pl;
+            r.lifetime_from_panels = 1;
+        }
         return r;
     }
-    r.from_panels = 1;
+    r.from_panels = r.lifetime_from_panels = 1;
     APP_LOCK(&g_state_lock);
     r.kw = src_panels_kw_locked((int64_t)time(NULL), &r.at, NULL);
     r.lifetime_kwh = src_panels_lifetime_locked();
@@ -176,6 +187,7 @@ static void sources_json(sb *b, const app_sources *src, const src_solar *sol)
     j_kv_s(b, "source", sol->from_panels ? "panels" : "meter", 1);
     j_kv_n(b, "kw", sol->kw, 1);
     j_kv_n(b, "lifetime_kwh", sol->lifetime_kwh, 1);
+    j_kv_s(b, "lifetime_source", sol->lifetime_from_panels ? "panels" : "meter", 1);
     if (sol->at) sb_printf(b, "\"at\":%lld},", (long long)sol->at); else sb_puts(b, "\"at\":null},");
 }
 
