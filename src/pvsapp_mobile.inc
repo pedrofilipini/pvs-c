@@ -365,7 +365,7 @@ static void api_mobile_summary(sb *b)
                               "network.%s%s", CFG.host, last_error[0] ? " Last error: " : "", last_error);
         m_alert(b, &na, "critical", "pvs_offline", t, d);
     }
-    if (reporting < expected) {
+    if (src.panels && reporting < expected) {          /* (no panels on this PVS: nothing to miss) */
         int silent = expected - reporting;
         snprintf(t, sizeof t, "%d of %d panels %s not reporting", silent, expected, silent == 1 ? "is" : "are");
         size_t o = (size_t)snprintf(d, sizeof d, "No recent data from: ");

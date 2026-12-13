@@ -287,7 +287,7 @@ internal fun CurveContent(d: WidgetData) {
                     s?.sources?.solarFromPanels == true -> "All panels added up"
                     else -> ""
                 },
-                style = TextStyle(color = col.home, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = if (homeMeasured(l) && s?.sources?.showHome != false) col.home else col.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
             )
