@@ -32,6 +32,7 @@ import org.pvsc.solar.data.PairingProblem
 import org.pvsc.solar.data.pairingProblem
 import org.pvsc.solar.data.parseEndpointsInfo
 import org.pvsc.solar.data.endpointsPath
+import org.pvsc.solar.data.showEverythingPath
 import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
 import org.pvsc.solar.data.Profile
@@ -241,8 +242,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val (priv, pub, mac) = withContext(Dispatchers.IO) { RemoteTunnel.newIdentity(o.secret) }
-                val name = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Phone"
-                val text = withContext(Dispatchers.IO) { Client(o.base).get(pairPath(pub, name, mac)) }
+                val phone = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Phone"
+                val text = withContext(Dispatchers.IO) { Client(o.base).get(pairPath(pub, phone, mac)) }
                 val c = withContext(Dispatchers.Default) { parsePairAnswer(text, priv, System.currentTimeMillis()) }
                 if (o.placeId == null) addPlace(name) else { switchPlace(o.placeId); renamePlace(o.placeId, name) }
                 if (address != o.base) connect(o.base)?.let { throw IOException(it) }
@@ -358,6 +359,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun changeNotifyAlerts(on: Boolean) {
         notifyAlerts = on
         AlertNotifier.setEnabled(getApplication(), on)
+    }
+
+    /** Show everything is being changed on the collector (Settings) */
+    var changingShowEverything by mutableStateOf(false)
+        private set
+    /** why the last change didn't work, null if it did */
+    var showEverythingError by mutableStateOf<String?>(null)
+        private set
+
+    /** Turns Show everything on or off on the collector: for the dashboard and every phone. */
+    fun setShowEverything(on: Boolean) {
+        val r = remote ?: return
+        if (changingShowEverything) return
+        changingShowEverything = true
+        showEverythingError = null
+        viewModelScope.launch {
+            try {
+                val path = withContext(Dispatchers.Default) { showEverythingPath(r, on) }
+                fetch(path)
+                refresh()
+                Widgets.redrawAll(getApplication())
+            } catch (e: ServerError) {
+                showEverythingError = e.message
+            } catch (e: TooOldException) {
+                showEverythingError = "The collector's pvsapp is too old for this switch. Update pvsapp on the collector."
+            } catch (e: Exception) {
+                showEverythingError = "Can't reach your collector. Try again in a moment."
+            } finally {
+                changingShowEverything = false
+            }
+        }
     }
 
     fun startPolling() {

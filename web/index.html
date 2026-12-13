@@ -649,7 +649,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
             <li><b>No per-panel data</b> (a system with one central inverter): the Panels tab and the panel map are left out.</li>
           </ul>
           <p>Nothing is thrown away: pvsapp keeps reading and saving both meters. If clamps are fitted later, it notices within a minute and switches back to the meters by itself. An electrician or solar installer can fit them.</p>
-          <p><b>Show everything anyway:</b> set <code>show_everything = 1</code> in <code>pvsapp.ini</code> and restart pvsapp (in the Windows app: <b>Settings → Dashboard → Show everything</b>). The phone app follows the same setting.</p>
+          <p><b>Show everything anyway:</b> in the phone app, <b>Settings → Show everything</b> (the phone has to be paired for away from home, under System › Away from home). It takes effect at once, for the dashboard, the widgets and every phone, and stays after a restart. In the Windows app it is also <b>Settings → Dashboard → Show everything</b>. Or set <code>show_everything = 1</code> in <code>pvsapp.ini</code> and restart pvsapp: whichever was changed last counts.</p>
         </div>
       </details>
       <details>
@@ -2263,7 +2263,7 @@ async function renderRemote(fresh) {
     $("remote-ctrls").innerHTML = "";
     box.innerHTML = fwBox(R) + (R.enabled ? `<p class="warnbox"><b>Remote access could not start:</b> ${esc(R.error)}</p>` : "") +
       `<p>${R.enabled ? "" : "<b>Off.</b> "}To turn it on, add <code>remote_access = 1</code> to <code>pvsapp.ini</code> and restart pvsapp. pvsapp then listens on UDP port <b>${R.port}</b> and asks your router to forward that port to it (UPnP, or PCP / NAT-PMP; set <code>remote_upnp = 0</code> to forward it by hand instead). That forward points at this computer's address, so first give it a fixed one in your router (a "DHCP reservation").</p>
-      <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard is read-only. Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
+      <p class="note">Only that one port is opened, and only WireGuard answers on it: a phone has to be paired here first, and through the tunnel the dashboard can only be read (a paired phone can also turn Show everything on or off). Never forward the dashboard's own port (${location.port || 80}) or SSH.</p>`;
     fwWire();
     return;
   }

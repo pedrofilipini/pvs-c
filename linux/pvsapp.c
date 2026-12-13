@@ -1658,6 +1658,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/mobile/pair")) api_mobile_pair(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(r, &resp->body);
+    else if (!strcmp(r->path, "/api/mobile/setting")) api_mobile_setting(r, &resp->body, &resp->status);
     else if (!strncmp(r->path, "/api/remote/", 12)) api_remote(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/vars")) api_vars(&resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/devices")) {

@@ -85,6 +85,17 @@ func pvs_remote_mac_ok(secret, msg, mac *C.char) C.int {
 	return 0
 }
 
+// pvs_remote_pair_mac_ok checks a change sent by a paired phone (tunnel.PairMac): this
+// server's private key, the phone's public key, the message and the phone's MAC. 1 = good.
+//
+//export pvs_remote_pair_mac_ok
+func pvs_remote_pair_mac_ok(priv, phonePub, msg, mac *C.char) C.int {
+	if tunnel.PairMacOK(C.GoString(priv), C.GoString(phonePub), C.GoString(msg), C.GoString(mac)) {
+		return 1
+	}
+	return 0
+}
+
 // pvs_remote_start starts WireGuard on UDP port, serving target ("127.0.0.1:8080") inside the
 // tunnel. With use_upnp it also keeps a port mapping on the router (renewed every 20
 // minutes; UPnP, else PCP / NAT-PMP) and asks for an IPv6 firewall pinhole. Returns 0, or -1

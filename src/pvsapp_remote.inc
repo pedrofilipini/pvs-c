@@ -38,6 +38,7 @@ static struct {
     char token[48];               /* for /api/remote/invite and /remove */
     char secret[48];              /* current pairing secret, "" if none */
     int64_t secret_until;
+    char priv[64];                /* this server's private key: checks changes from paired phones */
 } R;
 
 /* Requests to /api/remote/ must name the host as an address or a home-network name. */
@@ -156,9 +157,143 @@ static int r_load_key(char *priv, size_t n)
 }
 #endif
 
+/* ---- settings a paired phone may change: GET /api/mobile/setting ----
+ *
+ * Only show_everything for now (src/pvsapp_sources.inc), the phone app's Settings switch.
+ * Only a phone added for Away from home may change it: it signs the request with the key it
+ * and pvsapp share since pairing (X25519 of its private key and pvsapp's public key, see
+ * remote/tunnel PairMac), so nobody else on the network can, and the key never travels. The
+ * request carries the time; one older than 5 minutes, or not newer than the last one from
+ * that phone, is refused (it can't be sent again by someone who saw it).
+ *
+ *   /api/mobile/setting?name=show_everything&value=1&pub=<phone key>&t=<unix>&mac=<PairMac of
+ *   "setting\nshow_everything\n1\n<t>">
+ *
+ * pvsapp may not be able to write its pvsapp.ini (Linux: /opt/pvsapp, read-only for the
+ * service), so the phone's choice is kept in the database (app_settings) with what pvsapp.ini
+ * said at the time. When pvsapp.ini says something else later (edited by hand, or the Windows
+ * Settings window), pvsapp.ini wins again: the last change wins. */
+#define R_SET_WINDOW_S 300
+
+static int g_ini_show_everything;          /* what pvsapp.ini says */
+
+static void settings_load(void)
+{
+    g_ini_show_everything = CFG.show_everything;
+    int have = 0, value = 0, ini_value = 0;
+    APP_LOCK(&g_dbw_lock);
+    db_exec(g_dbw, "CREATE TABLE IF NOT EXISTS app_settings (name TEXT PRIMARY KEY, value INTEGER, ini_value INTEGER, changed_at TEXT)");
+    sqlite3_stmt *st = prep(g_dbw, "SELECT value, ini_value FROM app_settings WHERE name = 'show_everything'");
+    if (st) {
+        if (sqlite3_step(st) == SQLITE_ROW) {
+            have = 1;
+            value = (int)sqlite3_column_int64(st, 0);
+            ini_value = (int)sqlite3_column_int64(st, 1);
+        }
+        sqlite3_finalize(st);
+    }
+    if (have && ini_value != CFG.show_everything)
+        db_exec(g_dbw, "DELETE FROM app_settings WHERE name = 'show_everything'");
+    APP_UNLOCK(&g_dbw_lock);
+    if (!have) return;
+    if (ini_value != CFG.show_everything)
+        LOG_INFO("Show everything: pvsapp.ini was changed since the phone set it, so pvsapp.ini says (%s)",
+                 CFG.show_everything ? "on" : "off");
+    else {
+        CFG.show_everything = value ? 1 : 0;
+        LOG_INFO("Show everything is %s (set from a phone)", CFG.show_everything ? "on" : "off");
+    }
+}
+
+/* the phone app may offer the switch (in "sources") */
+static int settings_phone_can_change(void)
+{
+#ifdef PVS_REMOTE
+    return R.running;
+#else
+    return 0;
+#endif
+}
+
+static void api_mobile_setting(const http_req *r, sb *b, int *status)
+{
+#ifdef PVS_REMOTE
+    char name[32] = "", value[8] = "", pub[64] = "", mac[96] = "", ts[24] = "";
+    http_query_str(r, "name", name, sizeof name);
+    http_query_str(r, "value", value, sizeof value);
+    http_query_str(r, "pub", pub, sizeof pub);
+    http_query_str(r, "mac", mac, sizeof mac);
+    http_query_str(r, "t", ts, sizeof ts);
+    if (!R.running) {
+        r_error(b, status, 409, "Remote access is off in pvsapp, and only phones added for Away from home can change settings.");
+        return;
+    }
+    if (strcmp(name, "show_everything") || (strcmp(value, "0") && strcmp(value, "1"))) {
+        r_error(b, status, 400, "unknown setting");
+        return;
+    }
+    int64_t t = strtoll(ts, NULL, 10), now = (int64_t)time(NULL);
+    if (t < now - R_SET_WINDOW_S || t > now + R_SET_WINDOW_S) {
+        r_error(b, status, 403, "The phone's clock and pvsapp's differ by more than 5 minutes.");
+        return;
+    }
+    char phone[64] = "";
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *st = prep(g_dbw, "SELECT name FROM remote_peers WHERE public_key = ?1");
+    int known = 0;
+    if (st) {
+        bind_s(st, 1, pub);
+        if (sqlite3_step(st) == SQLITE_ROW) {
+            known = 1;
+            const char *n = (const char *)sqlite3_column_text(st, 0);
+            snprintf(phone, sizeof phone, "%s", n ? n : "Phone");
+        }
+        sqlite3_finalize(st);
+    }
+    APP_UNLOCK(&g_dbw_lock);
+    char msg[128];
+    snprintf(msg, sizeof msg, "setting\n%s\n%s\n%lld", name, value, (long long)t);
+    if (!known || !pvs_remote_pair_mac_ok(R.priv, pub, msg, mac)) {
+        r_error(b, status, 403, "This phone isn't added for Away from home on this pvsapp (anymore): add it again on the dashboard.");
+        return;
+    }
+    /* each phone's last request time: an old request can't be sent again */
+    static struct { char pub[48]; int64_t t; } last[16];
+    static int next;
+    APP_LOCK(&g_state_lock);
+    int i, fresh = 1;
+    for (i = 0; i < 16 && strcmp(last[i].pub, pub); i++) {}
+    if (i < 16) fresh = t > last[i].t;
+    else { i = next; next = (next + 1) % 16; snprintf(last[i].pub, sizeof last[i].pub, "%s", pub); }
+    if (fresh) last[i].t = t;
+    APP_UNLOCK(&g_state_lock);
+    if (!fresh) { r_error(b, status, 403, "This request was already used."); return; }
+
+    int v = value[0] == '1';
+    char when[32];
+    iso_from_unix(time(NULL), when, sizeof when, 1);
+    APP_LOCK(&g_dbw_lock);
+    if ((st = prep(g_dbw, "INSERT OR REPLACE INTO app_settings(name, value, ini_value, changed_at) VALUES('show_everything', ?1, ?2, ?3)"))) {
+        sqlite3_bind_int64(st, 1, v);
+        sqlite3_bind_int64(st, 2, g_ini_show_everything);
+        bind_s(st, 3, when);
+        sqlite3_step(st);
+        sqlite3_finalize(st);
+    }
+    APP_UNLOCK(&g_dbw_lock);
+    if (CFG.show_everything != v) LOG_INFO("Show everything turned %s from the phone \"%s\"", v ? "on" : "off", phone);
+    CFG.show_everything = v;
+    sb_printf(b, "{\"ok\":true,\"show_everything\":%s}", v ? "true" : "false");
+#else
+    (void)r;
+    r_error(b, status, 409, "Remote access is not built into this pvsapp, and only phones added for Away from home can change settings.");
+#endif
+}
+
 /* call once the database is open */
 static void remote_start(void)
 {
+    settings_load();
 #ifdef PVS_REMOTE
     pvs_remote_random(24, R.token, sizeof R.token);
     if (!CFG.remote_access) { snprintf(R.error, sizeof R.error, "off"); return; }
@@ -190,6 +325,7 @@ static void remote_start(void)
         LOG_ERR("Remote access: cannot start WireGuard on UDP port %d: %s", CFG.remote_port, err);
         return;
     }
+    snprintf(R.priv, sizeof R.priv, "%s", priv);
     memset(priv, 0, sizeof priv);
     R.running = 1;
     r_reload_peers();

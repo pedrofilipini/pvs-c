@@ -36,7 +36,7 @@ fun parseRemoteConfig(text: String): RemoteConfig {
     val eps = o.getJSONArray("endpoints")
     return RemoteConfig(
         o.getString("private_key"), o.getString("server_public_key"), o.getString("tunnel_ip"), o.getInt("port"),
-        List(eps.length()) { eps.getString(it) }, o.optString("name").ifEmpty { null }, o.optLong("paired_at"),
+        List(eps.length()) { eps.getString(it) }, (if (o.isNull("name")) "" else o.optString("name")).takeUnless { it.isEmpty() || it == "null" }, o.optLong("paired_at"),
     )
 }
 
@@ -46,7 +46,7 @@ fun parsePairAnswer(text: String, privateKey: String, now: Long): RemoteConfig {
     val eps = o.optJSONArray("endpoints") ?: JSONArray()
     return RemoteConfig(
         privateKey, o.getString("server_public_key"), o.getString("tunnel_ip"), o.getInt("port"),
-        List(eps.length()) { eps.getString(it) }, o.optString("name").ifEmpty { null }, now,
+        List(eps.length()) { eps.getString(it) }, (if (o.isNull("name")) "" else o.optString("name")).takeUnless { it.isEmpty() || it == "null" }, now,
     )
 }
 
@@ -145,6 +145,18 @@ class RemoteTunnel private constructor(private val t: org.pvsc.solar.tunnel.remo
  * /api/mobile/endpoints with this phone's public key, so pvsapp knows the phone is still in use
  * even when it only ever connects at home (the dashboard points out phones not seen for a month).
  */
+/**
+ * /api/mobile/setting to turn Show everything on or off on the collector, signed with the key
+ * this phone and pvsapp share since pairing (pvsapp checks it; the key never travels).
+ */
+fun showEverythingPath(r: RemoteConfig, on: Boolean, nowS: Long = System.currentTimeMillis() / 1000): String {
+    val pub = org.pvsc.solar.tunnel.remote.Remote.publicKey(r.privateKey)
+    val v = if (on) "1" else "0"
+    val mac = org.pvsc.solar.tunnel.remote.Remote.pairMac(r.privateKey, r.serverPublicKey, "setting\nshow_everything\n$v\n$nowS")
+    fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    return "/api/mobile/setting?name=show_everything&value=$v&t=$nowS&pub=${enc(pub)}&mac=${enc(mac)}"
+}
+
 fun endpointsPath(r: RemoteConfig): String {
     val pub = runCatching { org.pvsc.solar.tunnel.remote.Remote.publicKey(r.privateKey) }.getOrNull()
     return if (pub.isNullOrEmpty()) "/api/mobile/endpoints"

@@ -61,6 +61,8 @@ expected_panels = 0
 # its widgets: home use and the grid without a consumption meter (current
 # clamps), the panel pages without per-panel data. Without a working production
 # meter, solar is every panel's report added up. 1 = show every part anyway.
+# A phone paired for away from home can also switch this (the app's Settings);
+# whichever was changed last, here or on the phone, counts.
 show_everything = 0
 
 # Roof map shown on the dashboard (optional).

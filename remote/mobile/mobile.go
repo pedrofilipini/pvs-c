@@ -45,6 +45,12 @@ func NewKeyPair() (*KeyPair, error) {
 // Mac is HMAC-SHA256(secret, msg), as pvsapp checks it when pairing.
 func Mac(secret, msg string) string { return tunnel.Mac(secret, msg) }
 
+// PairMac signs a change for pvsapp (a setting) with the key the phone and pvsapp share
+// since pairing: the phone's private key and pvsapp's public key. pvsapp checks it.
+func PairMac(privateKey, serverPublicKey, msg string) (string, error) {
+	return tunnel.PairMac(privateKey, serverPublicKey, msg)
+}
+
 // Tunnel is a running connection to the home server.
 type Tunnel struct{ c *tunnel.Client }
 

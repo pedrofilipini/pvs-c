@@ -131,9 +131,13 @@ static void m_curve(sb *b, int64_t t0, int64_t t1)
         sources_solar_rows(b, t0, 600, t0, t1, src.consumption_meter ? SRC_ROWS_HOME : SRC_ROWS_HOME_NULL);
         return;
     }
+    /* without a consumption meter the PVS's home is just the solar again: unknown */
     int64_t ip[3] = { 600, t0, t1 };
-    q_rows(b, "SELECT ?2 + ((pvs_timestamp - ?2) / ?1) * ?1 AS t, round(avg(pv_p), 3), round(avg(site_load_p), 3)"
-              " FROM live_data WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t",
+    q_rows(b, src.consumption_meter
+              ? "SELECT ?2 + ((pvs_timestamp - ?2) / ?1) * ?1 AS t, round(avg(pv_p), 3), round(avg(site_load_p), 3)"
+                " FROM live_data WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t"
+              : "SELECT ?2 + ((pvs_timestamp - ?2) / ?1) * ?1 AS t, round(avg(pv_p), 3), NULL"
+                " FROM live_data WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t",
            NULL, 0, ip, 3);
 }
 

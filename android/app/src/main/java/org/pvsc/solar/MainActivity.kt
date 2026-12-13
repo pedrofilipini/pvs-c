@@ -178,6 +178,10 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 onNotifyAlerts = { vm.changeNotifyAlerts(it) },
                 placeName = vm.place.name.takeIf { vm.places.size > 1 },
                 onCancelNewPlace = if (vm.address == null && vm.places.size > 1) ({ vm.cancelNewPlace() }) else null,
+                sources = s?.sources,
+                onShowEverything = { vm.setShowEverything(it) },
+                changingShowEverything = vm.changingShowEverything,
+                showEverythingError = vm.showEverythingError,
             )
         }
         return
@@ -252,8 +256,8 @@ private fun PairDialogs(vm: MainViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "This phone will be able to read your solar data from anywhere, over an encrypted connection to " +
-                            "your collector at ${o.base.removePrefix("http://")}. Nothing can be changed from outside, and the " +
-                            "phone can be removed on the dashboard at any time.",
+                            "your collector at ${o.base.removePrefix("http://")}, and to turn Show everything on or off (Settings). " +
+                            "Nothing else can be changed from the phone, and it can be removed on the dashboard at any time.",
                     )
                     OutlinedTextField(
                         value = name, onValueChange = { name = it }, singleLine = true, enabled = !vm.pairing,

@@ -26,15 +26,21 @@ data class Panel(
  * What the PVS measures (pvsapp's "sources", src/pvsapp_sources.inc). A meter without current
  * clamps reads 0 forever: without a production meter pvsapp adds up the panels for solar, without
  * a consumption meter home use and the grid are unknown, a central inverter has no panels.
- * [showEverything] (show_everything in pvsapp.ini) shows every part anyway. An older pvsapp
- * doesn't send it: then everything counts as measured, as before.
+ * [showEverything] (show_everything in pvsapp.ini) shows every part anyway; [phoneCanChange]: a
+ * phone paired for away from home may switch it from Settings (/api/mobile/setting). An older
+ * pvsapp doesn't send these: then everything counts as measured, as before.
  */
 data class Sources(
+    val productionMeter: Boolean = true,
     val consumptionMeter: Boolean = true,
     val panels: Boolean = true,
     val solarFromPanels: Boolean = false,
     val showEverything: Boolean = false,
+    val phoneCanChange: Boolean = false,
 ) {
+    /** the PVS measures everything: Show everything changes nothing */
+    val measuresAll: Boolean get() = productionMeter && consumptionMeter && panels
+
     val showHome: Boolean get() = consumptionMeter || showEverything
     val showPanels: Boolean get() = panels || showEverything
 }
@@ -139,13 +145,19 @@ fun parseSummary(text: String): Summary {
         },
         sources = o.optJSONObject("sources")?.let {
             Sources(
+                productionMeter = it.optBoolean("production_meter", true),
                 consumptionMeter = it.optBoolean("consumption_meter", true),
                 panels = it.optBoolean("panels", true),
                 solarFromPanels = it.optString("solar") == "panels",
                 showEverything = it.optBoolean("show_everything", false),
+                phoneCanChange = it.optBoolean("phone_can_change", false),
             )
         } ?: Sources(),
-    )
+    ).let { s ->
+        // no home line without a consumption meter (an older pvsapp sends the PVS's, which is wrong then)
+        if (s.sources.showHome) s
+        else s.copy(curveToday = s.curveToday.map { it.copy(homeKw = null) }, curveYesterday = s.curveYesterday.map { it.copy(homeKw = null) })
+    }
 }
 
 /**

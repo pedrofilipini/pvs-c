@@ -146,8 +146,10 @@ WireGuard app before the phone app exists.
 Only the dashboard. pvsapp's in-tunnel network stack has a single TCP listener
 (`10.77.0.1:80`) that proxies to its own HTTP server on `127.0.0.1`. Nothing else on the
 home server or the home network (SSH, the PVS, the router) is reachable through the tunnel.
-The dashboard API is read-only (GET only), so a stolen phone can read data but change
-nothing; removing its key cuts it off.
+The dashboard API is read-only (GET only), except one switch: a paired phone may turn Show
+everything on or off, with a request signed by its own key (`/api/mobile/setting`, see
+APP.md). A stolen phone can read data and flip that switch, but change nothing else;
+removing its key cuts it off.
 
 ### Who can connect
 
@@ -293,7 +295,8 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
 ## Security summary
 
 * Only paired phones can complete a WireGuard handshake; others get silence.
-* The tunnel reaches one thing: the read-only dashboard.
+* The tunnel reaches one thing: the dashboard, read-only apart from the Show everything switch
+  a paired phone signs with its key.
 * Keys: the server's private key stays on the server; each phone's stays on the phone.
 * `remote_access = off` (the default) opens nothing.
 * The official wireguard-go is used on both sides, so the earlier concern about the less

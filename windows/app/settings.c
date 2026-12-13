@@ -78,7 +78,8 @@ static field F[] = {
     { "show_everything", "0", "Show everything, even what my PVS doesn't measure",
       "Without this, pvsapp leaves out what your PVS can't measure: home use and the grid when "
       "it has no consumption meter (current clamps), the panel pages when it has no per-panel "
-      "data. Solar comes from the panels added up when the production meter reads nothing.", K_CHECK, P_DASH, 0, 0 },
+      "data. Solar comes from the panels added up when the production meter reads nothing. A phone "
+      "paired for away from home can switch this too (the app's Settings).", K_CHECK, P_DASH, 0, 0 },
     /* a checkbox in the footer, on every tab; "" = not chosen yet (asked once) */
     { "start_with_windows", "", NULL, NULL, K_START, -1, 0, 0 },
 };
@@ -621,6 +622,7 @@ static void build(HWND w, const char *note)
     g_nctl = 0;
     char vals[NF][1024];
     read_ini(g_o.ini_path, vals);
+    snprintf(vals[fld("show_everything") - F], 1024, "%d", settings_show_everything_now());
     snprintf(g_bind_orig, sizeof g_bind_orig, "%s", vals[5]);
     snprintf(g_start_orig, sizeof g_start_orig, "%s", vals[fld("start_with_windows") - F]);
     g_start_touched = 0;

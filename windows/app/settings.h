@@ -27,6 +27,10 @@ void settings_init(const settings_opts *o);
  * is then usable, else it says how to get it */
 extern int settings_remote_built;
 
+/* Show everything as pvsapp uses it now (defined by pvsapp.c): the phone app can change it
+ * (src/pvsapp_remote.inc), so the checkbox shows that rather than what pvsapp.ini says */
+int settings_show_everything_now(void);
+
 /* Import one CSV file of monthly history into the database now (defined by pvsapp.c, with
  * src/pvsapp_history.inc). Returns 0 and a short summary in msg, or -1 and the reason. */
 int settings_import_file(const char *path, char *msg, size_t n);

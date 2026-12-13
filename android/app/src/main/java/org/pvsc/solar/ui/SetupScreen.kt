@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.pvsc.solar.data.Found
 import org.pvsc.solar.data.PairingProblem
+import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.normalizeAddress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -88,6 +89,11 @@ fun SetupScreen(
     placeName: String? = null,
     /** A place was just added and has no collector yet: lets the user go back instead. */
     onCancelNewPlace: (() -> Unit)? = null,
+    /** what the collector measures and whether Show everything is on (null: not known yet) */
+    sources: Sources? = null,
+    onShowEverything: (Boolean) -> Unit = {},
+    changingShowEverything: Boolean = false,
+    showEverythingError: String? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -258,6 +264,37 @@ fun SetupScreen(
                     "Notifications are blocked for this app. Allow them in the phone's Settings › Apps › Solar › Notifications.",
                     style = MaterialTheme.typography.bodySmall, color = Pal.warning,
                 )
+            }
+        }
+        if (current != null && sources != null) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            // the switch changes it on the collector: only a phone paired for away from home may
+            val canChange = remote != null && sources.phoneCanChange
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show everything", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (changingShowEverything) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 8.dp), strokeWidth = 2.dp)
+                    Switch(
+                        checked = sources.showEverything,
+                        enabled = canChange && !changingShowEverything,
+                        onCheckedChange = onShowEverything,
+                    )
+                }
+                Text(
+                    "Show home use, the grid and the panels even when your PVS doesn't measure them (a meter without " +
+                        "current clamps reads 0). This changes it on the collector, so the dashboard, the widgets and " +
+                        "other phones follow.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val note = when {
+                    remote == null -> "Only a phone paired for away from home can change this (see below)."
+                    !sources.phoneCanChange ->
+                        "The collector can't take this from the phone (its pvsapp is older, or away from home is off there). " +
+                            "Set show_everything = 1 in pvsapp.ini, or on Windows use pvsapp's Settings."
+                    sources.measuresAll -> "Your PVS measures everything, so this changes nothing you see."
+                    else -> null
+                }
+                if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (showEverythingError != null) Text(showEverythingError, style = MaterialTheme.typography.bodySmall, color = Pal.warning)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {

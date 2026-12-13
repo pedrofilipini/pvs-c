@@ -136,3 +136,23 @@ func TestKeysAndMac(t *testing.T) {
 		t.Fatal("mac accepted with another secret")
 	}
 }
+
+func TestPairMac(t *testing.T) {
+	phone, phonePub, _ := GenerateKey()
+	server, serverPub, _ := GenerateKey()
+	other, _, _ := GenerateKey()
+	msg := "setting\nshow_everything\n1\n1797126294"
+	m, err := PairMac(phone, serverPub, msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !PairMacOK(server, phonePub, msg, m) {
+		t.Fatal("server rejects the phone's mac")
+	}
+	if PairMacOK(server, phonePub, msg+"0", m) || PairMacOK(other, phonePub, msg, m) || PairMacOK(server, serverPub, msg, m) {
+		t.Fatal("mac accepted for another message or key")
+	}
+	if _, err := PairMac("x", serverPub, msg); err == nil {
+		t.Fatal("bad key accepted")
+	}
+}

@@ -161,14 +161,17 @@ static src_solar sources_solar(const app_sources *src, const pvs_live_data_t *ld
     return r;
 }
 
+static int settings_phone_can_change(void);   /* src/pvsapp_remote.inc, included further down */
+
 /* "sources" and "solar" for /api/state and /api/mobile/summary */
 static void sources_json(sb *b, const app_sources *src, const src_solar *sol)
 {
     sb_printf(b, "\"sources\":{\"known\":%s,\"production_meter\":%s,\"consumption_meter\":%s,\"panels\":%s,"
-                 "\"solar\":\"%s\",\"show_everything\":%s},",
+                 "\"solar\":\"%s\",\"show_everything\":%s,\"phone_can_change\":%s},",
               src->known ? "true" : "false", src->production_meter ? "true" : "false",
               src->consumption_meter ? "true" : "false", src->panels ? "true" : "false",
-              sol->from_panels ? "panels" : "meter", CFG.show_everything ? "true" : "false");
+              sol->from_panels ? "panels" : "meter", CFG.show_everything ? "true" : "false",
+              settings_phone_can_change() ? "true" : "false");
     sb_puts(b, "\"solar\":{");
     j_kv_s(b, "source", sol->from_panels ? "panels" : "meter", 1);
     j_kv_n(b, "kw", sol->kw, 1);

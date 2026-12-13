@@ -123,6 +123,54 @@ func MacOK(secret, msg, mac string) bool {
 	return hmac.Equal(got, want)
 }
 
+// pairKey is the secret a paired phone and pvsapp share without ever sending it: X25519 of
+// one side's private key with the other side's public key (the same on both sides), turned
+// into a key for this one use with HMAC, so it is never the key WireGuard works with.
+func pairKey(priv, peerPub string) ([]byte, error) {
+	k, err := decodeKey(priv)
+	if err != nil {
+		return nil, err
+	}
+	p, err := decodeKey(peerPub)
+	if err != nil {
+		return nil, err
+	}
+	s, err := curve25519.X25519(k, p)
+	if err != nil {
+		return nil, err
+	}
+	m := hmac.New(sha256.New, s)
+	m.Write([]byte("pvsapp phone request v1"))
+	return m.Sum(nil), nil
+}
+
+// PairMac is what a paired phone sends with a change (a setting): HMAC-SHA256 of msg with
+// the shared pairing key, URL-safe base64. The phone passes its private key and pvsapp's
+// public key; pvsapp checks it with PairMacOK (its private key, the phone's public key).
+func PairMac(priv, peerPub, msg string) (string, error) {
+	key, err := pairKey(priv, peerPub)
+	if err != nil {
+		return "", err
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(msg))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)), nil
+}
+
+// PairMacOK checks a PairMac in constant time.
+func PairMacOK(priv, peerPub, msg, mac string) bool {
+	got, err := base64.RawURLEncoding.DecodeString(mac)
+	if err != nil {
+		return false
+	}
+	want, err := PairMac(priv, peerPub, msg)
+	if err != nil {
+		return false
+	}
+	w, _ := base64.RawURLEncoding.DecodeString(want)
+	return hmac.Equal(got, w)
+}
+
 // ---- WireGuard device ----
 
 // ClientLog, when set, receives the phone tunnel's WireGuard messages (handshakes, send errors)

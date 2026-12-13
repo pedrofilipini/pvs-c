@@ -135,4 +135,58 @@ func main() {
 	if err := getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/mobile/endpoints", c.LocalPort()), &eps); err != nil {
 		fail("endpoints: %v", err)
 	}
+
+	// Show everything from the phone (/api/mobile/setting): signed with the pairing key, at
+	// home and through the tunnel, never twice, never unsigned; left as it was found
+	tun := fmt.Sprintf("http://127.0.0.1:%d", c.LocalPort())
+	showEverything := func(b string) (bool, bool) {
+		var s struct {
+			Sources struct {
+				ShowEverything bool `json:"show_everything"`
+				PhoneCanChange bool `json:"phone_can_change"`
+			} `json:"sources"`
+		}
+		if err := getJSON(b+"/api/mobile/summary", &s); err != nil {
+			fail("summary: %v", err)
+		}
+		return s.Sources.ShowEverything, s.Sources.PhoneCanChange
+	}
+	setPath := func(on bool, t int64, sign string) string {
+		v := "0"
+		if on {
+			v = "1"
+		}
+		mac, _ := tunnel.PairMac(sign, pr.ServerPublicKey, fmt.Sprintf("setting\nshow_everything\n%s\n%d", v, t))
+		return fmt.Sprintf("/api/mobile/setting?name=show_everything&value=%s&t=%d&pub=%s&mac=%s", v, t, url.QueryEscape(pub), url.QueryEscape(mac))
+	}
+	was, can := showEverything(*base)
+	if !can {
+		fail("the summary says a phone can't change Show everything")
+	}
+	now := time.Now().Unix()
+	p := setPath(!was, now, priv)
+	var ok struct{ OK bool }
+	if err := getJSON(*base+p, &ok); err != nil || !ok.OK {
+		fail("set Show everything at home: %v", err)
+	}
+	if v, _ := showEverything(*base); v != !was {
+		fail("Show everything didn't change")
+	}
+	if getJSON(*base+p, &ok) == nil {
+		fail("the same request worked twice")
+	}
+	other, _, _ := tunnel.GenerateKey()
+	if getJSON(*base+setPath(was, now+1, other), &ok) == nil {
+		fail("a request signed with another key worked")
+	}
+	if getJSON(*base+setPath(was, now-600, priv), &ok) == nil {
+		fail("a 10-minute-old request worked")
+	}
+	if err := getJSON(tun+setPath(was, now+2, priv), &ok); err != nil || !ok.OK {
+		fail("set Show everything through the tunnel: %v", err)
+	}
+	if v, _ := showEverything(tun); v != was {
+		fail("Show everything didn't change back")
+	}
+	log.Printf("Show everything from the phone: on/off at home and through the tunnel, replays and other keys refused (left %v)", was)
 }

@@ -1912,6 +1912,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/mobile/pair")) api_mobile_pair(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/endpoints")) api_mobile_endpoints(r, &resp->body);
+    else if (!strcmp(r->path, "/api/mobile/setting")) api_mobile_setting(r, &resp->body, &resp->status);
     else if (!strncmp(r->path, "/api/remote/", 12)) api_remote(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/vars")) api_vars(&resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/devices")) {
@@ -1982,6 +1983,9 @@ int settings_remote_built = 1;      /* settings.h: the Away from home tab */
 #else
 int settings_remote_built = 0;
 #endif
+
+/* settings.h: Show everything as it is now (a paired phone may have changed it) */
+int settings_show_everything_now(void) { return CFG.show_everything; }
 
 /* settings.h: the History tab's "Import files..." */
 int settings_import_file(const char *path, char *msg, size_t n)
