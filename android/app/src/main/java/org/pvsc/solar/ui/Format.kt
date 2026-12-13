@@ -2,6 +2,7 @@ package org.pvsc.solar.ui
 
 import org.pvsc.solar.data.CurvePoint
 import org.pvsc.solar.data.Live
+import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.Summary
 import java.time.LocalDate
 import java.time.YearMonth
@@ -56,10 +57,15 @@ fun homeKwhMeasured(solarKwh: Double?, homeKwh: Double?): Double? =
     if (homeKwh == null || (homeKwh < 0.01 && (solarKwh ?: 0.0) > 0.1)) null else homeKwh
 
 /** One plain sentence about what is happening right now. */
-fun headline(l: Live?): String {
+fun headline(l: Live?, src: Sources = Sources()): String {
     if (l == null) return "Waiting for live data from your solar system…"
     val s = l.solarKw ?: 0.0
-    if (!homeMeasured(l)) return if (s < 0.01) "Not producing right now." else "Producing ${kw(s)} kW. This system doesn't measure home use."
+    if (!homeMeasured(l)) return when {
+        s < 0.01 -> "Not producing right now."
+        src.solarFromPanels -> "Producing ${kw(s)} kW, all panels added up."
+        src.showHome -> "Producing ${kw(s)} kW. This system doesn't measure home use."
+        else -> "Producing ${kw(s)} kW."
+    }
     val h = l.homeKw ?: 0.0
     val g = l.gridKw ?: 0.0
     return when {

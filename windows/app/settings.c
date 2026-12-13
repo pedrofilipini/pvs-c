@@ -24,7 +24,7 @@
 enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP,
        ID_IMPORT, ID_IMPSTATUS, ID_BROWSE, ID_HINT = 300 };
 enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_HIST, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST, K_ADMIN };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST, K_ADMIN, K_CHECK };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -74,6 +74,11 @@ static field F[] = {
       "Adding and removing files on the dashboard (History tab, Add your history) asks for this "
       "password, so others on your network can't change your history. Empty = that is off; "
       "Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
+    /* a checkbox (K_CHECK: label = its text, value "1" / "0"), on the Dashboard tab */
+    { "show_everything", "0", "Show everything, even what my PVS doesn't measure",
+      "Without this, pvsapp leaves out what your PVS can't measure: home use and the grid when "
+      "it has no consumption meter (current clamps), the panel pages when it has no per-panel "
+      "data. Solar comes from the panels added up when the production meter reads nothing.", K_CHECK, P_DASH, 0, 0 },
     /* a checkbox in the footer, on every tab; "" = not chosen yet (asked once) */
     { "start_with_windows", "", NULL, NULL, K_START, -1, 0, 0 },
 };
@@ -489,6 +494,10 @@ static void save(void)
             snprintf(vals[i], 1024, "%s", IsDlgButtonChecked(g_w, ID_AWAY) == BST_CHECKED ? "1" : "0");
             continue;
         }
+        if (f->kind == K_CHECK) {
+            snprintf(vals[i], 1024, "%s", IsDlgButtonChecked(g_w, 1000 + i) == BST_CHECKED ? "1" : "0");
+            continue;
+        }
         if (f->kind == K_START) {     /* "" until the user chose: then asked below */
             snprintf(vals[i], 1024, "%s", g_start_touched || g_start_orig[0]
                      ? (IsDlgButtonChecked(g_w, ID_STARTUP) == BST_CHECKED ? "1" : "0") : "");
@@ -681,6 +690,14 @@ static void build(HWND w, const char *note)
             y += 32;
             add("STATIC", f->hint, 0, x0, y, 470, 52, ID_HINT + i, f->page, NULL);
             page_y[f->page] = y + 58;
+            continue;
+        }
+        if (f->kind == K_CHECK) {
+            add("BUTTON", f->label, WS_TABSTOP | BS_AUTOCHECKBOX, x0, y, 480, 24, 1000 + i, f->page, NULL);
+            CheckDlgButton(w, 1000 + i, atoi(vals[i]) ? BST_CHECKED : BST_UNCHECKED);
+            y += 28;
+            add("STATIC", f->hint, 0, x0 + 20, y, 460, 70, ID_HINT + i, f->page, NULL);
+            page_y[f->page] = y + 78;
             continue;
         }
         if (f->kind == K_BIND) {

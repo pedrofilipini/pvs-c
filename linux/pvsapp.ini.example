@@ -57,6 +57,12 @@ http_port = 8080
 # in the PVS. Set it if you believe some panels are missing from the PVS.
 expected_panels = 0
 
+# Parts your PVS can't measure are left out of the dashboard, the phone app and
+# its widgets: home use and the grid without a consumption meter (current
+# clamps), the panel pages without per-panel data. Without a working production
+# meter, solar is every panel's report added up. 1 = show every part anyway.
+show_everything = 0
+
 # Roof map shown on the dashboard (optional).
 # Rows are separated by "/", panels within a row by spaces. Each panel is the
 # last digits of its microinverter serial number; use enough digits to be

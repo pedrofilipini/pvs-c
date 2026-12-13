@@ -393,7 +393,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     <nav class="tabs" id="tabs">
       <a href="#overview" data-tab="overview">Overview</a>
       <a href="#history" data-tab="history">History</a>
-      <a href="#panels" data-tab="panels">Panels</a>
+      <a href="#panels" data-tab="panels" id="tab-panels">Panels</a>
       <a href="#system" data-tab="system">System</a>
       <a href="#faq" data-tab="faq" id="tab-faq">FAQ</a>
     </nav>
@@ -427,17 +427,17 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
         </div>
         <div id="k-pv-spark"></div>
       </div>
-      <div class="kpi"><div class="label"><span class="swatch" style="background:var(--series-2)"></span>Home using</div><div class="value" id="k-load">–</div><div class="foot" id="k-load-f">&nbsp;</div><div id="k-load-spark"></div></div>
-      <div class="kpi"><div class="label"><span class="swatch" style="background:var(--series-3)"></span><span id="k-net-l">Grid</span></div><div class="value" id="k-net">–</div><div class="foot" id="k-net-f">&nbsp;</div><div id="k-net-spark"></div></div>
-      <div class="kpi"><div class="label">Panels online</div><div class="value" id="k-panels">–</div><div class="foot" id="k-panels-f">&nbsp;</div><div class="pdots" id="k-pdots"></div></div>
-      <div class="kpi"><div class="label">Home used today</div><div class="value" id="k-home-today">–</div><div class="foot" id="k-self">&nbsp;</div></div>
-      <div class="kpi"><div class="label">Net to grid today</div><div class="value" id="k-exp-today">–</div><div class="foot">solar minus home use</div></div>
+      <div class="kpi" id="kt-load"><div class="label"><span class="swatch" style="background:var(--series-2)"></span>Home using</div><div class="value" id="k-load">–</div><div class="foot" id="k-load-f">&nbsp;</div><div id="k-load-spark"></div></div>
+      <div class="kpi" id="kt-net"><div class="label"><span class="swatch" style="background:var(--series-3)"></span><span id="k-net-l">Grid</span></div><div class="value" id="k-net">–</div><div class="foot" id="k-net-f">&nbsp;</div><div id="k-net-spark"></div></div>
+      <div class="kpi" id="kt-panels"><div class="label">Panels online</div><div class="value" id="k-panels">–</div><div class="foot" id="k-panels-f">&nbsp;</div><div class="pdots" id="k-pdots"></div></div>
+      <div class="kpi" id="kt-home-today"><div class="label">Home used today</div><div class="value" id="k-home-today">–</div><div class="foot" id="k-self">&nbsp;</div></div>
+      <div class="kpi" id="kt-exp-today"><div class="label">Net to grid today</div><div class="value" id="k-exp-today">–</div><div class="foot">solar minus home use</div></div>
       <div class="kpi"><div class="label">Lifetime production</div><div class="value" id="k-life">–</div><div class="foot" id="k-life-f">production meter</div></div>
     </div>
 
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2>Power flow</h2><p class="sub">Live readings from the PVS telemetry stream, averaged per point.</p></div>
+        <div class="t"><h2>Power flow</h2><p class="sub" id="live-sub">Live readings from the PVS telemetry stream, averaged per point.</p></div>
         <div class="ctrls"><div class="seg" id="rng-live"><button data-v="6">6 h</button><button data-v="24" aria-pressed="true">24 h</button><button data-v="72">3 d</button><button data-v="168">7 d</button><button data-v="720">30 d</button></div></div>
       </div>
       <div class="ctrls" style="margin-bottom:8px"><span class="legend" id="lg-live"></span><span class="note" id="live-note"></span></div>
@@ -638,6 +638,20 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
           <details><summary>Show as table</summary><div class="scroll"><table id="tb-energy"></table></div></details>
         </div>
       </details>
+      <details id="faq-sources">
+        <summary>Why are some parts missing, like Home using or Grid?</summary>
+        <div class="ans">
+          <p>pvsapp only shows what your PVS can actually measure. <span id="faq-sources-now"></span></p>
+          <p><b>Production and consumption meters.</b> Every PVS lists two meters, but a meter only measures when current clamps (CTs) are clipped around the wires it watches, and many systems were installed without one or both. Such a meter reports 0 kW and 0 kWh forever, and so does everything the PVS works out from it.</p>
+          <ul>
+            <li><b>No consumption meter:</b> home use and the grid can't be known, so the Home using, Grid, Home used today and Net to grid today tiles and the home and grid lines in the charts are left out (showing 0 would suggest your home uses nothing).</li>
+            <li><b>No production meter:</b> solar is worked out by adding up what every panel reports. That is just as accurate (the panels measure their own output) but updates every few minutes instead of every second, so the charts have fewer points. Energy per day, month and year also comes from the panels.</li>
+            <li><b>No per-panel data</b> (a system with one central inverter): the Panels tab and the panel map are left out.</li>
+          </ul>
+          <p>Nothing is thrown away: pvsapp keeps reading and saving both meters. If clamps are fitted later, it notices within a minute and switches back to the meters by itself. An electrician or solar installer can fit them.</p>
+          <p><b>Show everything anyway:</b> set <code>show_everything = 1</code> in <code>pvsapp.ini</code> and restart pvsapp (in the Windows app: <b>Settings → Dashboard → Show everything</b>). The phone app follows the same setting.</p>
+        </div>
+      </details>
       <details>
         <summary>Is the roof map accurate?</summary>
         <div class="ans"><p>The roof map is drawn from the roof layout you enter in the app's <b>Settings → Panels</b>: one row of panels per line, each panel given by the last digits of its microinverter serial number, and <code>-</code> for an empty spot. The arrangement (rows, and which panel sits next to which) follows that layout; the roof's orientation and angle are not drawn. A panel the PVS reports that isn't in the layout is shown under "Not placed". The panel map in the SunStrong app is a convenient source for the layout. Without a layout, the map shows the panels in serial order.</p></div>
@@ -648,7 +662,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       </details>
       <details>
         <summary>How often does the data update?</summary>
-        <div class="ans"><p>Whole-system power (solar, home, grid) streams from the PVS about once a second and this page refreshes every 3 seconds. Each microinverter only reports every 5 minutes, so per-panel values lag a little behind. Daily energy refreshes every minute.</p></div>
+        <div class="ans"><p>Whole-system power (solar, home, grid) streams from the PVS about once a second and this page refreshes every 3 seconds. Each microinverter only reports every 5 minutes, so per-panel values lag a little behind. Daily energy refreshes every minute. On a PVS whose production meter measures nothing, solar is the panels added up, so it updates every few minutes too.</p></div>
       </details>
     </div>
   </section>
@@ -1504,6 +1518,7 @@ async function loadState() {
   const err = s.collector.last_error;
   $("banner").innerHTML = !s.config.host ? `<div class="banner"><b>Looking for your PVS on the local network…</b> ${esc(err || "")} Showing stored history meanwhile.</div>`
     : !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
+  applySources();
   if (TAB === "overview") { renderKpis(); renderPanelMap(); }
   $("pan-empty").innerHTML = s.collector.updated_at && !allPanels().length
     ? `<div class="banner"><b>The PVS hasn't listed any panels.</b> Per-panel data needs microinverters that are registered on the PVS. Systems with one central (string) inverter only report total production, and a replacement PVS may need its installer to register the panels again. Solar production and the other tiles still work. If your system has no per-panel inverters, set <code>expected_panels = 0</code> in <code>pvsapp.ini</code> and restart the app.</div>` : "";
@@ -1514,9 +1529,36 @@ async function loadState() {
 }
 
 /* ---------------- overview: KPIs ---------------- */
+/* What this PVS measures (src/pvsapp_sources.inc): without a production meter solar is every panel
+   added up (s.solar), without a consumption meter there is no home use or grid, without
+   microinverters no panels. Parts that aren't measured are left out unless show_everything is set. */
+function sources() {
+  const d = { known: false, production_meter: true, consumption_meter: true, panels: true, solar: "meter", show_everything: false };
+  const s = STATE?.sources || d, all = s.show_everything;
+  return { ...s, fromPanels: s.solar === "panels", showHome: s.consumption_meter || all, showPanels: s.panels || all };
+}
+function applySources() {
+  const src = sources(), show = (id, on) => { const e = $(id); if (e) e.style.display = on ? "" : "none"; };
+  for (const id of ["kt-load", "kt-net", "kt-home-today", "kt-exp-today"]) show(id, src.showHome);
+  for (const id of ["kt-panels", "panels-card", "tab-panels"]) show(id, src.showPanels);
+  show("faq-meter", src.production_meter || src.show_everything);   /* nothing to compare without one */
+  const miss = [!src.production_meter && "the production meter measures nothing (solar is the panels added up)",
+                !src.consumption_meter && "there is no consumption meter (no home use or grid)",
+                !src.panels && "there is no per-panel data"].filter(Boolean);
+  $("faq-sources-now").textContent = !src.known ? "" : !miss.length ? "Your PVS measures everything: nothing is left out."
+    : `On your PVS ${miss.join(", and ")}${src.show_everything ? ". Show everything is on, so those parts are shown anyway." : "."}`;
+  if (!src.showPanels && TAB === "panels") location.hash = "#overview";
+  $("live-sub").textContent = src.fromPanels
+    ? "Solar is every panel's report added up (this PVS's production meter reads nothing), averaged per point."
+    : "Live readings from the PVS telemetry stream, averaged per point.";
+}
 function renderKpis() {
   const s = STATE; if (!s) return;
-  const live = s.live, cap = capacityKw();
+  const src = sources(), cap = capacityKw();
+  applySources();
+  /* no production meter: the panels added up stand in for the live stream's solar figures */
+  const live = src.fromPanels ? { ...(s.live || {}), pv_p: s.solar?.kw ?? null, pv_en: s.solar?.lifetime_kwh ?? null,
+                                  ...(src.consumption_meter ? {} : { site_load_p: null, net_p: null }) } : s.live;
   if (live) {
     $("k-pv").innerHTML = kW(live.pv_p);
     /* home use comes from the consumption meter, which many installs don't have: site_load_p is then
@@ -1526,7 +1568,8 @@ function renderKpis() {
     const pv = live.pv_p || 0;
     const hasHome = live.site_load_p != null && !(pv > 0.05 && Math.abs(live.site_load_p) < 0.01 && Math.abs(live.net_p || 0) < 0.01);
     const home = hasHome ? live.site_load_p : null;
-    $("k-pv-f").textContent = pv <= 0.01 ? "not producing right now"
+    $("k-pv-f").textContent = src.fromPanels && pv > 0.01 ? `all panels added up${s.solar?.at ? " · " + ago(s.solar.at) : ""}`
+      : pv <= 0.01 ? "not producing right now"
       : !hasHome ? "home use isn't measured on this system"
       : home < 0.05 ? "home use reads almost 0 W right now"
       : pv / home >= 100 ? "far more than the home is using"
@@ -1542,7 +1585,8 @@ function renderKpis() {
     $("k-net").innerHTML = net == null ? "–" : kW(Math.abs(net));
     $("k-net-l").textContent = net == null ? "Grid" : net < -0.005 ? "Exporting to grid" : net > 0.005 ? "Importing from grid" : "Grid";
     $("k-net-f").innerHTML = net == null ? "needs a home-use meter" : net < -0.005 ? "↗ surplus solar going out" : net > 0.005 ? "↙ home drawing from the grid" : "balanced";
-    $("k-life").innerHTML = live.pv_en >= 1000 ? fmt(live.pv_en / 1000, 2) + "<small>MWh</small>" : fmt(live.pv_en, 0) + "<small>kWh</small>";
+    $("k-life").innerHTML = live.pv_en == null ? "–" : live.pv_en >= 1000 ? fmt(live.pv_en / 1000, 2) + "<small>MWh</small>" : fmt(live.pv_en, 0) + "<small>kWh</small>";
+    $("k-life-f").textContent = src.fromPanels ? "all panels added up" : "production meter";
   }
   const ps = allPanels(), on = ps.filter(p => p.inv).length, exp = Math.max(s.config.expected_panels, ps.length);
   $("k-panels").innerHTML = `${on}<small>of ${exp}</small>`;
@@ -1550,12 +1594,15 @@ function renderKpis() {
   $("k-pdots").innerHTML = ps.map(p => `<i class="${p.inv ? "" : "off"}" title="${esc(p.sn)}"></i>`).join("") + Array(Math.max(0, exp - ps.length)).fill('<i class="off"></i>').join("");
   // sparks + today stats from 24 h of live data
   const rows = LIVE24?.rows || [], sgap = (LIVE24?.bucket || 300) * 6;
+  /* no production meter: solar from the panels' reports (fewer, coarser points) */
+  const srows = LIVE24?.solar_rows ? LIVE24.solar_rows.map(r => [r[0], r[1], null, null]) : rows;
+  const ssgap = LIVE24?.solar_rows ? LIVE24.solar_bucket * 3 : sgap;
   /* no home readings at all (no consumption meter): no home or grid line either, not a flat 0 */
-  const metered = rows.some(r => r[3] != null && Math.abs(r[3]) >= 0.01);
-  $("k-pv-spark").innerHTML = spark(rows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60, gap: sgap });
+  const metered = src.consumption_meter && rows.some(r => r[3] != null && Math.abs(r[3]) >= 0.01);
+  $("k-pv-spark").innerHTML = spark(srows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60, gap: ssgap });
   $("k-load-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[3]]) : [], { color: css("--series-2"), gap: sgap });
   $("k-net-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[2]]) : [], { color: css("--series-3"), area: false, zero: true, gap: sgap });
-  const m0 = midnight(), today = rows.filter(r => r[0] >= m0 && r[1] != null);
+  const m0 = midnight(), today = srows.filter(r => r[0] >= m0 && r[1] != null);
   if (today.length) { const pk = today.reduce((a, b) => b[1] > a[1] ? b : a); $("k-peak").innerHTML = `${fmt(pk[1], 2)} kW <span style="font-size:12px;color:var(--text-muted);font-weight:500">at ${hm(pk[0])}</span>`; }
   const mt = (DAILY?.meter || []).find(r => r[0] === todayKey());
   if (mt) {
@@ -1583,14 +1630,16 @@ function renderLive() {
   const pv = [], net = [], load = [];
   for (const [t, a, b, c] of d.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
   /* without a consumption meter there are no home readings and the grid reads a flat 0: draw neither */
-  const metered = load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
-  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.bucket * 6, area: true }];
+  const src = sources(), metered = src.consumption_meter && load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
+  /* without a production meter solar comes from the panels' own reports (src/pvsapp_sources.inc) */
+  const sol = d.solar_rows ? d.solar_rows.map(r => [r[0], r[1]]) : pv;
+  const ser = [{ name: d.solar_rows ? "Solar (panels added up)" : "Solar", color: css("--series-1"), points: sol, gap: d.solar_rows ? d.solar_bucket * 3 : d.bucket * 6, area: true }];
   if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap: d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 });
   $("lg-live").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("")
-    + (metered || !d.rows.length ? "" : `<span class="muted">No home or grid readings in this window (no home-use meter)</span>`);
+    + (metered || !d.rows.length || !src.showHome ? "" : `<span class="muted">No home or grid readings in this window (no home-use meter)</span>`);
   lineChart($("ch-live"), { series: ser, zeroLine: true, xDomain: [d.start, d.end] });
   const note = $("live-note");
-  if (d.rows.length < 30 && d.prev_latest) note.innerHTML = `${d.rows.length ? "Little" : "No"} data in this window. Earlier history ends ${dt(d.prev_latest)}. <button class="link" id="jump">Show that period</button>`;
+  if (d.rows.length < 30 && d.prev_latest && !d.solar_rows?.length) note.innerHTML = `${d.rows.length ? "Little" : "No"} data in this window. Earlier history ends ${dt(d.prev_latest)}. <button class="link" id="jump">Show that period</button>`;
   else note.innerHTML = liveEnd ? `Showing period ending ${dt(liveEnd)}. <button class="link" id="nowbtn">Back to now</button>` : "";
   $("jump") && ($("jump").onclick = () => { liveEnd = d.prev_latest + 60; loadLive(); });
   $("nowbtn") && ($("nowbtn").onclick = () => { liveEnd = null; loadLive(); });

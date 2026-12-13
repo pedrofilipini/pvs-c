@@ -141,7 +141,8 @@ static int state(void)
 static void refresh(void)
 {
     memset(&g_s, 0, sizeof g_s);
-    g_s.solar_kw = g_s.home_kw = g_s.grid_kw = g_s.solar_today_kwh = NAN;
+    g_s.solar_kw = g_s.home_kw = g_s.grid_kw = g_s.solar_today_kwh = g_s.lifetime_kwh = NAN;
+    g_s.show_home = g_s.show_panels = 1;
     if (g_o.get_snapshot) g_o.get_snapshot(&g_s);
     DWORD now = GetTickCount();
     if (g_s.live) { g_ever_live = 1; g_not_live_since = 0; }
@@ -318,8 +319,12 @@ static void paint(HDC dc, int W, int H)
         else if (st == ST_OFFLINE) {
             snprintf(b2, sizeof b2, "Can\xe2\x80\x99t reach your PVS at %s. Retrying every minute.", g_s.host);
             detail = g_s.problem[0] ? g_s.problem : "Check that the PVS is powered and on your network, or its address in Settings.";
-        } else if (!known(g_s.solar_kw) || !known(g_s.home_kw))
-            snprintf(b2, sizeof b2, "Receiving live data from your PVS.");
+        } else if (!known(g_s.solar_kw) || !known(g_s.home_kw)) {
+            /* no consumption meter (or no production meter: solar is the panels added up) */
+            if (known(g_s.solar_kw) && g_s.solar_kw < 0.05) snprintf(b2, sizeof b2, "No solar production right now.");
+            else if (g_s.from_panels) snprintf(b2, sizeof b2, "Your panels are producing power (each panel's report added up).");
+            else snprintf(b2, sizeof b2, "Receiving live data from your PVS.");
+        }
         else if (g_s.solar_kw < 0.05)
             snprintf(b2, sizeof b2, "No solar production right now. Your home is running on grid power.");
         else if (known(g_s.grid_kw) && g_s.grid_kw < -0.05)
@@ -332,45 +337,72 @@ static void paint(HDC dc, int W, int H)
     text(dc, g_f_label, t_main, hx, hy + S(104), hw, S(20), sentence, DT_SINGLELINE | DT_END_ELLIPSIS);
     if (detail) text(dc, g_f_small, t_soft, hx, hy + S(124), hw, S(18), detail, DT_SINGLELINE | DT_END_ELLIPSIS);
 
-    /* four tiles */
+    /* the tiles, two per row: Produced today, then Home and Grid where the PVS measures
+     * them (else Lifetime production), then Panels where the PVS has per-panel data. An odd
+     * last tile takes the whole row. src/pvsapp_sources.inc decides what is measured. */
+    typedef struct { const char *label, *sub; char value[64]; COLORREF color, accent, tint; wchar_t glyph; } tile_t;
+    tile_t T[4];
+    int nt = 0;
     int gy = hy + hh + S(14), gap = S(14), tw = (W - 2 * PAD - gap) / 2, th = S(100);
-    int lx = PAD, rx = PAD + tw + gap;
     int have = st == ST_LIVE;
-    if (have && known(g_s.solar_today_kwh)) snprintf(b1, sizeof b1, "%.1f kWh", g_s.solar_today_kwh);
-    else snprintf(b1, sizeof b1, "\xe2\x80\x94");
-    tile(dc, lx, gy, tw, th, "Produced today", b1, C_TEXT, "Since midnight",
-         0xE706, RGB(222, 120, 0), RGB(255, 240, 210));                          /* sun, amber */
+    static char psub_buf[128];
+    tile_t *t = &T[nt++];
+    if (have && known(g_s.solar_today_kwh)) snprintf(t->value, sizeof t->value, "%.1f kWh", g_s.solar_today_kwh);
+    else snprintf(t->value, sizeof t->value, "\xe2\x80\x94");
+    t->label = "Produced today"; t->sub = g_s.from_panels ? "Since midnight, from the panels" : "Since midnight";
+    t->color = C_TEXT; t->glyph = 0xE706; t->accent = RGB(222, 120, 0); t->tint = RGB(255, 240, 210);   /* sun, amber */
 
-    if (have) fmt_kw(b1, sizeof b1, g_s.home_kw); else snprintf(b1, sizeof b1, "\xe2\x80\x94");
-    tile(dc, rx, gy, tw, th, "Home is using", b1, C_TEXT, "Right now",
-         0xE80F, RGB(37, 99, 235), RGB(224, 233, 255));                          /* home, blue */
+    if (g_s.show_home) {
+        t = &T[nt++];
+        if (have) fmt_kw(t->value, sizeof t->value, g_s.home_kw); else snprintf(t->value, sizeof t->value, "\xe2\x80\x94");
+        t->label = "Home is using"; t->sub = "Right now"; t->color = C_TEXT;
+        t->glyph = 0xE80F; t->accent = RGB(37, 99, 235); t->tint = RGB(224, 233, 255);                 /* home, blue */
 
-    const char *gsub = "Right now";
-    COLORREF gc = C_TEXT, ga = RGB(124, 58, 237), gt = RGB(238, 231, 255);       /* violet: buying */
-    if (have && known(g_s.grid_kw)) {
-        if (g_s.grid_kw < -0.005) {
-            snprintf(b1, sizeof b1, "Sending %.2f kW", -g_s.grid_kw);
-            gc = ga = C_GOOD; gt = RGB(220, 246, 228); gsub = "Extra solar going to the grid";
-        } else if (g_s.grid_kw > 0.005) { snprintf(b1, sizeof b1, "Buying %.2f kW", g_s.grid_kw); gc = ga; gsub = "Power coming from the grid"; }
-        else snprintf(b1, sizeof b1, "Balanced");
-    } else snprintf(b1, sizeof b1, "\xe2\x80\x94");
-    tile(dc, lx, gy + th + gap, tw, th, "Grid", b1, gc, gsub, 0xE945, ga, gt);   /* lightning */
+        t = &T[nt++];
+        t->label = "Grid"; t->sub = "Right now"; t->color = C_TEXT;
+        t->accent = RGB(124, 58, 237); t->tint = RGB(238, 231, 255); t->glyph = 0xE945;               /* lightning, violet: buying */
+        if (have && known(g_s.grid_kw)) {
+            if (g_s.grid_kw < -0.005) {
+                snprintf(t->value, sizeof t->value, "Sending %.2f kW", -g_s.grid_kw);
+                t->color = t->accent = C_GOOD; t->tint = RGB(220, 246, 228); t->sub = "Extra solar going to the grid";
+            } else if (g_s.grid_kw > 0.005) {
+                snprintf(t->value, sizeof t->value, "Buying %.2f kW", g_s.grid_kw);
+                t->color = t->accent; t->sub = "Power coming from the grid";
+            } else snprintf(t->value, sizeof t->value, "Balanced");
+        } else snprintf(t->value, sizeof t->value, "\xe2\x80\x94");
+    } else {
+        t = &T[nt++];
+        if (known(g_s.lifetime_kwh) && g_s.lifetime_kwh >= 1000) snprintf(t->value, sizeof t->value, "%.2f MWh", g_s.lifetime_kwh / 1000);
+        else if (known(g_s.lifetime_kwh)) snprintf(t->value, sizeof t->value, "%.0f kWh", g_s.lifetime_kwh);
+        else snprintf(t->value, sizeof t->value, "\xe2\x80\x94");
+        t->label = "Lifetime production"; t->sub = g_s.from_panels ? "All panels added up" : "Production meter";
+        t->color = C_TEXT; t->glyph = 0xE9D2; t->accent = RGB(22, 163, 74); t->tint = RGB(220, 246, 228);   /* chart, green */
+    }
 
-    gsub = NULL;
-    gc = C_TEXT;
-    if (g_s.configured && g_ever_live && (g_s.panels_reporting || g_s.panels_total)) {
-        if (g_s.panels_total) {
-            snprintf(b1, sizeof b1, "%d of %d", g_s.panels_reporting, g_s.panels_total);
-            if (g_s.panels_reporting < g_s.panels_total) {
-                snprintf(b2, sizeof b2, "%d not reporting: see the dashboard", g_s.panels_total - g_s.panels_reporting);
-                gsub = b2;
-                gc = C_WARN;
-            } else gsub = "All panels are reporting";
-        } else snprintf(b1, sizeof b1, "%d", g_s.panels_reporting);
-    } else snprintf(b1, sizeof b1, "\xe2\x80\x94");
-    tile(dc, rx, gy + th + gap, tw, th, "Panels reporting", b1, gc, gsub,
-         0xE80A, gc == C_WARN ? C_WARN : RGB(13, 148, 136),
-         gc == C_WARN ? RGB(255, 240, 210) : RGB(212, 245, 240));                /* grid of panels, teal */
+    if (g_s.show_panels) {
+        t = &T[nt++];
+        t->sub = NULL;
+        t->color = C_TEXT;
+        if (g_s.configured && g_ever_live && (g_s.panels_reporting || g_s.panels_total)) {
+            if (g_s.panels_total) {
+                snprintf(t->value, sizeof t->value, "%d of %d", g_s.panels_reporting, g_s.panels_total);
+                if (g_s.panels_reporting < g_s.panels_total) {
+                    snprintf(psub_buf, sizeof psub_buf, "%d not reporting: see the dashboard", g_s.panels_total - g_s.panels_reporting);
+                    t->sub = psub_buf;
+                    t->color = C_WARN;
+                } else t->sub = "All panels are reporting";
+            } else snprintf(t->value, sizeof t->value, "%d", g_s.panels_reporting);
+        } else snprintf(t->value, sizeof t->value, "\xe2\x80\x94");
+        t->label = "Panels reporting"; t->glyph = 0xE80A;                                              /* grid of panels, teal */
+        t->accent = t->color == C_WARN ? C_WARN : RGB(13, 148, 136);
+        t->tint = t->color == C_WARN ? RGB(255, 240, 210) : RGB(212, 245, 240);
+    }
+    for (int i = 0; i < nt; i++) {
+        int row = i / 2, col = i % 2;
+        int wide = i == nt - 1 && col == 0;           /* odd one out: the whole row */
+        tile(dc, PAD + col * (tw + gap), gy + row * (th + gap), wide ? 2 * tw + gap : tw, th,
+             T[i].label, T[i].value, T[i].color, T[i].sub, T[i].glyph, T[i].accent, T[i].tint);
+    }
 }
 
 static void draw_button(const DRAWITEMSTRUCT *d)

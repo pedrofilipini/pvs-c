@@ -124,6 +124,8 @@ static m_energy m_window_energy(int64_t t0, int64_t *from)
  * midnight), so they line up with the clock in any time zone */
 static void m_curve(sb *b, int64_t t0, int64_t t1)
 {
+    /* no production meter: solar from the panels' reports, home unknown (pvsapp_sources.inc) */
+    if (sources_get().solar_from_panels) { sources_solar_rows(b, t0, 600, t0, t1, 1); return; }
     int64_t ip[3] = { 600, t0, t1 };
     q_rows(b, "SELECT ?2 + ((pvs_timestamp - ?2) / ?1) * ?1 AS t, round(avg(pv_p), 3), round(avg(site_load_p), 3)"
               " FROM live_data WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t",
@@ -176,6 +178,10 @@ static void api_mobile_summary(sb *b)
     pvs_live_data_t ld;
     int have_ld = g_ws && pvs_ws_live_data(g_ws, &ld);
     const char *ws = g_ws ? pvs_conn_state_str(pvs_ws_state(g_ws)) : "disconnected";
+    /* what this PVS measures (pvsapp_sources.inc): without a production meter solar is the
+     * panels added up, without a consumption meter home and grid are unknown (null) */
+    app_sources src = sources_get();
+    src_solar sol = sources_solar(&src, &ld, have_ld);
 
     static m_panel P[128];
     size_t np = 0;
@@ -184,6 +190,7 @@ static void api_mobile_summary(sb *b)
     char polled_at[40], last_error[512];
     APP_LOCK(&g_state_lock);
     have_poll = S.have;
+    int64_t polled = S.have ? S.polled_at : 0;
     snprintf(polled_at, sizeof polled_at, "%s", S.have ? S.updated_at : "");
     snprintf(last_error, sizeof last_error, "%s", S.last_error);
     for (size_t i = 0; i < S.n_reg && np < 128; i++) {
@@ -254,10 +261,25 @@ static void api_mobile_summary(sb *b)
     m_energy year = m_energy_row("energy_yearly", "year", kyear);
     int64_t from24 = 0;
     m_energy last24 = m_window_energy(now - 86400, &from24);
+    if (!src.consumption_meter) {        /* the PVS counts 0 kWh then: unknown, not "used nothing" */
+        m_energy *es[4] = { &today, &yday, &month, &year };
+        for (int i = 0; i < 4; i++) es[i]->home = es[i]->grid = PVS_NONE;
+        last24.home = last24.grid = PVS_NONE;
+    }
+    if (src.solar_from_panels) {
+        double pan = sources_panels_energy_since(now - 86400, &from24);
+        last24.ok = !PVS_IS_NONE(pan);
+        last24.solar = pan;
+        if (!src.consumption_meter) last24.home = last24.grid = PVS_NONE;
+    }
 
     /* ---- status ---- */
     int64_t live_at = have_ld && ld.has_time ? (int64_t)ld.time : 0;
     int live_fresh = live_at && now - live_at <= M_STALE_S;
+    if (src.solar_from_panels) {     /* no live stream needed: the polls carry the panels */
+        live_at = polled;
+        live_fresh = polled && now - polled <= M_STALE_S + 3L * CFG.poll_interval;
+    }
     const char *state = live_fresh ? "ok" : !strcmp(ws, "connecting") && !have_poll ? "connecting" : "offline";
 
     sb_printf(b, "{\"api\":%d,\"now\":%lld,\"utc_offset_s\":%lld,", MOBILE_API_VERSION, (long long)now,
@@ -271,15 +293,19 @@ static void api_mobile_summary(sb *b)
     sb_puts(b, "},");
 
     /* ---- right now (grid: positive = buying, negative = sending out) ---- */
+    sources_json(b, &src, &sol);
     sb_puts(b, "\"live\":");
-    if (have_ld) {
+    if (have_ld || src.solar_from_panels) {
+        int metered = have_ld && src.consumption_meter;
         sb_puts(b, "{");
-        j_kv_n(b, "solar_kw", ld.pv_p, 1); j_kv_n(b, "home_kw", ld.site_load_p, 1); j_kv_n(b, "grid_kw", ld.net_p, 1);
-        j_kv_n(b, "battery_kw", ld.ess_p, 1); j_kv_n(b, "battery_soc", ld.soc, 0);
+        j_kv_n(b, "solar_kw", sol.kw, 1);
+        j_kv_n(b, "home_kw", metered ? ld.site_load_p : PVS_NONE, 1);
+        j_kv_n(b, "grid_kw", metered ? ld.net_p : PVS_NONE, 1);
+        j_kv_n(b, "battery_kw", have_ld ? ld.ess_p : PVS_NONE, 1); j_kv_n(b, "battery_soc", have_ld ? ld.soc : PVS_NONE, 0);
         sb_puts(b, "},");
     } else sb_puts(b, "null,");
     j_kv_n(b, "capacity_kw", expected * watts / 1000.0, 1);
-    j_kv_n(b, "lifetime_solar_kwh", have_ld ? ld.pv_en : PVS_NONE, 1);
+    j_kv_n(b, "lifetime_solar_kwh", sol.lifetime_kwh, 1);
 
     /* ---- energy ---- */
     m_energy_json(b, "today", "date", kday, today, 1);
@@ -295,7 +321,7 @@ static void api_mobile_summary(sb *b)
     }
     /* the same rule as the silent panels: the sun is up while panels report (or solar produces) */
     int daylight = (newest && now - newest <= M_DAYLIGHT_S) ||
-                   (live_fresh && !PVS_IS_NONE(ld.pv_p) && ld.pv_p >= M_DAYLIGHT_KW);
+                   (live_fresh && !PVS_IS_NONE(sol.kw) && sol.kw >= M_DAYLIGHT_KW);
     sb_printf(b, "\"daylight\":%s,", daylight ? "true" : "false");
 
     /* ---- today's and yesterday's curves ---- */
@@ -355,7 +381,7 @@ static void api_mobile_summary(sb *b)
         else if (o < sizeof d - 2) snprintf(d + o, sizeof d - o, ".");
         m_alert(b, &na, "warning", "panels_silent", t, d);
     }
-    if (live_fresh && !PVS_IS_NONE(ld.pv_p) && ld.pv_p < M_NO_SUN_KW) {
+    if (live_fresh && have_ld && !src.solar_from_panels && !PVS_IS_NONE(ld.pv_p) && ld.pv_p < M_NO_SUN_KW) {
         /* only when yesterday was clearly producing at this time of day (not at night) */
         double y = m_live_avg("pv_p", now - 86400 - 900, now - 86400 + 900);
         if (!PVS_IS_NONE(y) && y >= M_SHOULD_SUN_KW) {

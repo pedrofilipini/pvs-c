@@ -22,6 +22,23 @@ data class Panel(
     val kw: Double?, val todayKwh: Double?, val lastReport: Long?,
 )
 
+/**
+ * What the PVS measures (pvsapp's "sources", src/pvsapp_sources.inc). A meter without current
+ * clamps reads 0 forever: without a production meter pvsapp adds up the panels for solar, without
+ * a consumption meter home use and the grid are unknown, a central inverter has no panels.
+ * [showEverything] (show_everything in pvsapp.ini) shows every part anyway. An older pvsapp
+ * doesn't send it: then everything counts as measured, as before.
+ */
+data class Sources(
+    val consumptionMeter: Boolean = true,
+    val panels: Boolean = true,
+    val solarFromPanels: Boolean = false,
+    val showEverything: Boolean = false,
+) {
+    val showHome: Boolean get() = consumptionMeter || showEverything
+    val showPanels: Boolean get() = panels || showEverything
+}
+
 /** level: "critical", "warning" or "info". */
 data class Alert(val level: String, val code: String, val title: String, val detail: String)
 
@@ -53,6 +70,7 @@ data class Summary(
     val layout: String,
     val panels: List<Panel>,
     val alerts: List<Alert>,
+    val sources: Sources = Sources(),
 )
 
 /** One bar of the history: a day ("2026-12-05"), month ("2026-12") or year ("2026"). */
@@ -115,6 +133,14 @@ fun parseSummary(text: String): Summary {
         alerts = List(al.length()) { i ->
             al.getJSONObject(i).let { Alert(it.optString("level"), it.optString("code"), it.optString("title"), it.optString("detail")) }
         },
+        sources = o.optJSONObject("sources")?.let {
+            Sources(
+                consumptionMeter = it.optBoolean("consumption_meter", true),
+                panels = it.optBoolean("panels", true),
+                solarFromPanels = it.optString("solar") == "panels",
+                showEverything = it.optBoolean("show_everything", false),
+            )
+        } ?: Sources(),
     )
 }
 

@@ -209,7 +209,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
         },
         bottomBar = {
             NavigationBar {
-                Tab.entries.forEach { t ->
+                // no per-panel data (a central inverter): no Panels tab (Sources)
+                Tab.entries.filter { it != Tab.Panels || s.sources.showPanels }.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t; if (t == Tab.History) vm.loadHistory() },
@@ -230,7 +231,7 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
             when (tab) {
                 Tab.Now -> NowScreen(s, inner, onPanels = { tab = Tab.Panels })
                 Tab.History -> HistoryScreen(vm.history, vm.historyProblem, inner, onOpenDay = { vm.openDay(it) })
-                Tab.Panels -> PanelsScreen(s, inner)
+                Tab.Panels -> if (s.sources.showPanels) PanelsScreen(s, inner) else NowScreen(s, inner, onPanels = {})
             }
         }
     }

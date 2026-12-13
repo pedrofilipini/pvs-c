@@ -282,7 +282,11 @@ internal fun CurveContent(d: WidgetData) {
         // bottom: home use in the blue of its line, so it also explains the chart; time and ⟳
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (!homeMeasured(l)) "" else "Home ${kw(l?.homeKw)} kW",
+                when {
+                    homeMeasured(l) && s?.sources?.showHome != false -> "Home ${kw(l?.homeKw)} kW"
+                    s?.sources?.solarFromPanels == true -> "All panels added up"
+                    else -> ""
+                },
                 style = TextStyle(color = col.home, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
@@ -362,7 +366,8 @@ private fun curveBitmap(ctx: Context, s: Summary, w: Dp, h: Dp, mode: ThemeMode)
  * is down when no panel has reported for an hour (and solar isn't producing). An older pvsapp
  * doesn't send it, and then the widgets stay as in the day. */
 
-internal fun isNight(s: Summary?): Boolean = s?.daylight == false
+internal fun isNight(s: Summary?): Boolean = s?.daylight == false && s.sources.showHome
+/* (a PVS that doesn't measure home use has nothing to show at night but solar: it keeps the day layout) */
 
 /** Home power now: big number in the home's blue, small unit, and the attention dot. */
 @Composable

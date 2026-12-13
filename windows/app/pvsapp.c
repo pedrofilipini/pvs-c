@@ -64,10 +64,11 @@ typedef struct {
     char remote_address[128];
     char start_with_windows[8]; /* "1" / "0", "" = not chosen yet (settings.c) */
     char admin_password[128];  /* changes to the history from the dashboard need it; empty = they are off */
+    int  show_everything;      /* 1 = show every part even when the PVS doesn't measure it (src/pvsapp_sources.inc) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0 };
 
 static char *trim(char *s)
 {
@@ -102,7 +103,7 @@ static int load_config(const char *path)
 #define I(name) if (!_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
         S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(history_dir) S(admin_password) S(remote_address) S(start_with_windows)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
-        I(remote_access) I(remote_port) I(remote_upnp)
+        I(remote_access) I(remote_port) I(remote_upnp) I(show_everything)
 #undef S
 #undef I
     }
@@ -212,6 +213,7 @@ static CRITICAL_SECTION g_dbw_lock, g_dbr_lock, g_state_lock;
 typedef struct {
     int     have;
     char    updated_at[40];
+    int64_t polled_at;      /* time() of the newest poll */
     int     features;
     pvs_gateway_t gateway;
     pvs_inverter_t inverters[64]; int inv_index[64]; size_t n_inverters;
@@ -555,6 +557,7 @@ static void store_poll(const pvs_data_t *d)
     /* snapshot for the API */
     EnterCriticalSection(&g_state_lock);
     S.have = 1;
+    S.polled_at = (int64_t)time(NULL);
     snprintf(S.updated_at, sizeof S.updated_at, "%s", received);
     S.features = pvs_supported_features(g_pvs);
     if (d->has_gateway) S.gateway = d->gateway;
@@ -1021,6 +1024,10 @@ static DWORD WINAPI compact_thread(LPVOID u)
 /* stored energy totals per day, month and year                       */
 /* ------------------------------------------------------------------ */
 enum { R_DAY, R_MONTH, R_YEAR };
+/* defined in src/pvsapp_panels.inc and src/pvsapp_sources.inc, included further down */
+static int panel_rollup_range(int64_t from, int64_t to);
+static double sources_panel_kwh(int64_t t0, int64_t t1);
+static int64_t sources_first_panel_report(void);
 static const char *ROLL_TABLE[3] = { "energy_daily", "energy_monthly", "energy_yearly" };
 static const char *ROLL_KEY[3] = { "day", "month", "year" };
 static const char *ROLL_FMT[3] = { "%Y-%m-%d", "%Y-%m", "%Y" };
@@ -1064,7 +1071,8 @@ static void rollup_period(int unit, int64_t t0, int64_t t1, const char *now_iso)
     int64_t ts[2];
     double pv[2], ld[2];
     int qs[2][2] = { { 0, 1 }, { 2, 2 } };            /* tried in order for the baseline and the end */
-    for (int k = 0; k < 2; k++) {
+    int have_live = 1;
+    for (int k = 0; k < 2 && have_live; k++) {
       int ok = 0;
       for (int a = 0; a < 2 && !ok; a++) {
         int qi = qs[k][a];
@@ -1081,10 +1089,22 @@ static void rollup_period(int unit, int64_t t0, int64_t t1, const char *now_iso)
         }
         SQ.finalize(st);
       }
-      if (!ok) return;                           /* no readings in this period */
+      if (!ok) have_live = 0;                    /* no readings in this period */
     }
-    double solar = pv[1] - pv[0];
-    double home = PVS_IS_NONE(ld[0]) || PVS_IS_NONE(ld[1]) ? PVS_NONE : ld[1] - ld[0];
+    double solar = have_live ? pv[1] - pv[0] : PVS_NONE;
+    double home = !have_live || PVS_IS_NONE(ld[0]) || PVS_IS_NONE(ld[1]) ? PVS_NONE : ld[1] - ld[0];
+    /* no production meter (src/pvsapp_sources.inc): what the panels' own counters made instead */
+    double pan = sources_panel_kwh(t0, t1);
+    if (!PVS_IS_NONE(pan) && pan >= 0.01 && (PVS_IS_NONE(solar) || solar < 0.01)) {
+        solar = pan;
+        if (!PVS_IS_NONE(home) && fabs(home) < 0.01) home = PVS_NONE;   /* no consumption meter either */
+        {                                        /* the period the panels cover: all of it so far */
+            int64_t now = (int64_t)time(NULL);
+            ts[0] = t0;
+            ts[1] = now < t1 ? now : t1 - 1;
+        }
+    }
+    if (PVS_IS_NONE(solar)) return;              /* nothing measured in this period */
     double grid = PVS_IS_NONE(home) ? PVS_NONE : home - solar;
     char key[16], sql[512];
     time_t tt = (time_t)t0;
@@ -1128,7 +1148,8 @@ static int rollup_range(int64_t from, int64_t to)
 }
 
 /* today, this month and this year: called before the dashboard reads the tables */
-static void rollup_now(void) { int64_t t = time(NULL); rollup_range(t, t + 1); }
+/* (each panel's day first: without a production meter solar comes from it) */
+static void rollup_now(void) { int64_t t = time(NULL); panel_rollup_range(t, t + 1); rollup_range(t, t + 1); }
 
 /* code shared by the Windows, Linux and macOS versions (src/pvsapp_panels.inc, src/pvsapp_mobile.inc) */
 #define APP_LOCK(m) EnterCriticalSection(m)
@@ -1146,6 +1167,7 @@ static void rollup_now(void) { int64_t t = time(NULL); rollup_range(t, t + 1); }
 #define sqlite3_errmsg(...) SQ.errmsg(__VA_ARGS__)
 #define sqlite3_changes(...) SQ.changes(__VA_ARGS__)
 #include "pvsapp_panels.inc"
+#include "pvsapp_sources.inc"
 
 static DWORD WINAPI energy_thread(LPVOID u)
 {
@@ -1160,17 +1182,20 @@ static DWORD WINAPI energy_thread(LPVOID u)
         SQ.finalize(st);
     }
     LeaveCriticalSection(&g_dbw_lock);
+    /* panels first: a system without a production meter takes its solar totals from them
+     * (src/pvsapp_sources.inc), and may have no live data at all */
+    panel_daily_start();
+    if (!first) first = sources_first_panel_report();
     if (first) {
         int n = rollup_range(first, time(NULL) + 1);
         LOG_INFO("Energy totals: %d day/month/year period(s) stored (energy_daily, energy_monthly, energy_yearly)", n);
     }
-    panel_daily_start();
     for (;;) {
         Sleep(5 * 60 * 1000);
         /* yesterday and today, with their months and years (finishes a period after midnight) */
         int64_t t = time(NULL);
-        rollup_range(t - 86400, t + 1);
         panel_rollup_range(t - 86400, t + 1);
+        rollup_range(t - 86400, t + 1);
     }
     return 0;
 }
@@ -1251,8 +1276,32 @@ static void app_snapshot(tray_snapshot *s)
     snprintf(s->host, sizeof s->host, "%s", CFG.host);
     if (!s->configured) return;
     pvs_live_data_t ld;
-    s->live = g_ws && pvs_ws_is_connected(g_ws) && pvs_ws_live_data(g_ws, &ld) && !PVS_IS_NONE(ld.pv_p);
-    if (s->live) {
+    int have_ld = g_ws && pvs_ws_is_connected(g_ws) && pvs_ws_live_data(g_ws, &ld);
+    app_sources src = sources_get();
+    s->show_home = src.consumption_meter || CFG.show_everything;
+    s->show_panels = src.panels || CFG.show_everything;
+    s->from_panels = src.solar_from_panels;
+    src_solar sol = sources_solar(&src, &ld, have_ld);
+    s->lifetime_kwh = sol.lifetime_kwh;
+    if (src.solar_from_panels) {
+        /* no production meter: the panels added up, as fresh as the last poll */
+        EnterCriticalSection(&g_state_lock);
+        int64_t polled = S.have ? S.polled_at : 0;
+        LeaveCriticalSection(&g_state_lock);
+        s->live = polled && time(NULL) - polled < 3L * CFG.poll_interval + 60;
+        s->solar_kw = sol.kw;
+        if (have_ld && src.consumption_meter) {
+            if (!PVS_IS_NONE(ld.site_load_p)) s->home_kw = ld.site_load_p;
+            if (!PVS_IS_NONE(ld.net_p)) s->grid_kw = ld.net_p;
+        }
+        static int64_t at;                           /* today's energy: once a minute is plenty */
+        static double today = PVS_NONE;
+        if (time(NULL) - at >= 60) {
+            at = time(NULL);
+            today = sources_panels_energy_since(local_midnight(), NULL);
+        }
+        s->solar_today_kwh = today;
+    } else if ((s->live = have_ld && !PVS_IS_NONE(ld.pv_p))) {
         s->solar_kw = ld.pv_p;
         if (!PVS_IS_NONE(ld.site_load_p)) s->home_kw = ld.site_load_p;
         if (!PVS_IS_NONE(ld.net_p)) s->grid_kw = ld.net_p;
@@ -1387,9 +1436,12 @@ static void api_state(sb *b)
 {
     pvs_live_data_t ld;
     int have_ld = g_ws && pvs_ws_live_data(g_ws, &ld);
+    app_sources src = sources_get();
+    src_solar sol = sources_solar(&src, &ld, have_ld);
     EnterCriticalSection(&g_state_lock);
     sb_puts(b, "{");
     sb_printf(b, "\"now\":%lld,", (long long)time(NULL));
+    sources_json(b, &src, &sol);
     sb_puts(b, "\"config\":{"); j_kv_s(b, "host", CFG.host, 1); j_kv_s(b, "panel_layout", CFG.panel_layout, 1);
     sb_printf(b, "\"expected_panels\":%d,\"poll_interval\":%d},", CFG.expected_panels, CFG.poll_interval);
     sb_puts(b, "\"pvs\":{"); j_kv_s(b, "serial", S.serial, 1); j_kv_s(b, "ssid", S.ssid, 1); j_kv_s(b, "lmac", S.lmac, 1);
@@ -1542,6 +1594,13 @@ static void api_history_live(const http_req *r, sb *b)
     sb_puts(b, "\"columns\":[\"t\",\"pv_kw\",\"net_kw\",\"load_kw\"],\"rows\":");
     q_rows(b, "SELECT (pvs_timestamp/?1)*?1 AS t, avg(pv_p), avg(net_p), avg(site_load_p) FROM live_data"
               " WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t", NULL, 0, ip, 3);
+    /* no production meter: solar from the panels' own reports (src/pvsapp_sources.inc), in
+     * buckets of at least 15 minutes, as each panel reports every few minutes */
+    if (sources_get().solar_from_panels) {
+        int64_t pb = bucket < 900 ? 900 : bucket;
+        sb_printf(b, ",\"solar_from\":\"panels\",\"solar_bucket\":%lld,\"solar_rows\":", (long long)pb);
+        sources_solar_rows(b, 0, pb, s, e, 0);
+    }
     sb_puts(b, "}");
 }
 

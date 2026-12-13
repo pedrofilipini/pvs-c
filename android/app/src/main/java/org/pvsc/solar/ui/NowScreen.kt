@@ -50,9 +50,10 @@ fun NowScreen(s: Summary, contentPadding: PaddingValues, onPanels: () -> Unit) {
     ) {
         items(s.alerts.size) { AlertCard(s.alerts[it]) }
         item { HeroCard(s) }
-        item { FlowRow(s) }
+        // what this PVS can't measure is left out (Sources): home and grid, the panels
+        if (s.sources.showHome) item { FlowRow(s) }
         item { TodayCard(s) }
-        item { PanelsCard(s, onPanels) }
+        if (s.sources.showPanels) item { PanelsCard(s, onPanels) }
         item { TotalsCard(s) }
     }
 }
@@ -101,7 +102,7 @@ private fun HeroCard(s: Summary) {
                 Text("${pct(frac)} of your system's ${kw(cap)} kW", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
             }
             Spacer(Modifier.height(12.dp))
-            Text(headline(s.live), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(headline(s.live, s.sources), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
@@ -167,8 +168,8 @@ private fun TodayCard(s: Summary) {
                         Text("than yesterday by now", style = note, color = muted)
                     }
                 }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                if (s.sources.showHome) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (s.sources.showHome) Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text("Home used", style = MaterialTheme.typography.labelMedium, color = muted)
                     val home = homeKwhMeasured(s.today?.solarKwh, s.today?.homeKwh)
                     Text(kwh(home), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -192,7 +193,7 @@ private fun TodayCard(s: Summary) {
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Legend("Solar", Pal.solar)
-                Legend("Home", Pal.home)
+                if (s.sources.showHome) Legend("Home", Pal.home)
                 Legend("Solar yesterday", Pal.solar.copy(alpha = 0.55f), dashed = true)
             }
         }

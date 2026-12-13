@@ -32,6 +32,11 @@ typedef struct {
     int    panels_total;          /* expected (configured or registered); 0 = unknown */
     char   host[128];             /* PVS address */
     char   problem[256];          /* last connection error, "" if none */
+    /* what this system measures (src/pvsapp_sources.inc), with show_everything applied */
+    int    show_home;             /* 0 = no consumption meter: no Home and Grid tiles */
+    int    show_panels;           /* 0 = no per-panel data: no Panels tile */
+    int    from_panels;           /* 1 = no production meter: solar is the panels added up */
+    double lifetime_kwh;          /* solar since the system was installed; NaN = unknown */
 } tray_snapshot;
 
 typedef struct {
