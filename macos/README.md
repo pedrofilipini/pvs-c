@@ -239,11 +239,27 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `remote_access` | `0` | `1` = [Away from home](#your-data-on-the-phone) for the phone app (needs a pvsapp built with Go) |
 | `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it (UPnP, PCP or NAT-PMP) and to let it in over IPv6; a fixed public name or address instead of the one the router reports |
 | `history_dir` | (empty) | A folder of CSV files with [monthly history](../docs/APP.md#adding-history), imported at every start (readable by pvsapp). Files can also be added on the dashboard's History tab. |
+| `show_everything` | `0` | `1` = show home use, the grid and the panel pages even when [your PVS doesn't measure them](#when-your-pvs-doesnt-measure-everything) |
 
 After any change: `sudo launchctl kickstart -k system/com.pvsapp.collector`.
 
 The Windows-only key `log_file` is ignored, so you can reuse a `pvsapp.ini` from
 another version. If you do, change `database` to `/usr/local/var/pvsapp/pvs_data.db`.
+
+## When your PVS doesn't measure everything
+
+A meter without current clamps reads 0 forever, and a system with one central inverter has no
+per-panel data. pvsapp notices by itself and leaves out what it can't know, on the dashboard,
+in the phone app and in its widgets: home use and the grid without a home-use (consumption)
+meter, the panel pages without per-panel data. Without a working solar (production) meter it
+adds up what the panels report. Both meters are still read and saved, and if clamps are fitted
+later pvsapp switches back by itself. The dashboard's FAQ (*Why are some parts
+missing, like Home using or Grid?*) explains it.
+
+To show everything anyway, either set `show_everything = 1` in `pvsapp.ini` and restart pvsapp,
+or turn on **Settings › Show everything** in the Solar app on a phone paired for
+[away from home](#your-data-on-the-phone). The phone's switch works at once and stays after a
+restart; whichever was changed last, `pvsapp.ini` or the phone, counts.
 
 ## Moving an existing database
 

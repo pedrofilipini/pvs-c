@@ -80,6 +80,11 @@ To edit it in place instead, keep `/data` in a folder of the host rather than a 
 `-v /srv/pvsapp:/data`, after `sudo mkdir -p /srv/pvsapp && sudo chown 10001:10001 /srv/pvsapp`
 (pvsapp runs as user 10001 in the container, not as root).
 
+**When your PVS doesn't measure everything** (a meter without current clamps reads 0), pvsapp
+leaves out what it can't know: home use and the grid, or the panel pages. `show_everything = 1`
+shows every part anyway, or the Solar app's **Settings › Show everything** on a phone paired for
+away from home. See [the Linux version](../linux/README.md#when-your-pvs-doesnt-measure-everything).
+
 ## Updating
 
 ```bash

@@ -63,6 +63,19 @@ gaps: what pvsapp measured itself is never changed.
 
 What a file may look like: [docs/APP.md](../docs/APP.md#adding-history).
 
+### When your PVS doesn't measure everything
+
+A meter without current clamps reads 0 forever, and a system with one central inverter has no
+per-panel data. pvsapp notices by itself and leaves out what it can't know, in its window, on
+the dashboard, in the phone app and in its widgets: home use and the grid without a home-use
+(consumption) meter, the panel pages without per-panel data. Without a working solar
+(production) meter it adds up what the panels report. Both meters are still read and saved, and
+if clamps are fitted later pvsapp switches back by itself.
+
+To show everything anyway, tick **Show everything** on the **Dashboard** tab of **Settings**,
+or turn on **Settings › Show everything** in the Solar app on a phone paired for away from
+home (it works at once). Whichever was changed last counts.
+
 ### See your data on the phone away from home
 
 The download includes remote access for the Solar phone app (since 0.3.0):
