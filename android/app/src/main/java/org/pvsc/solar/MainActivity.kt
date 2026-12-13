@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.Found
 import org.pvsc.solar.data.discoverCollectors
 import org.pvsc.solar.data.normalizeAddress
@@ -184,7 +185,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
 
     vm.dayKey?.let { key ->
         BackHandler { vm.closeDay() }
-        DayScreen(key, vm.day, vm.dayProblem, onBack = { vm.closeDay() }, onRetry = { vm.openDay(key) })
+        val src = s?.sources ?: Sources()
+        DayScreen(key, vm.day?.forSources(src), vm.dayProblem, onBack = { vm.closeDay() }, onRetry = { vm.openDay(key) }, src = src)
         return
     }
 
@@ -230,7 +232,7 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
             val inner = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding())
             when (tab) {
                 Tab.Now -> NowScreen(s, inner, onPanels = { tab = Tab.Panels })
-                Tab.History -> HistoryScreen(vm.history, vm.historyProblem, inner, onOpenDay = { vm.openDay(it) })
+                Tab.History -> HistoryScreen(vm.history?.forSources(s.sources), vm.historyProblem, inner, onOpenDay = { vm.openDay(it) }, src = s.sources)
                 Tab.Panels -> if (s.sources.showPanels) PanelsScreen(s, inner) else NowScreen(s, inner, onPanels = {})
             }
         }

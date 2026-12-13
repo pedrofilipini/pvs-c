@@ -78,7 +78,11 @@ data class Period(val key: String, val solarKwh: Double?, val homeKwh: Double?) 
     val gridKwh: Double? get() = if (solarKwh != null && homeKwh != null) homeKwh - solarKwh else null
 }
 
-data class History(val days: List<Period>, val months: List<Period>, val years: List<Period>)
+data class History(val days: List<Period>, val months: List<Period>, val years: List<Period>) {
+    /** Without a consumption meter home use isn't known: drop it (an old 0 from the meter would read as "used nothing"). */
+    fun forSources(src: Sources): History =
+        if (src.showHome) this else History(days.map { it.copy(homeKwh = null) }, months.map { it.copy(homeKwh = null) }, years.map { it.copy(homeKwh = null) })
+}
 
 private fun JSONObject.d(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeUnless { it.isNaN() }
 private fun JSONObject.l(k: String): Long? = if (!has(k) || isNull(k)) null else optLong(k)
@@ -192,7 +196,12 @@ data class DayDetail(
     val panelsExpected: Int,
     val layout: String,
     val panels: List<PanelDay>,
-)
+) {
+    /** As [History.forSources]: no home use without a consumption meter. */
+    fun forSources(src: Sources): DayDetail =
+        if (src.showHome) this
+        else copy(energy = energy?.copy(homeKwh = null, gridKwh = null), curve = curve.map { it.copy(homeKw = null) })
+}
 
 fun parseDay(text: String): DayDetail {
     val o = JSONObject(text)

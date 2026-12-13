@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.History
 import org.pvsc.solar.data.Period
 import java.time.Instant
@@ -83,7 +84,7 @@ private fun window(anchor: Long?, fromStart: Boolean, n: Int, earliest: Long, la
 }
 
 @Composable
-fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, onOpenDay: (String) -> Unit = {}) {
+fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, onOpenDay: (String) -> Unit = {}, src: Sources = Sources()) {
     var range by rememberSaveable { mutableStateOf(Range.Days) }
     var selKey by rememberSaveable { mutableStateOf<String?>(null) }
     // the chosen range for days and for months: an anchor key and whether it is the first or the last period
@@ -171,20 +172,20 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp)) {
-                    if (sel != null) SelectedPeriod(sel, soFar = isNewest && selIdx == periods.lastIndex && range != Range.Years)
+                    if (sel != null) SelectedPeriod(sel, soFar = isNewest && selIdx == periods.lastIndex && range != Range.Years, showHome = src.showHome)
                     if (sel != null && range == Range.Days && sel.solarKwh != null) {
                         Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(onClick = { onOpenDay(sel.key) }) { Text("Each panel on this day  ›") }
+                        FilledTonalButton(onClick = { onOpenDay(sel.key) }) { Text(if (src.showPanels) "Each panel on this day  ›" else "This day in detail  ›") }
                     }
                     Spacer(Modifier.height(12.dp))
                     BarChart(periods, selIdx, onSelect = { selKey = periods[it].key })
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Legend("Solar produced", Pal.solar)
-                        Legend("Home used", Pal.home)
+                        if (src.showHome) Legend("Home used", Pal.home)
                     }
                     Text(
-                        if (range == Range.Days) "Tap a bar to see its numbers, or a day in the list to see each panel."
+                        if (range == Range.Days) "Tap a bar to see its numbers, or a day in the list to see " + (if (src.showPanels) "each panel." else "it in detail.")
                         else "Tap a bar to see its numbers.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                     )
@@ -350,7 +351,7 @@ private fun MonthRangePicker(w: Window, earliest: Long, latest: Long, wasFromSta
 }
 
 @Composable
-private fun SelectedPeriod(p: Period, soFar: Boolean) {
+private fun SelectedPeriod(p: Period, soFar: Boolean, showHome: Boolean = true) {
     Text(periodLabel(p.key) + if (soFar) " (so far)" else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(verticalAlignment = Alignment.Bottom) {
         Text(kwh(p.solarKwh), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -359,6 +360,7 @@ private fun SelectedPeriod(p: Period, soFar: Boolean) {
     val g = p.gridKwh
     val line = when {
         p.solarKwh == null && p.homeKwh == null -> "No data: the collector wasn't running"
+        !showHome -> return   // this PVS doesn't measure home use (Sources)
         p.homeKwh == null -> "Home use not recorded for this period"
         g == null -> "Home used ${kwh(p.homeKwh)}"
         g < 0 -> "Home used ${kwh(p.homeKwh)} · ${kwh(-g)} more produced than used"

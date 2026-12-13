@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.DayDetail
 import org.pvsc.solar.data.PanelDay
 
@@ -50,7 +51,7 @@ import org.pvsc.solar.data.PanelDay
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DayScreen(key: String, d: DayDetail?, problem: String?, onBack: () -> Unit, onRetry: () -> Unit) {
+fun DayScreen(key: String, d: DayDetail?, problem: String?, onBack: () -> Unit, onRetry: () -> Unit, src: Sources = Sources()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -61,7 +62,7 @@ fun DayScreen(key: String, d: DayDetail?, problem: String?, onBack: () -> Unit, 
         },
     ) { pad ->
         when {
-            d != null && d.date == key -> DayContent(d, pad)
+            d != null && d.date == key -> DayContent(d, pad, src)
             problem != null -> Column(
                 Modifier.fillMaxSize().padding(pad).padding(24.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -76,7 +77,7 @@ fun DayScreen(key: String, d: DayDetail?, problem: String?, onBack: () -> Unit, 
 }
 
 @Composable
-private fun DayContent(d: DayDetail, pad: PaddingValues) {
+private fun DayContent(d: DayDetail, pad: PaddingValues, src: Sources) {
     var selected by rememberSaveable(d.date) { mutableStateOf<String?>(null) }
     val withData = d.panels.filter { it.kwh != null }.sortedByDescending { it.kwh }
     val without = d.panels.filter { it.kwh == null }
@@ -94,7 +95,7 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("Solar produced" + if (isToday) " so far" else "", kwh(d.energy?.solarKwh), Pal.solar, Modifier.weight(1f))
-                StatTile("Home used", kwh(d.energy?.homeKwh), Pal.home, Modifier.weight(1f))
+                if (src.showHome) StatTile("Home used", kwh(d.energy?.homeKwh), Pal.home, Modifier.weight(1f))
             }
         }
         if (d.curve.isNotEmpty()) {
@@ -107,13 +108,14 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Legend("Solar", Pal.solar)
-                            Legend("Home", Pal.home)
+                            if (src.showHome) Legend("Home", Pal.home)
                         }
                     }
                 }
             }
         }
-        item {
+        // no per-panel data on this PVS (a central inverter): the day ends with its curve (Sources)
+        if (src.showPanels) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Each panel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -128,7 +130,7 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
                 }
             }
         }
-        if (roof.isNotEmpty()) {
+        if (src.showPanels && roof.isNotEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp)) {
@@ -140,8 +142,8 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
                 }
             }
         }
-        item { Text("Energy per panel, best first", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
-        items(withData.size) { i ->
+        if (src.showPanels) item { Text("Energy per panel, best first", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
+        if (src.showPanels) items(withData.size) { i ->
             val p = withData[i]
             val vsMedian = if (median != null && median > 0.05 && p.kwh != null) p.kwh / median else null
             Row(
@@ -162,7 +164,7 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
                 )
             }
         }
-        if (without.isNotEmpty()) {
+        if (src.showPanels && without.isNotEmpty()) {
             item {
                 Text(
                     "No data this day: " + without.joinToString { shortSerial(it.serial) } + ".",
@@ -170,7 +172,7 @@ private fun DayContent(d: DayDetail, pad: PaddingValues) {
                 )
             }
         }
-        item {
+        if (src.showPanels) item {
             Text(
                 "The % compares each panel with the middle one that day.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
