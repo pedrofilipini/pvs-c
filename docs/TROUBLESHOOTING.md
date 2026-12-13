@@ -1,0 +1,125 @@
+# Troubleshooting
+
+Something isn't working: pvsapp can't find or read the PVS, or parts of the dashboard stay
+empty. Start with the quick checks, then pvsapp's own log. If that doesn't explain it, run
+**pvs-diag**, a connection test that writes everything it sees, with a plain-language
+diagnosis at the end.
+
+## Quick checks
+
+| What you see | What it usually means |
+|---|---|
+| *Home using* and *Grid* are missing, or "not measured" | The PVS's consumption meter has no current clamps, so it reads 0. Not a fault: see [When your PVS doesn't measure everything](../windows/README.md#when-your-pvs-doesnt-measure-everything). |
+| Solar updates only every few minutes | The production meter reads 0, so solar comes from the panels' own reports (same link). |
+| *Not all panels reporting* | At night every panel is silent. In daylight, the silent ones are listed on the dashboard (*Panels*) and in the Windows window. |
+| *Cannot reach PVS ... Retrying* in the log | Wrong address, the PVS is off, or it's on another network. After 3 minutes pvsapp [looks for the same PVS](APP.md#when-the-pvss-address-changes) on the network by itself. |
+| The phone says *Can't reach* | At home: the phone must be on the same Wi-Fi as the computer running pvsapp. Away: see *System › Away from home* on the dashboard. |
+
+## pvsapp's log
+
+pvsapp writes what it does, and every error, to its log:
+
+| Version | Where |
+|---|---|
+| Windows | `pvsapp.log` in the pvsapp folder (the *log_file* setting) |
+| Linux | `journalctl -u pvsapp -n 50` (follow it: `journalctl -u pvsapp -f`) |
+| macOS | `/usr/local/var/pvsapp/pvsapp.log` |
+| Docker | `docker logs pvsapp` |
+
+Each platform's README has a table of the usual messages:
+[Linux](../linux/README.md#troubleshooting), [macOS](../macos/README.md#troubleshooting).
+The dashboard's *System* tab shows the PVS and when pvsapp last read it.
+
+## pvs-diag: the connection test
+
+pvs-diag tries, one after another, every way pvsapp (and older PVS firmware) can talk to a
+PVS, and saves all of it in a text file. It is for Windows, it **only reads** from the PVS
+(it changes and installs nothing) and it takes about 2 minutes (under a minute when nothing
+answers at the address: then it skips the steps that need an answer).
+
+### Running it
+
+1. Download **pvs-diag-windows-x64.zip** from the
+   [pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.1) and unzip
+   it anywhere (or build it: `windows\build.bat` makes `build\pvs-diag.exe`).
+2. Double-click `pvs-diag.exe`. If Windows says *Windows protected your PC*: **More info**,
+   then **Run anyway**.
+3. Type the PVS address (the one pvsapp uses, for example `192.168.1.50`) and press Enter.
+4. For the password, just press Enter: it uses the usual one, the last 5 characters of the PVS
+   serial number.
+5. Wait until it says *Press Enter to close*. The file `pvs-diag-<date>-<time>.txt` is next to
+   `pvs-diag.exe`.
+
+It works best with pvsapp stopped (tray icon › Exit), but is fine either way. From a command
+prompt: `pvs-diag <address> [password]`.
+
+**What the file contains:** no password and no login cookie. It does contain the serial
+numbers of the PVS, its meters and the microinverters, the PVS's Wi-Fi name, and this
+computer's local network addresses. Look through it before posting it anywhere public.
+
+### Read the Diagnosis first
+
+The last section of the file, **Diagnosis**, sums up the steps in plain words. Each line
+starts with:
+
+* **OK**: works.
+* **NOTE**: worth knowing, but pvsapp works.
+* **PROBLEM**: stops pvsapp, or part of it, from working. The line says what to do.
+
+It ends with *No problems found* or the number of problems. What each finding means:
+
+| Finding | Meaning, and what to do |
+|---|---|
+| PROBLEM: the address could not be looked up | A typing mistake, or a name the computer can't resolve. Use the IP address. |
+| PROBLEM: nothing answered | Wrong address, the PVS is off, or it's on another network. The router's list of connected devices shows the PVS (often named *PVS*, or after its serial number, which starts with *ZT*). |
+| PROBLEM: outside this computer's networks | The PVS is on another network, for example behind another router, or on its own installer network. pvsapp must run on a computer that reaches it. |
+| NOTE: reached through a router | It works across networks, but the PVS's address must not change: reserve it in the router. |
+| OK: answers on its newer interface (varserver) | The firmware pvsapp needs. |
+| PROBLEM: only answers on the old interface (dl_cgi) | Firmware older than pvsapp supports. PVS firmware is updated over the internet by SunStrong; ask SunStrong support or the installer. |
+| PROBLEM: curl.exe worked but Windows' HTTPS didn't | A TLS problem between Windows and this PVS. Send the file to the pvs-c project. |
+| PROBLEM: the PVS refused the login | The password was changed. Give pvsapp the right one: *password* in `pvsapp.ini`, or Settings on Windows. |
+| NOTE: no microinverters | One central inverter, or panels not commissioned yet. pvsapp leaves out the panel pages. |
+| NOTE: N microinverters never sent data | At night, normal. In daylight, those panels (or their microinverters) are worth checking. |
+| NOTE: production meter reads 0 | No current clamps on it. pvsapp adds up the panels for solar, just as accurate but updated every few minutes. |
+| NOTE: consumption meter reads 0 | No current clamps on it. Home use and the grid can't be known and are left out. An electrician or the installer can fit clamps; pvsapp notices them by itself. |
+| NOTE: the live stream sent nothing | pvsapp reads the PVS at each poll instead, so the live view updates less often. |
+| NOTE or PROBLEM: only N of 6 requests worked | The connection drops out: weak Wi-Fi, a powerline adapter, or a busy PVS. pvsapp retries, but the history can get gaps. |
+
+The meter rule is the same one pvsapp uses: a meter *measures* when it has counted some
+energy or carries some current now; one without clamps reads 0 for everything.
+
+### The steps, for a closer look
+
+Every line has the time; `[libpvs ...]` lines are the library's own debug log.
+
+1. **This computer:** the Windows version and every network adapter with its address and
+   prefix (`192.168.1.20/24`). The PVS's address should be in one of these networks.
+2. **TCP ports**, 3 tries each. *open* is good. *NO ANSWER within 5 s* means nothing replies at
+   that address (or a firewall drops it); *REFUSED* means a device is there but that port is
+   closed. A current PVS has 443 (https) open; 9002 is the live stream; 80 is used by old
+   firmware.
+3. **Plain requests, no login.** The first one, `POST https://<pvs>/vars` asking for the serial
+   number, should give `HTTP 200` with a small JSON body: that is the varserver pvsapp uses.
+   `/auth?login` without a password should give `401`. The `dl_cgi` lines are the old
+   firmware's pages: on current firmware they fail or give an error, which is fine; if they
+   answer `200` with a device list while `/vars` doesn't, the firmware is old.
+4. **The same with curl.exe**, a second, independent HTTPS implementation that prints the TLS
+   handshake. If curl works and step 3 doesn't, it's a Windows TLS problem. Exit codes: 7 =
+   could not connect, 28 = timeout, 35 = TLS handshake failed.
+5. **libpvs, the way pvsapp connects:** *discover* (serial number, no login), *setup* (login),
+   *probe* (which kinds of devices the PVS has) and *update* (reads them all), each with OK or
+   FAILED and the reason. Then one line per **meter**: production or consumption, *MEASURES* or
+   *READS ZERO*, with its power, lifetime energy and currents. Then the raw varserver values
+   behind the dashboard's Overview (`/sys/livedata/...`, `/sys/devices/meter/...`), and the
+   **device list**: every device the PVS knows, with *(never sent data)* after a silent one.
+   Useful values: `pv_p` (solar kW), `site_load_p` (home kW), `net_p` (grid kW, + = buying).
+6. **Live stream** (websocket, port 9002) for 20 s: its states (*connecting*, *connected*) and
+   the first messages. pvsapp's dashboard updates every second from it.
+7. **/vars 6 times, 10 s apart:** does the connection hold? Every try gives its time; a few
+   hundred ms is normal, failures in between point to an unsteady network.
+
+### Building it
+
+`windows\build.bat` builds `build\pvs-diag.exe` along with pvsapp (source:
+`windows/diag/pvs_diag.c`). It uses libpvs exactly as pvsapp does, and Windows' own WinHTTP and
+curl.exe (Windows 10 1803 or newer).

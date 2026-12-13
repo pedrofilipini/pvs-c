@@ -12,9 +12,13 @@ It only reads from the PVS. It changes nothing and installs nothing.
 4. For the password, just press Enter (it uses the usual one, the last 5 characters of
    the PVS serial number), unless you changed it.
 5. Wait about 2 minutes, until it says "Press Enter to close".
-6. Send back the file pvs-diag-<date>-<time>.txt that appeared next to pvs-diag.exe.
+6. The file pvs-diag-<date>-<time>.txt appeared next to pvs-diag.exe. Its last section,
+   "Diagnosis", says in plain words what works (OK), what is worth knowing (NOTE) and what
+   stops pvsapp from working (PROBLEM), with what to do. docs/TROUBLESHOOTING.md in the
+   pvs-c repository explains every line. Send the file if you asked someone for help.
 
 The file has no password and no login cookie in it. It does include the serial numbers
-of the PVS and the panels' microinverters, and your computer's local network addresses.
+of the PVS, its meters and the panels' microinverters, the PVS's Wi-Fi name, and your
+computer's local network addresses.
 
 It works best when pvsapp is stopped (right-click its tray icon > Exit) but is fine either way.

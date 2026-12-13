@@ -203,6 +203,16 @@ To stop pvsapp cleanly and start the freshly built copy in the tray (for example
 powershell -ExecutionPolicy Bypass -File .\windows\tools\restart-pvsapp.ps1
 ```
 
+## Troubleshooting
+
+* **pvsapp's log** is `pvsapp.log` in the pvsapp folder: every error is in it.
+* **pvs-diag** tests every way of reaching the PVS and ends its report with a plain-language
+  diagnosis (what works, what doesn't, and what to do). Download it from the
+  [pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.1), or find
+  it as `build\pvs-diag.exe` after building.
+
+How to read both: [docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md).
+
 ## Files
 
 | File | Purpose |
@@ -215,6 +225,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\tools\restart-pvsapp.ps1
 | `app/pvsapp.rc`, `app/pvsapp.manifest`, `app/icon/` | Icon, version information, modern controls |
 | `app/pvsapp.ini.example` | Configuration template |
 | `http_win.c` | Network transport for the shared library (WinHTTP: HTTPS and WebSocket) |
+| `diag/pvs_diag.c`, `diag/README.txt` | pvs-diag, the connection test ([docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md)) |
 | `build.bat` | Builds everything into `windows\build\` |
 | `tools/restart-pvsapp.ps1` | Stops any running pvsapp cleanly and starts `windows\build\pvsapp.exe` in the tray |
 

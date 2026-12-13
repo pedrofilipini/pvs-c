@@ -374,6 +374,10 @@ updating Go as in step 2 avoids that.
 | *Away from home*: "built without remote access" | Go wasn't found when pvsapp was built: install it ([Install](#build-and-install-it-yourself), step 2), then build and install again ([Updating](#updating-to-a-new-version)). |
 | The phone says *Can't reach* away from home | On the dashboard, *System › Away from home*: the port must be forwarded and the address public. The phone must be paired with this Mac (the app's Settings warns if it is paired with another computer). |
 
+Still stuck? [docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md) explains more, including
+**pvs-diag**, a connection test (run on a Windows PC on the same network) that ends with a
+plain-language diagnosis.
+
 ## Removing it
 
 The download: `sudo pvsapp-macos-$(uname -m)/install.sh uninstall` from the folder you

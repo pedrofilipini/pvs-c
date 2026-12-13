@@ -209,6 +209,14 @@ tar xzf pvsapp-macos-$A.tar.gz && sudo pvsapp-macos-$A/install.sh
 It finds the PVS by itself; the dashboard is at http://localhost:8080/. Step-by-step help, and
 building it yourself: [macos/README.md](macos/README.md).
 
+## Troubleshooting
+
+Parts of the dashboard missing, or pvsapp can't reach the PVS? [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+has quick checks, where each version keeps its log, and **pvs-diag**: a Windows connection test
+that tries every way of reaching the PVS, only reads, and ends its report with a plain-language
+diagnosis (what works, what doesn't, and what to do). Download it from the
+[pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.1).
+
 ## pvs-cli
 
 ```
@@ -267,7 +275,7 @@ examples/pvs_cli.c     pvs-cli, also a usage example for the library  (shared)
 tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
-docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md
+docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md, TROUBLESHOOTING.md
   screenshots/         the dashboard pictures, made from made-up data by make_screenshots.py (demo_server.py)
 remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
   tunnel/                server and client side, keys, pairing, UPnP, PCP / NAT-PMP, IPv6
@@ -277,6 +285,7 @@ remote/                Away from home in Go (WireGuard), built into pvsapp when 
 windows/               WINDOWS VERSION (desktop app)          -> windows/README.md
   http_win.c             network transport (WinHTTP: HTTPS and WebSocket)
   app/                   pvsapp: collector, window, tray, Settings, web server, icons
+  diag/                  pvs-diag: connection test for troubleshooting (docs/TROUBLESHOOTING.md)
   build.bat              builds everything into windows\build\
   tools/restart-pvsapp.ps1   stops the running pvsapp cleanly and starts the new build
 
