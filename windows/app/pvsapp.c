@@ -1096,8 +1096,11 @@ static void rollup_period(int unit, int64_t t0, int64_t t1, const char *now_iso)
     /* no production meter (src/pvsapp_sources.inc): what the panels' own counters made instead */
     double pan = sources_panel_kwh(t0, t1);
     if (!PVS_IS_NONE(pan) && pan >= 0.01 && (PVS_IS_NONE(solar) || solar < 0.01)) {
-        solar = pan;
+        /* the PVS's home figure is production + grid, so with production at 0 it is only the
+         * grid: home use is the panels plus that (sources_home) */
         if (!PVS_IS_NONE(home) && fabs(home) < 0.01) home = PVS_NONE;   /* no consumption meter either */
+        else if (!PVS_IS_NONE(home)) home = pan + (home - (PVS_IS_NONE(solar) ? 0 : solar));
+        solar = pan;
         {                                        /* the period the panels cover: all of it so far */
             int64_t now = (int64_t)time(NULL);
             ts[0] = t0;
@@ -1290,9 +1293,9 @@ static void app_snapshot(tray_snapshot *s)
         LeaveCriticalSection(&g_state_lock);
         s->live = polled && time(NULL) - polled < 3L * CFG.poll_interval + 60;
         s->solar_kw = sol.kw;
-        if (have_ld && src.consumption_meter) {
-            if (!PVS_IS_NONE(ld.site_load_p)) s->home_kw = ld.site_load_p;
-            if (!PVS_IS_NONE(ld.net_p)) s->grid_kw = ld.net_p;
+        if (have_ld && src.consumption_meter && !PVS_IS_NONE(ld.net_p)) {
+            s->home_kw = sources_home(&src, sol.kw, ld.net_p);   /* the PVS's own home figure is only the grid */
+            s->grid_kw = ld.net_p;
         }
         static int64_t at;                           /* today's energy: once a minute is plenty */
         static double today = PVS_NONE;
@@ -1599,7 +1602,8 @@ static void api_history_live(const http_req *r, sb *b)
     if (sources_get().solar_from_panels) {
         int64_t pb = bucket < 900 ? 900 : bucket;
         sb_printf(b, ",\"solar_from\":\"panels\",\"solar_bucket\":%lld,\"solar_rows\":", (long long)pb);
-        sources_solar_rows(b, 0, pb, s, e, 0);
+        app_sources src = sources_get();
+        sources_solar_rows(b, 0, pb, s, e, src.consumption_meter ? SRC_ROWS_HOME : SRC_ROWS_SOLAR);
     }
     sb_puts(b, "}");
 }

@@ -1558,7 +1558,9 @@ function renderKpis() {
   applySources();
   /* no production meter: the panels added up stand in for the live stream's solar figures */
   const live = src.fromPanels ? { ...(s.live || {}), pv_p: s.solar?.kw ?? null, pv_en: s.solar?.lifetime_kwh ?? null,
-                                  ...(src.consumption_meter ? {} : { site_load_p: null, net_p: null }) } : s.live;
+                                  /* the PVS's home figure is production + grid: only the grid then, so add the panels */
+                                  ...(!src.consumption_meter ? { site_load_p: null, net_p: null }
+                                      : s.live?.net_p != null && s.solar?.kw != null ? { site_load_p: s.solar.kw + s.live.net_p } : {}) } : s.live;
   if (live) {
     $("k-pv").innerHTML = kW(live.pv_p);
     /* home use comes from the consumption meter, which many installs don't have: site_load_p is then
@@ -1599,8 +1601,10 @@ function renderKpis() {
   const ssgap = LIVE24?.solar_rows ? LIVE24.solar_bucket * 3 : sgap;
   /* no home readings at all (no consumption meter): no home or grid line either, not a flat 0 */
   const metered = src.consumption_meter && rows.some(r => r[3] != null && Math.abs(r[3]) >= 0.01);
+  /* no production meter but a consumption meter: home = panels + grid, from solar_rows' third column */
+  const homeRows = LIVE24?.solar_rows?.[0]?.length > 2 ? LIVE24.solar_rows.map(r => [r[0], r[2]]) : null;
   $("k-pv-spark").innerHTML = spark(srows.map(r => [r[0], r[1]]), { color: css("--series-1"), h: 60, gap: ssgap });
-  $("k-load-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[3]]) : [], { color: css("--series-2"), gap: sgap });
+  $("k-load-spark").innerHTML = spark(!metered ? [] : homeRows || rows.map(r => [r[0], r[3]]), { color: css("--series-2"), gap: homeRows ? ssgap : sgap });
   $("k-net-spark").innerHTML = spark(metered ? rows.map(r => [r[0], r[2]]) : [], { color: css("--series-3"), area: false, zero: true, gap: sgap });
   const m0 = midnight(), today = srows.filter(r => r[0] >= m0 && r[1] != null);
   if (today.length) { const pk = today.reduce((a, b) => b[1] > a[1] ? b : a); $("k-peak").innerHTML = `${fmt(pk[1], 2)} kW <span style="font-size:12px;color:var(--text-muted);font-weight:500">at ${hm(pk[0])}</span>`; }
@@ -1634,7 +1638,9 @@ function renderLive() {
   /* without a production meter solar comes from the panels' own reports (src/pvsapp_sources.inc) */
   const sol = d.solar_rows ? d.solar_rows.map(r => [r[0], r[1]]) : pv;
   const ser = [{ name: d.solar_rows ? "Solar (panels added up)" : "Solar", color: css("--series-1"), points: sol, gap: d.solar_rows ? d.solar_bucket * 3 : d.bucket * 6, area: true }];
-  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap: d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 });
+  /* no production meter: the PVS's home figure is only the grid, so home = panels + grid (solar_rows' third column) */
+  const homePts = d.solar_rows?.[0]?.length > 2 ? d.solar_rows.map(r => [r[0], r[2]]) : null;
+  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: homePts || load, gap: homePts ? d.solar_bucket * 3 : d.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.bucket * 6 });
   $("lg-live").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("")
     + (metered || !d.rows.length || !src.showHome ? "" : `<span class="muted">No home or grid readings in this window (no home-use meter)</span>`);
   lineChart($("ch-live"), { series: ser, zeroLine: true, xDomain: [d.start, d.end] });

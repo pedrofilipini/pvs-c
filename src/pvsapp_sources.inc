@@ -16,6 +16,9 @@
  *   production meter measures?  no (and panels report) -> solar comes from adding up the
  *                                panels: power now, the charts, and the energy totals;
  *   consumption meter measures? no -> home use and the grid aren't shown;
+ *                                yes, but no production meter -> home use is the panels plus
+ *                                the grid: the PVS works out home use as production + grid,
+ *                                so with production at 0 its "home" is only the grid;
  *   panels?                     none -> the per-panel parts aren't shown.
  * Nothing stored changes: the meters are still read and saved as before, and a system that
  * gets CTs later switches back on its own. show_everything = 1 in pvsapp.ini shows every
@@ -207,28 +210,49 @@ static int64_t sources_first_panel_report(void)
     return r;
 }
 
-/* Solar power from the panels' own reports as JSON rows [t, kW] (with_home: [t, kW, null], the
- * phone's columns), in buckets of `bucket` seconds counted from `origin`, for [t0, t1).
- * Each panel's average in a bucket, added up; panels report every few minutes at their own
- * moments, so a bucket in which only some of them reported is scaled up to all of them
- * (otherwise the curve would saw up and down). On the read connection. */
-static void sources_solar_rows(sb *b, int64_t origin, int64_t bucket, int64_t t0, int64_t t1, int with_home)
+/* home use when solar comes from the panels: the panels plus the grid (the PVS's own home
+ * figure is production + grid, and production reads 0); PVS_NONE without a consumption meter */
+static double sources_home(const app_sources *src, double solar, double grid)
+{
+    if (!src->consumption_meter || PVS_IS_NONE(solar) || PVS_IS_NONE(grid)) return PVS_NONE;
+    return solar + grid;
+}
+
+enum { SRC_ROWS_SOLAR, SRC_ROWS_HOME_NULL, SRC_ROWS_HOME };
+
+/* Solar power from the panels' own reports as JSON rows [t, kW], in buckets of `bucket` seconds
+ * counted from `origin`, for [t0, t1). Each panel's average in a bucket, added up; panels report
+ * every few minutes at their own moments, so a bucket in which only some of them reported is
+ * scaled up to all of them (otherwise the curve would saw up and down).
+ * home: SRC_ROWS_HOME_NULL adds a null home column ([t, kW, null], the phone's columns),
+ * SRC_ROWS_HOME adds home use = solar + the grid's average in the bucket (sources_home), with a
+ * row for every bucket that has grid readings, solar 0 where no panel reported (night).
+ * On the read connection. */
+static void sources_solar_rows(sb *b, int64_t origin, int64_t bucket, int64_t t0, int64_t t1, int home)
 {
     char a[40], z[40];
     iso_from_unix(t0 - bucket, a, sizeof a, 1);   /* a little early: received_at trails the measurement */
     iso_from_unix(t1 + 600, z, sizeof z, 1);
     const char *tp[2] = { a, z };
     int64_t ip[4] = { origin, bucket, t0, t1 };
-    char sql[1024];
-    snprintf(sql, sizeof sql,
-        "WITH r AS (SELECT CAST(strftime('%%s', measurement_time) AS INTEGER) AS ts, serial_number AS sn, power_3ph_kw AS p"
+    static const char *WITH =
+        "WITH r AS (SELECT CAST(strftime('%s', measurement_time) AS INTEGER) AS ts, serial_number AS sn, power_3ph_kw AS p"
         "  FROM inverter_data INDEXED BY idx_inverter_received"
         "  WHERE received_at >= ?1 AND received_at < ?2 AND serial_number IS NOT NULL AND power_3ph_kw IS NOT NULL),"
         " w AS (SELECT * FROM r WHERE ts >= ?5 AND ts < ?6),"
         " n AS (SELECT count(DISTINCT sn) AS n FROM w),"
-        " s AS (SELECT ?3 + ((ts - ?3) / ?4) * ?4 AS t, sn, avg(p) AS p FROM w GROUP BY t, sn)"
-        " SELECT t, round(sum(p) * max(1.0, (SELECT n FROM n) * 1.0 / count(*)), 3)%s FROM s GROUP BY t ORDER BY t",
-        with_home ? ", NULL" : "");
+        " s AS (SELECT ?3 + ((ts - ?3) / ?4) * ?4 AS t, sn, avg(p) AS p FROM w GROUP BY t, sn),"
+        " sv AS (SELECT t, round(sum(p) * max(1.0, (SELECT n FROM n) * 1.0 / count(*)), 3) AS kw FROM s GROUP BY t)";
+    char sql[1600];
+    if (home == SRC_ROWS_HOME)
+        snprintf(sql, sizeof sql, "%s,"
+            " g AS (SELECT ?3 + ((pvs_timestamp - ?3) / ?4) * ?4 AS t, avg(net_p) AS net FROM live_data"
+            "  WHERE pvs_timestamp >= ?5 AND pvs_timestamp < ?6 AND net_p IS NOT NULL GROUP BY t),"
+            " k AS (SELECT t FROM sv UNION SELECT t FROM g)"
+            " SELECT k.t, coalesce(sv.kw, 0), round(coalesce(sv.kw, 0) + g.net, 3)"
+            " FROM k LEFT JOIN sv ON sv.t = k.t LEFT JOIN g ON g.t = k.t ORDER BY k.t", WITH);
+    else
+        snprintf(sql, sizeof sql, "%s SELECT t, kw%s FROM sv ORDER BY t", WITH, home == SRC_ROWS_HOME_NULL ? ", NULL" : "");
     q_rows(b, sql, tp, 2, ip, 4);
 }
 

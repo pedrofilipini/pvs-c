@@ -124,8 +124,13 @@ static m_energy m_window_energy(int64_t t0, int64_t *from)
  * midnight), so they line up with the clock in any time zone */
 static void m_curve(sb *b, int64_t t0, int64_t t1)
 {
-    /* no production meter: solar from the panels' reports, home unknown (pvsapp_sources.inc) */
-    if (sources_get().solar_from_panels) { sources_solar_rows(b, t0, 600, t0, t1, 1); return; }
+    /* no production meter: solar from the panels' reports, home = panels + grid when the
+     * consumption meter measures, else unknown (pvsapp_sources.inc) */
+    app_sources src = sources_get();
+    if (src.solar_from_panels) {
+        sources_solar_rows(b, t0, 600, t0, t1, src.consumption_meter ? SRC_ROWS_HOME : SRC_ROWS_HOME_NULL);
+        return;
+    }
     int64_t ip[3] = { 600, t0, t1 };
     q_rows(b, "SELECT ?2 + ((pvs_timestamp - ?2) / ?1) * ?1 AS t, round(avg(pv_p), 3), round(avg(site_load_p), 3)"
               " FROM live_data WHERE pvs_timestamp >= ?2 AND pvs_timestamp < ?3 GROUP BY t ORDER BY t",
@@ -270,7 +275,8 @@ static void api_mobile_summary(sb *b)
         double pan = sources_panels_energy_since(now - 86400, &from24);
         last24.ok = !PVS_IS_NONE(pan);
         last24.solar = pan;
-        if (!src.consumption_meter) last24.home = last24.grid = PVS_NONE;
+        last24.home = sources_home(&src, pan, last24.grid);   /* the PVS's home figure is only the grid then */
+        if (!src.consumption_meter) last24.grid = PVS_NONE;
     }
 
     /* ---- status ---- */
@@ -299,7 +305,7 @@ static void api_mobile_summary(sb *b)
         int metered = have_ld && src.consumption_meter;
         sb_puts(b, "{");
         j_kv_n(b, "solar_kw", sol.kw, 1);
-        j_kv_n(b, "home_kw", metered ? ld.site_load_p : PVS_NONE, 1);
+        j_kv_n(b, "home_kw", !metered ? PVS_NONE : src.solar_from_panels ? sources_home(&src, sol.kw, ld.net_p) : ld.site_load_p, 1);
         j_kv_n(b, "grid_kw", metered ? ld.net_p : PVS_NONE, 1);
         j_kv_n(b, "battery_kw", have_ld ? ld.ess_p : PVS_NONE, 1); j_kv_n(b, "battery_soc", have_ld ? ld.soc : PVS_NONE, 0);
         sb_puts(b, "},");
