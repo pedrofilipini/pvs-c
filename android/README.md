@@ -62,12 +62,40 @@ can't be reached, how old the data on screen is. Pull down to refresh.
 mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the app opens the
 same way next time.
 
-**Only what the PVS measures.** A meter without current clamps reads 0, and a system with one
-central inverter has no panels: then the app (screens and widgets) leaves out home use and the
-grid, or the Panels tab, and takes solar from the panels added up when the production meter
-reads nothing. **Settings › Show everything** shows every part anyway. It changes the setting
-on the collector, so the dashboard and other phones follow; only a phone paired for
-[away from home](#away-from-home) can switch it (the request is signed with its pairing key).
+**Only what the PVS measures:** some systems lack a meter, and then the app leaves parts out.
+See [When your PVS doesn't measure everything](#when-your-pvs-doesnt-measure-everything).
+
+## When your PVS doesn't measure everything
+
+A PVS has two meters: one for **solar production** and one for **home use** (consumption). Each
+needs current clamps fitted by the installer; a meter without them reads 0 forever. And a
+system with one central inverter instead of microinverters has no per-panel data. pvsapp
+notices this by itself (`sources` in the API) and the app shows only what is known:
+
+| What's missing | Now | History and One day | Widgets |
+|---|---|---|---|
+| **Home-use meter** | No *Home is using* and *Grid* tiles; *Today* shows only what was produced; the curve has no home line | Solar bars only, no *Home used* | *Solar today* shows no home use (when solar comes from the panels, "All panels added up" in its place); after sunset they keep the day look, since there is no home use to show |
+| **Solar meter** | Solar is every panel's report added up: just as accurate, but updated every few minutes instead of every second. With the home-use meter working, home use is the panels plus the grid | The same, from the panels | The same, from the panels |
+| **Per-panel data** | No *Panels* card and no panel alert | No panel sections in *One day* | Unchanged |
+
+Nothing is lost: the collector keeps reading and saving both meters, and if clamps are fitted
+later it switches back by itself, within a minute.
+
+**Show everything** (Settings) shows every part anyway, with "not measured" where there is no
+value. It changes the setting **on the collector**, so the dashboard, the Windows window, the
+widgets and every other phone follow at once, and it stays after the collector restarts. The
+same setting is `show_everything` in `pvsapp.ini` and the Windows app's *Settings › Dashboard*;
+whichever was changed last counts.
+
+* Only a phone **paired for [away from home](#away-from-home)** can switch it. The app signs
+  the request with the key it shares with the collector since pairing (the key never travels),
+  so nobody else on the network can change it, and a request can't be sent again later. It
+  works at home and over the internet.
+* Not paired: the switch is greyed out and says so. A collector older than 0.4.6, or with away
+  from home turned off, can't take it from the phone: then use `pvsapp.ini` or the Windows
+  Settings.
+* When your PVS measures everything, the switch is there but changes nothing you see (the app
+  says so).
 
 ## Home-screen widgets
 
@@ -205,7 +233,8 @@ home is still in use from pvsapp 0.4.0 on.
 
 The phone makes its own key, which never leaves it (the app is excluded from backups). The
 tunnel runs only while the app is on screen, and for a few seconds during a
-[widget](#home-screen-widgets) update; it reaches the dashboard read-only. Settings shows
+[widget](#home-screen-widgets) update; it reaches the dashboard read-only (the one change a
+paired phone can make is [Show everything](#when-your-pvs-doesnt-measure-everything)). Settings shows
 whether it is set up and can stop it; remove the phone on the dashboard too.
 
 **Each place pairs on its own** (see [Several places](#several-places)). If Away from home is
