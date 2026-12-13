@@ -185,8 +185,8 @@ static void api_mobile_summary(sb *b)
 
     /* ---- snapshot of the live and polled state ---- */
     pvs_live_data_t ld;
-    int have_ld = g_ws && pvs_ws_live_data(g_ws, &ld);
-    const char *ws = g_ws ? pvs_conn_state_str(pvs_ws_state(g_ws)) : "disconnected";
+    int have_ld = live_get(&ld);
+    const char *ws = live_state();     /* "connected", "polling" (no stream: pvsapp_livepoll.inc), ... */
     /* what this PVS measures (pvsapp_sources.inc): without a production meter solar is the
      * panels added up, without a consumption meter home and grid are unknown (null) */
     app_sources src = sources_get();

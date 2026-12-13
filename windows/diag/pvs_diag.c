@@ -34,7 +34,7 @@
 #include <string.h>
 #include <time.h>
 
-#define DIAG_VERSION "1.1"
+#define DIAG_VERSION "1.2"
 #define BODY_MAX (256 * 1024)          /* most of a response body that goes into the log */
 
 static FILE *g_log;
@@ -65,6 +65,7 @@ static struct {
     int devlist_ok;
     size_t devlist_inverters, devlist_silent;
     int ws_msgs;
+    int ws_refused;                        /* the PVS refused to turn the stream on */
     int repeat_ok;
 } F = { .vars_https = -1, .vars_http = -1, .dlcgi_http = -1, .dlcgi_https = -1, .curl_vars = -1 };
 
@@ -113,6 +114,7 @@ static void lib_log(pvs_log_level level, const char *logger, const char *msg, vo
     const char *l = level >= PVS_LOG_ERROR ? "ERROR" : level >= PVS_LOG_WARNING ? "WARN" :
                     level >= PVS_LOG_INFO ? "INFO" : "DEBUG";
     out("    [libpvs %s %s] %s", l, logger, msg);
+    if (strstr(msg, "Failed to enable telemetry")) F.ws_refused = 1;
 }
 
 static double now_ms(void)
@@ -551,6 +553,10 @@ static void diagnosis(void)
     /* 5. live stream and steadiness */
     if (F.setup_ok) {
         if (F.ws_msgs) finding("OK", "The live stream (port 9002) works: the dashboard updates every second.");
+        else if (F.ws_refused)
+            finding("NOTE", "The PVS refused to turn on its live stream (port 9002) for the owner account, which some "
+                    "firmware does. pvsapp 0.4.7 and newer read the live values every 5 s instead: everything works, "
+                    "the live view just updates every 5 s instead of every second.");
         else
             finding("NOTE", "The live stream (port 9002) sent nothing in 20 s%s. pvsapp still works, reading the PVS "
                     "every poll instead, so the live view updates less often.",

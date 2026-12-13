@@ -82,6 +82,7 @@ It ends with *No problems found* or the number of problems. What each finding me
 | NOTE: N microinverters never sent data | At night, normal. In daylight, those panels (or their microinverters) are worth checking. |
 | NOTE: production meter reads 0 | No current clamps on it. pvsapp adds up the panels for solar, just as accurate but updated every few minutes. |
 | NOTE: consumption meter reads 0 | No current clamps on it. Home use and the grid can't be known and are left out. An electrician or the installer can fit clamps; pvsapp notices them by itself. |
+| NOTE: the PVS refused to turn on its live stream | Some firmware (seen on a PVS5) doesn't let the owner account turn on the stream: port 9002 stays closed. pvsapp 0.4.7 and newer notice after a minute and read the live values every 5 s instead; the dashboard shows **Live · every 5 s**. Everything works, including home use, the grid and the energy totals. |
 | NOTE: the live stream sent nothing | pvsapp reads the PVS at each poll instead, so the live view updates less often. |
 | NOTE or PROBLEM: only N of 6 requests worked | The connection drops out: weak Wi-Fi, a powerline adapter, or a busy PVS. pvsapp retries, but the history can get gaps. |
 
@@ -114,7 +115,9 @@ Every line has the time; `[libpvs ...]` lines are the library's own debug log.
    **device list**: every device the PVS knows, with *(never sent data)* after a silent one.
    Useful values: `pv_p` (solar kW), `site_load_p` (home kW), `net_p` (grid kW, + = buying).
 6. **Live stream** (websocket, port 9002) for 20 s: its states (*connecting*, *connected*) and
-   the first messages. pvsapp's dashboard updates every second from it.
+   the first messages. pvsapp's dashboard updates every second from it. *Failed to enable
+   telemetry websocket* right after a successful login means the PVS refused to turn it on
+   (see the table above).
 7. **/vars 6 times, 10 s apart:** does the connection hold? Every try gives its time; a few
    hundred ms is normal, failures in between point to an unsteady network.
 

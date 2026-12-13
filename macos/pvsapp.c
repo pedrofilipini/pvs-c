@@ -439,11 +439,20 @@ static int db_has_measurement(const char *table, const char *sn, int64_t t)
 /* ------------------------------------------------------------------ */
 /* websocket -> live_data                                             */
 /* ------------------------------------------------------------------ */
+static void live_store(const pvs_live_data_t *reading);
+
 static void on_live(const char *const *changed, size_t n, void *u)
 {
     (void)changed; (void)n; (void)u;
     pvs_live_data_t ld;
-    if (!pvs_ws_live_data(g_ws, &ld)) return;
+    if (pvs_ws_live_data(g_ws, &ld)) live_store(&ld);
+}
+
+/* one live reading -> live_data: from the live stream, or polled when the PVS won't stream
+ * (src/pvsapp_livepoll.inc) */
+static void live_store(const pvs_live_data_t *reading)
+{
+    const pvs_live_data_t ld = *reading;
     char received[48], pvs_time[40];
     utc_now_iso(received, sizeof received);
     if (ld.has_time) iso_from_unix(ld.time, pvs_time, sizeof pvs_time, 1);
@@ -1060,6 +1069,7 @@ static void rollup_now(void) { int64_t t = time(NULL); panel_rollup_range(t, t +
 #define APP_LOCALTIME(t, tm) pvs_localtime((t), (tm))
 #include "pvsapp_panels.inc"
 #include "pvsapp_sources.inc"
+#include "pvsapp_livepoll.inc"
 
 static void *energy_thread(void *u)
 {
@@ -1211,7 +1221,7 @@ static void q_text_param(const char *sql, const char *p1, char *out, size_t n)
 static void api_state(sb *b)
 {
     pvs_live_data_t ld;
-    int have_ld = g_ws && pvs_ws_live_data(g_ws, &ld);
+    int have_ld = live_get(&ld);
     app_sources src = sources_get();
     src_solar sol = sources_solar(&src, &ld, have_ld);
     pvs_mutex_lock(&g_state_lock);
@@ -1223,7 +1233,7 @@ static void api_state(sb *b)
     sb_puts(b, "\"pvs\":{"); j_kv_s(b, "serial", S.serial, 1); j_kv_s(b, "ssid", S.ssid, 1); j_kv_s(b, "lmac", S.lmac, 1);
     sb_printf(b, "\"features\":%d},", S.features);
     sb_puts(b, "\"collector\":{");
-    j_kv_s(b, "websocket", g_ws ? pvs_conn_state_str(pvs_ws_state(g_ws)) : "disconnected", 1);
+    j_kv_s(b, "websocket", live_state(), 1);
     j_kv_s(b, "updated_at", S.have ? S.updated_at : NULL, 1);
     j_kv_s(b, "last_error", S.last_error[0] ? S.last_error : NULL, 1);
     j_kv_s(b, "last_error_at", S.last_error_at[0] ? S.last_error_at : NULL, 1);
@@ -1745,7 +1755,7 @@ static void *connect_thread(void *u)
     g_ws = pvs_get_websocket(g_pvs, 9002);
     pvs_ws_add_listener(g_ws, on_live, NULL);
     pvs_ws_add_state_listener(g_ws, on_ws_state, NULL);
-    pvs_ws_connect(g_ws);
+    live_start();
     pvs_thread_start_detached(poll_thread, NULL);
     pvs_thread_start_detached(devices_thread, NULL);
     return 0;
