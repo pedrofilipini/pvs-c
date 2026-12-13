@@ -407,6 +407,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
 
 <main>
   <div id="banner" style="margin-bottom:20px"></div>
+  <div id="phone-banner" style="margin-bottom:20px"></div>
 
   <!-- ===================== OVERVIEW ===================== -->
   <section class="view" id="v-overview">
@@ -2213,11 +2214,11 @@ async function renderPhone() {
   try { qr = qrSvg(`http://${main}/phone.html`); } catch (e) { }
   $("phone").innerHTML = `${qr ? `<div class="qr" title="http://${esc(main)}/phone.html">${qr}</div>` : ""}<div class="how">
     <p><b>Scan this with the phone's camera</b> (on the home Wi‑Fi). It opens a page with a button that opens the app with this collector's address filled in.</p>
-    <p>Or just open the app: it finds this collector by itself on the home Wi‑Fi. Its address, to type if needed: <code>${esc(main)}</code>${p.addresses.length > 1 ? ` <span class="note">(also ${p.addresses.slice(1).map(a => `<code>${esc(host(a))}</code>`).join(", ")})</span>` : ""}</p>
+    <p>Or just open the app: it usually finds this collector by itself on the home Wi‑Fi. <b>If it doesn't find or connect to it</b>, use this code, or pair the phone with <b>Add a phone</b> under <i>Away from home</i> below: both carry the address (some routers block the app's search). Its address, to type if needed: <code>${esc(main)}</code>${p.addresses.length > 1 ? ` <span class="note">(also ${p.addresses.slice(1).map(a => `<code>${esc(host(a))}</code>`).join(", ")})</span>` : ""}</p>
     <p class="note">Give this computer a fixed address in your router (a "DHCP reservation"), and the PVS too. Otherwise the router may give them new addresses after a restart and the app loses them.</p></div>`;
 }
 /* "Away from home" card: remote access (src/pvsapp_remote.inc) */
-let REMOTE = null, INVITE = null, INVITE_TIMER = null;
+let REMOTE = null, INVITE = null, INVITE_TIMER = null, INVITE_S = 600;
 const agoS = t => { if (!t) return "never"; const d = Date.now() / 1000 - t; return d < 90 ? "just now" : d < 5400 ? Math.round(d / 60) + " min ago" : d < 129600 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"; };
 const bytes = n => n < 1e6 ? (n / 1e3).toFixed(0) + " KB" : (n / 1e6).toFixed(1) + " MB";
 /* Windows only: is Windows Firewall letting phones in? (windows/app/firewall.c) */
@@ -2298,15 +2299,61 @@ async function renderRemote(fresh) {
   fwWire();
   box.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
     if (!confirm(`Remove "${b.dataset.name}"? That phone can no longer connect from outside the home (it can be paired again).`)) return;
-    await fetch(`/api/remote/remove?token=${encodeURIComponent(R.token)}&pub=${encodeURIComponent(b.dataset.rm)}`);
+    const { r, j } = await remoteGet(`/api/remote/remove?token=${encodeURIComponent(R.token)}&pub=${encodeURIComponent(b.dataset.rm)}`);
+    if (r && !r.ok) alert(j.error || "Couldn't remove it.");
     renderRemote();
   });
+  phoneBanner(R);
   if (INVITE) showInvite();
 }
+/* Add a phone and Remove need the dashboard password when one is set (admin_password; on
+   Windows Settings › History), so a guest on the Wi-Fi can't pair a phone of their own. It is
+   asked for each time and never stored. Returns {r, j}, or {r: null} when cancelled. */
+async function remoteGet(url) {
+  const where = $("remote-invite"), why = REMOTE.firewall !== undefined
+    ? "Adding and removing phones needs the dashboard password set in pvsapp's Settings (History tab)."
+    : "Adding and removing phones needs the dashboard password (admin_password in pvsapp.ini).";
+  let pw = REMOTE.password_set ? await askPassword(why, where) : "";
+  for (;;) {
+    if (pw === null) return { r: null };
+    const r = await fetch(url, pw ? { headers: { "X-Pvsapp-Password": encodeURIComponent(pw) } } : {});
+    const j = await r.json().catch(() => ({ error: `the collector answered ${r.status}` }));
+    if (r.status === 403 && j.need_password) { pw = await askPassword(j.error, where); continue; }
+    return { r, j };
+  }
+}
+/* A banner on every tab when a phone was paired in the last 14 days, until someone here says
+   they know it: a paired phone sees the solar data and home use from anywhere. Which phones
+   were acknowledged is kept in this browser. */
+const PHONES_OK = "pvsapp-phones-ok";
+function phonesOk() { try { return new Set(JSON.parse(localStorage.getItem(PHONES_OK) || "[]")); } catch { return new Set(); } }
+function phoneBanner(R) {
+  const el = $("phone-banner");
+  if (!el || !R?.phones) return;
+  const ok = phonesOk(), nowS = Date.now() / 1000;
+  const fresh = R.phones.filter(([pub, , , at]) => at && nowS - isoT(at) < 14 * 86400 && !ok.has(pub + "|" + at));
+  if (!fresh.length) { el.innerHTML = ""; return; }
+  const one = fresh.length === 1;
+  el.innerHTML = `<div class="banner"><b>${one ? "A new phone was" : `${fresh.length} new phones were`} paired with this collector:</b> ${fresh.map(([, , name, at]) => `“${esc(name)}” on ${esc(dt(isoT(at)))}`).join(", ")}.
+    A paired phone sees your solar data and home use from anywhere. If you don't know ${one ? "it" : "them"}, remove ${one ? "it" : "them"} under <a href="#system" id="pb-show">System › Away from home</a>${R.password_set ? "" : `, and set a dashboard password so only you can pair phones (<a href="https://github.com/pedrofilipini/pvs-c/blob/main/docs/PASSWORD.md" target="_blank" rel="noopener">how</a>)`}.
+    <button class="btn-sm" id="pb-ok">${one ? "I know this phone" : "I know these phones"}</button></div>`;
+  $("pb-ok").onclick = () => {
+    const s = phonesOk();
+    fresh.forEach(([pub, , , at]) => s.add(pub + "|" + at));
+    try { localStorage.setItem(PHONES_OK, JSON.stringify([...s].slice(-50))); } catch {}
+    phoneBanner(R);
+  };
+  $("pb-show").onclick = e => { e.preventDefault(); location.hash = "system"; showTab("system"); };
+}
+async function checkNewPhones() {
+  try { const r = await fetch("/api/remote/status"); if (r.ok) phoneBanner(await r.json()); } catch {}
+}
 async function remoteInvite() {
-  const r = await fetch(`/api/remote/invite?token=${encodeURIComponent(REMOTE.token)}`), j = await r.json();
+  const { r, j } = await remoteGet(`/api/remote/invite?token=${encodeURIComponent(REMOTE.token)}`);
+  if (!r) return;
   if (!r.ok) { alert(j.error || "Couldn't make a pairing code."); return; }
   if (!PAIR) { try { PAIR = await api("/api/mobile/pair"); } catch (e) { } }
+  INVITE_S = j.valid_s;
   INVITE = { secret: j.secret, until: Date.now() + j.valid_s * 1000, count: REMOTE.phones.length };
   showInvite();
 }
@@ -2328,7 +2375,15 @@ function showInvite() {
     if (left <= 0) { INVITE = null; clearInterval(INVITE_TIMER); el.innerHTML = `<p class="note">The pairing code expired. Use <b>Add a phone</b> for a new one.</p>`; return; }
     const l = $("inv-left"); if (l) l.textContent = `in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     if (left % 3 === 0) {   /* the phone paired: show it in the list */
-      try { const s = await api("/api/remote/status"); if (s.phones.length > INVITE.count) { INVITE = null; clearInterval(INVITE_TIMER); renderRemote(); } } catch (e) { }
+      try {
+        const s = await api("/api/remote/status");
+        if (s.phones.length > INVITE.count) {
+          const ok = phonesOk(), since = (INVITE.until - INVITE_S * 1000) / 1000 - 5;
+          s.phones.forEach(([pub, , , at]) => { if (isoT(at) >= since) ok.add(pub + "|" + at); });   /* paired with this code, here */
+          try { localStorage.setItem(PHONES_OK, JSON.stringify([...ok].slice(-50))); } catch {}
+          INVITE = null; clearInterval(INVITE_TIMER); renderRemote();
+        }
+      } catch (e) { }
     }
   };
   tick();
@@ -2514,21 +2569,21 @@ function renderImports() {
 function histChanged() { loadImports(); loadMonthly(); loadEnergy(); }
 
 /* Ask in the card for the password, or a choice; resolves with the answer, or null for Cancel. */
-function askInCard(html, focus) {
+function askInCard(html, focus, where) {
   return new Promise(done => {
     const box = document.createElement("div");
     box.className = "hi-ask";
     box.innerHTML = html;
-    $("hi-out").append(box);
+    (where || $("hi-out")).append(box);
     const end = v => { box.remove(); done(v); };
     box.querySelectorAll("[data-v]").forEach(b => b.onclick = e => { e.preventDefault(); end(b.dataset.v === "pw" ? box.querySelector("input").value : b.dataset.v); });
     box.querySelector("[data-cancel]").onclick = e => { e.preventDefault(); end(null); };
     box.querySelector(focus || "button")?.focus();
   });
 }
-async function askPassword(why) {
+async function askPassword(why, where) {
   const pw = await askInCard(`<form><p>${esc(why)}</p><div class="hi-row"><input type="password" autocomplete="current-password" aria-label="Password" placeholder="Password">` +
-    `<button class="btn-sm" data-v="pw" type="submit">Continue</button><button class="btn-sm" data-cancel type="button">Cancel</button></div></form>`, "input");
+    `<button class="btn-sm" data-v="pw" type="submit">Continue</button><button class="btn-sm" data-cancel type="button">Cancel</button></div></form>`, "input", where);
   return pw;
 }
 /* POST a change with the token and the password. `act` is one change: the password is asked
@@ -2663,6 +2718,8 @@ $("theme-toggle").addEventListener("click", () => { applyTheme(document.document
   await loadState();
   await Promise.all([loadLive(), loadEnergy(), loadPanelSeries()].map(p => p.catch(console.error)));
   loadDiag().catch(console.error); loadRaw();
+  checkNewPhones();
+  setInterval(checkNewPhones, 300000);
   setInterval(loadState, 3000);
   setInterval(() => { if (!liveEnd) loadLive().catch(console.error); }, 30000);
   setInterval(() => loadEnergy().catch(console.error), 60000);

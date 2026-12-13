@@ -71,9 +71,9 @@ static field F[] = {
       "router's forward points at this computer's address: reserve it in the router first.", K_AWAY, P_AWAY, 0, 0 },
     /* the History tab, below the folder: changes to the history from the dashboard */
     { "admin_password", "", "Password",
-      "Adding and removing files on the dashboard (History tab, Add your history) asks for this "
-      "password, so others on your network can't change your history. Empty = that is off; "
-      "Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
+      "The dashboard asks for this password to add or remove history files, and to add or remove "
+      "phones (Away from home), so guests on your Wi-Fi can't. Empty: adding history there is off, "
+      "and anyone who can open the dashboard can add a phone. Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
     /* a checkbox (K_CHECK: label = its text, value "1" / "0"), on the Dashboard tab */
     { "show_everything", "0", "Show everything, even what my PVS doesn't measure",
       "Without this, pvsapp leaves out what your PVS can't measure: home use and the grid when "
@@ -690,8 +690,8 @@ static void build(HWND w, const char *note)
             f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, x0 + 84, y, f->width, 26, 1000 + i, f->page, NULL);
             SendMessageA(f->edit, EM_SETLIMITTEXT, 120, 0);
             y += 32;
-            add("STATIC", f->hint, 0, x0, y, 470, 52, ID_HINT + i, f->page, NULL);
-            page_y[f->page] = y + 58;
+            add("STATIC", f->hint, 0, x0, y, 470, 68, ID_HINT + i, f->page, NULL);
+            page_y[f->page] = y + 74;
             continue;
         }
         if (f->kind == K_CHECK) {

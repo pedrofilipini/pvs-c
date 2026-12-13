@@ -86,10 +86,12 @@ panel_layout =
 # Example: history_dir = C:\solar\history
 history_dir =
 
-# Password for adding and removing history on the dashboard (History > Add your
-# history). Anyone on your home network can open the dashboard; this keeps them
-# from changing your history. Empty = adding and removing there is off (the
-# history_dir folder above still works).
+# The dashboard password. Anyone on your home network can open the dashboard; this
+# keeps them from changing things there: adding and removing history (History >
+# Add your history) and adding and removing phones (System > Away from home > Add a
+# phone). Set one if guests use your Wi-Fi (docs/PASSWORD.md). Empty = adding
+# history there is off (the history_dir folder above still works), and anyone who
+# can open the dashboard can pair a phone.
 admin_password =
 
 # ---------------------------------------------------------------------------

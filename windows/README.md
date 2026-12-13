@@ -94,6 +94,11 @@ The download includes remote access for the Solar phone app (since 0.3.0):
 3. On the dashboard, *System > Away from home > Add a phone* shows a QR code: scan it with the
    phone on your home Wi-Fi.
 
+**Share your Wi‑Fi with guests?** Without a password, anyone on your home Wi‑Fi can pair a phone
+of their own and keep seeing your solar data and home use from anywhere. Set a dashboard password
+in Settings › **History** › *Changes on the dashboard* (then **Save and restart**), and *Add a
+phone* asks for it: [docs/PASSWORD.md](../docs/PASSWORD.md) explains it.
+
 The dashboard's card also tells you if the router didn't forward the port, or if your
 internet provider doesn't give your home a public address (CGNAT), in which case remote
 access works only over IPv6, if your home has it. Details: [docs/APP.md](../docs/APP.md#remote-access).
@@ -208,7 +213,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\tools\restart-pvsapp.ps1
 * **pvsapp's log** is `pvsapp.log` in the pvsapp folder: every error is in it.
 * **pvs-diag** tests every way of reaching the PVS and ends its report with a plain-language
   diagnosis (what works, what doesn't, and what to do). Download it from the
-  [pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.1), or find
+  [pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.2), or find
   it as `build\pvs-diag.exe` after building.
 
 How to read both: [docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md).

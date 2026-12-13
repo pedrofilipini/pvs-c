@@ -18,7 +18,10 @@ It only reads from the PVS. It changes nothing and installs nothing.
    pvs-c repository explains every line. Send the file if you asked someone for help.
 
 The file has no password and no login cookie in it. It does include the serial numbers
-of the PVS, its meters and the panels' microinverters, the PVS's Wi-Fi name, and your
-computer's local network addresses.
+of the PVS, its meters and the panels' microinverters, the PVS's Wi-Fi name, your
+computer's local network addresses and Windows' name for its network, the names of pvsapp
+collectors on the network, and pvsapp's PVS address and dashboard settings (never its
+password). Your user folder appears as %USERPROFILE%.
 
-It works best when pvsapp is stopped (right-click its tray icon > Exit) but is fine either way.
+Run it on the computer that runs pvsapp, with pvsapp running: the last step checks pvsapp's
+settings and whether the phone app can find it.

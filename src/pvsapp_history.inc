@@ -1041,7 +1041,7 @@ static void import_history(void)
 /* ---------------- the dashboard: /api/history/... ---------------- */
 
 /* Changes need admin_password, sent in the X-Pvsapp-Password header (percent-encoded, so
- * any character works). After 5 wrong ones in 15 minutes, none is accepted for 15 minutes;
+ * any character works). Also used by pvsapp_remote.inc for Add a phone and Remove. After 5 wrong ones in 15 minutes, none is accepted for 15 minutes;
  * each wrong one also waits a second. */
 static int g_pw_fails;
 static int64_t g_pw_fail_at, g_pw_locked_until;
@@ -1100,7 +1100,7 @@ static int h_password_ok(const http_req *r, sb *b, int *status)
     g_pw_fail_at = now;
     if (++g_pw_fails >= 5) { g_pw_locked_until = now + 900; g_pw_fails = 0; }
     APP_UNLOCK(&g_dbw_lock);
-    LOG_WARN("History: a change from the dashboard was refused: %s password", pw[0] ? "wrong" : "no");
+    LOG_WARN("A change from the dashboard (%s) was refused: %s password", r->path ? r->path : "?", pw[0] ? "wrong" : "no");
 #ifdef _WIN32
     Sleep(1000);
 #else

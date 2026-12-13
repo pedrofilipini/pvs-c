@@ -62,6 +62,8 @@ demo data, not a real system.
   notices, leaves home use and the grid out (or takes solar from the panels added up) and
   switches back by itself when clamps are fitted. *Show everything* (pvsapp.ini, Windows
   Settings, or the phone app) shows every part anyway.
+* **Works without the live stream.** Some PVS firmware won't turn on its live stream for the
+  owner account; pvsapp then reads the live values every 5 s instead, so everything still works.
 * **Silent-panel detection.** pypvs only sees a microinverter after it has sent data, so a
   failed microinverter is invisible to it. libpvs also reads the PVS's full device list, which
   includes every commissioned inverter, and pvsapp cross-checks panel totals against the
@@ -212,10 +214,13 @@ building it yourself: [macos/README.md](macos/README.md).
 ## Troubleshooting
 
 Parts of the dashboard missing, or pvsapp can't reach the PVS? [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+
+Share your Wi‑Fi with guests? Set a dashboard password so only you can pair phones:
+[docs/PASSWORD.md](docs/PASSWORD.md).
 has quick checks, where each version keeps its log, and **pvs-diag**: a Windows connection test
 that tries every way of reaching the PVS, only reads, and ends its report with a plain-language
 diagnosis (what works, what doesn't, and what to do). Download it from the
-[pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.1).
+[pvs-diag release](https://github.com/pedrofilipini/pvs-c/releases/tag/pvs-diag-1.2).
 
 ## pvs-cli
 
@@ -275,7 +280,7 @@ examples/pvs_cli.c     pvs-cli, also a usage example for the library  (shared)
 tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
-docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md, TROUBLESHOOTING.md
+docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md, TROUBLESHOOTING.md, PASSWORD.md
   screenshots/         the dashboard pictures, made from made-up data by make_screenshots.py (demo_server.py)
 remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
   tunnel/                server and client side, keys, pairing, UPnP, PCP / NAT-PMP, IPv6

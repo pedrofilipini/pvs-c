@@ -4,7 +4,7 @@
 // pair, pairs with pvsapp, brings up the tunnel, reads the phone summary through it and,
 // unless -keep, removes itself again.
 //
-//	go run ./cmd/pairtest -url http://pi.local:8080 [-endpoint ip:port] [-keep]
+//	go run ./cmd/pairtest -url http://pi.local:8080 [-endpoint ip:port] [-keep] [-password pw]
 //
 // By default the tunnel goes to the dashboard's own host (on the home network); give
 // -endpoint the public address to test the way in from outside.
@@ -26,9 +26,19 @@ import (
 	"pvsc/remote/tunnel"
 )
 
+// the dashboard password (admin_password), sent with every request when given
+var password string
+
 func getJSON(u string, out any) error {
 	cl := http.Client{Timeout: 15 * time.Second}
-	resp, err := cl.Get(u)
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return err
+	}
+	if password != "" {
+		req.Header.Set("X-Pvsapp-Password", url.QueryEscape(password))
+	}
+	resp, err := cl.Do(req)
 	if err != nil {
 		return err
 	}
@@ -44,6 +54,7 @@ func main() {
 	base := flag.String("url", "http://pi.local:8080", "pvsapp dashboard on the home network")
 	endpoint := flag.String("endpoint", "", "WireGuard address to use (default: dashboard host)")
 	keep := flag.Bool("keep", false, "stay paired")
+	flag.StringVar(&password, "password", "", "the dashboard password, if pvsapp has admin_password set")
 	flag.Parse()
 	log.SetFlags(0)
 

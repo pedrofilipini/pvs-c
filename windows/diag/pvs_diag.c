@@ -15,6 +15,8 @@
  *   5. the libpvs flow exactly as pvsapp does it (discover, login, update), debug log on
  *   6. the live stream (websocket, port 9002) for 20 s
  *   7. /vars 6 times, 10 s apart (does it fail only sometimes?)
+ *   8. pvsapp on this computer (version, its PVS address, may phones connect, Windows Firewall)
+ *      and the phone app's search (who answers the _pvsapp._tcp mDNS question)
  * At the end, a plain-language Diagnosis sums up what the steps found and what to do
  * (docs/TROUBLESHOOTING.md explains the whole log). The log never contains the password or the session cookie. It does contain device serial
  * numbers (as pvsapp's own pages do). */
@@ -22,6 +24,9 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <windows.h>
+#include <tlhelp32.h>
+
+#include "../app/firewall.h"
 
 #include "pvs.h"
 #include "pvs_internal.h"
@@ -66,6 +71,18 @@ static struct {
     size_t devlist_inverters, devlist_silent;
     int ws_msgs;
     int ws_refused;                        /* the PVS refused to turn the stream on */
+    int lp_reads, lp_advanced;             /* live values read with /vars (pvsapp 0.4.7's fallback) */
+    /* 8. pvsapp on this computer */
+    int app_found, app_running;
+    char app_path[MAX_PATH];               /* with %USERPROFILE% for the user's folder */
+    char app_ver[32];
+    int app_vnum;                          /* major*10000 + minor*100 + patch, 0 = unknown */
+    char app_host[256], app_bind[64];
+    int app_port, app_host_answers;
+    fw_status fw;
+    int mdns_self, mdns_others;
+    char mdns_self_name[128];
+    char mdns_from[24];                    /* this computer's address on the PVS's network */
     int repeat_ok;
 } F = { .vars_https = -1, .vars_http = -1, .dlcgi_http = -1, .dlcgi_https = -1, .curl_vars = -1 };
 
@@ -389,8 +406,13 @@ static void live_stream(pvs_t *p)
     pvs_websocket *ws = pvs_get_websocket(p, 9002);
     pvs_ws_add_state_listener(ws, ws_state, NULL);
     pvs_ws_add_listener(ws, ws_data, NULL);
-    pvs_err e = pvs_ws_connect(ws);
-    if (e) out("connect returned %s %s", pvs_err_name(e), pvs_last_error());
+    /* PVS_DIAG_NO_STREAM=1 acts as if the PVS refused the stream: for testing what follows */
+    const char *ns = getenv("PVS_DIAG_NO_STREAM");
+    if (ns && *ns && strcmp(ns, "0")) { out("PVS_DIAG_NO_STREAM is set: not starting the stream (a test)"); F.ws_refused = 1; }
+    else {
+        pvs_err e = pvs_ws_connect(ws);
+        if (e) out("connect returned %s %s", pvs_err_name(e), pvs_last_error());
+    }
     for (int i = 0; i < 20; i++) Sleep(1000);
     out("after 20 s: state %s, %d messages", pvs_conn_state_str(pvs_ws_state(ws)), g_ws_msgs);
     F.ws_msgs = g_ws_msgs;
@@ -408,6 +430,26 @@ static void live_stream(pvs_t *p)
         }
     } else out("no live data received");
     pvs_ws_free(ws);
+
+    if (g_ws_msgs) return;
+    /* no stream: can the live values be read directly? pvsapp 0.4.7 and newer do that instead */
+    out("");
+    out("no stream: reading the live values directly (/vars, match /sys/livedata) 3 times, 5 s apart");
+    long long first_t = -1;
+    for (int i = 1; i <= 3; i++) {
+        if (i > 1) Sleep(5000);
+        pvs_vars v;
+        pvs_err e = pvs_get_varserver_vars(p, "/sys/livedata", &v);
+        if (e) { out("read %d: FAILED %s %s", i, pvs_err_name(e), pvs_last_error()); continue; }
+        pvs_live_data_t l;
+        pvs_live_data_from_varserver(&v, &l);
+        pvs_vars_free(&v);
+        F.lp_reads++;
+        long long t = l.has_time ? (long long)l.time : -1;
+        out("read %d: time %lld, solar %.3f kW, home %.3f kW, grid %.3f kW", i, t, l.pv_p, l.site_load_p, l.net_p);
+        if (first_t < 0) first_t = t;
+        else if (t > first_t) F.lp_advanced = 1;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -444,6 +486,61 @@ static void finding(const char *kind, const char *fmt, ...)
     va_end(ap);
     if (!strcmp(kind, "PROBLEM")) g_problems++;
     out("%-8s %s", kind, buf);
+}
+
+/* what step 8 found, for the Diagnosis */
+static void pvsapp_findings(void)
+{
+    int home_meter = 0;
+    for (int i = 0; i < F.n_meters; i++) if (F.meter_kind[i] == 'c' && F.meter_measures[i]) home_meter = 1;
+    if (!F.app_found) {
+        finding("NOTE", "pvsapp isn't running on this computer, so its settings weren't checked. To check them too, "
+                "run this test on the computer that runs pvsapp.");
+    } else {
+        int bound_local = !_stricmp(F.app_bind, "127.0.0.1") || !_stricmp(F.app_bind, "localhost");
+        if (!F.app_running) finding("NOTE", "pvsapp is set up on this computer but isn't running right now.");
+        if (F.app_vnum && F.app_vnum < 407 && F.ws_refused)
+            finding(home_meter ? "PROBLEM" : "NOTE", "This pvsapp is %s. It needs the live stream, which this PVS "
+                    "refuses, %s Update to pvsapp 0.4.7 or newer: it reads the live values every 5 s instead.",
+                    F.app_ver, home_meter ? "so home use, the grid and the energy totals stay empty." : "so the live view stays empty.");
+        else if (F.app_ver[0]) finding("OK", "pvsapp %s is set up on this computer.", F.app_ver);
+        if (!F.app_host[0]) finding("NOTE", "pvsapp has no PVS address set: it searches the network for the PVS. "
+                                    "Setting %s in pvsapp's Settings is more reliable.", g_host);
+        else if (_stricmp(F.app_host, g_host) && !F.app_host_answers)
+            finding("PROBLEM", "pvsapp reads the PVS at %s, which doesn't answer, but this test reached it at %s. "
+                    "Put %s in pvsapp's Settings (PVS address).", F.app_host, g_host, g_host);
+        else if (_stricmp(F.app_host, g_host))
+            finding("NOTE", "pvsapp reads a PVS at %s, but this test used %s: make sure both are the same PVS.", F.app_host, g_host);
+        if (bound_local)
+            finding("NOTE", "Phones can't open pvsapp: it only lets this computer in. In pvsapp's Settings, tick "
+                    "\"Let phones and other computers on my network open the dashboard\" (only needed for the phone app "
+                    "or other computers).");
+        else if (F.fw.checked && F.fw.firewall_on && (F.fw.blocked || !F.fw.allow_tcp))
+            finding("PROBLEM", "Windows Firewall stops phones from reaching pvsapp on this network (\"%s\", which Windows "
+                    "treats as %s). In pvsapp's Settings, click \"Allow through Windows Firewall\".",
+                    F.fw.network, F.fw.profile == 4 ? "Public" : "Private");
+        else if (F.fw.checked && F.fw.firewall_on && !F.fw.allow_udp)
+            finding("NOTE", "Windows Firewall lets phones open pvsapp, but not its UDP side: the phone app's search and "
+                    "Away from home. In pvsapp's Settings, click \"Allow through Windows Firewall\".");
+        else if (F.fw.checked)
+            finding("OK", "Phones may connect to pvsapp: it listens on the network and Windows Firewall lets them in.");
+        if (!bound_local) {
+            if (F.mdns_self)
+                finding("OK", "pvsapp answers the phone app's search as \"%s\". If the app's search still finds "
+                        "nothing, the router keeps these broadcasts from reaching the phone (common with mesh Wi-Fi, "
+                        "guest networks or \"client isolation\"): pair the phone with the QR code instead "
+                        "(dashboard: System > Away from home > Add a phone), which carries the address, "
+                        "or type %s:%d into the app.",
+                        F.mdns_self_name, F.mdns_from[0] ? F.mdns_from : "this computer", F.app_port);
+            else if (F.app_running)
+                finding("NOTE", "pvsapp didn't answer the phone app's search here, so the app won't find it by itself: "
+                        "pair the phone with the QR code (dashboard: System > Away from home > Add a phone), "
+                        "which carries the address, or type the address into the app.");
+        }
+    }
+    if (F.mdns_others)
+        finding("NOTE", F.mdns_others == 1 ? "Another computer on this network also answers the phone app's search (step 8 shows it)."
+                                           : "%d other computers on this network also answer the phone app's search (step 8 lists them).", F.mdns_others);
 }
 
 static void diagnosis(void)
@@ -558,9 +655,17 @@ static void diagnosis(void)
                     "firmware does. pvsapp 0.4.7 and newer read the live values every 5 s instead: everything works, "
                     "the live view just updates every 5 s instead of every second.");
         else
-            finding("NOTE", "The live stream (port 9002) sent nothing in 20 s%s. pvsapp still works, reading the PVS "
-                    "every poll instead, so the live view updates less often.",
+            finding("NOTE", "The live stream (port 9002) sent nothing in 20 s%s. pvsapp 0.4.7 and newer then read "
+                    "the live values every 5 s instead (older versions show no live view).",
                     F.port_open[2] ? "" : " (the port is closed)");
+        if (!F.ws_msgs && F.lp_reads)
+            finding(F.lp_advanced ? "OK" : "NOTE", F.lp_advanced
+                    ? "Reading the live values directly works and they update (%d of 3 reads): pvsapp 0.4.7's way "
+                      "around a missing stream works on this PVS."
+                    : "The live values could be read directly (%d of 3 reads), but their time didn't move in 10 s.",
+                    F.lp_reads);
+        else if (!F.ws_msgs && F.setup_ok)
+            finding("PROBLEM", "The live values can't be read directly either (step 6), so pvsapp has no live view.");
         if (F.repeat_ok == 6) finding("OK", "6 of 6 repeated requests worked: the connection is steady.");
         else
             finding(F.repeat_ok ? "NOTE" : "PROBLEM", "Only %d of 6 repeated requests worked: the connection to the PVS "
@@ -569,9 +674,276 @@ static void diagnosis(void)
     }
 
 summary:
+    pvsapp_findings();
     out("");
     if (!g_problems) out("No problems found: pvsapp should work with the address %s.", g_host);
     else out("%d problem(s) found: see the PROBLEM lines above.", g_problems);
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. pvsapp on this computer, and the phone app's search             */
+/* ------------------------------------------------------------------ */
+/* C:\Users\<name>\... -> %USERPROFILE%\... (the log is sent to someone else) */
+static void hide_user(const char *in, char *out, size_t n)
+{
+    char prof[MAX_PATH];
+    DWORD k = GetEnvironmentVariableA("USERPROFILE", prof, sizeof prof);
+    if (k && k < sizeof prof && !_strnicmp(in, prof, k)) snprintf(out, n, "%%USERPROFILE%%%s", in + k);
+    else snprintf(out, n, "%s", in);
+}
+
+/* the running pvsapp.exe's full path, or 0 */
+static int running_pvsapp(WCHAR *path, DWORD n)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W pe = { .dwSize = sizeof pe };
+    int found = 0;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok && !found; ok = Process32NextW(snap, &pe)) {
+        if (_wcsicmp(pe.szExeFile, L"pvsapp.exe")) continue;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!h) continue;
+        DWORD len = n;
+        if (QueryFullProcessImageNameW(h, 0, path, &len)) found = 1;
+        CloseHandle(h);
+    }
+    CloseHandle(snap);
+    return found;
+}
+
+/* pvsapp set to start with Windows: "C:\...\pvsapp.exe" --tray "C:\...\pvsapp.ini" */
+static int autostart_pvsapp(char *exe, size_t ne, char *ini, size_t ni)
+{
+    char cmd[3 * MAX_PATH + 32];
+    DWORD sz = sizeof cmd;
+    if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "pvsapp",
+                     RRF_RT_REG_SZ, NULL, cmd, &sz) != ERROR_SUCCESS) return 0;
+    const char *a = strchr(cmd, '"'), *b = a ? strchr(a + 1, '"') : NULL;
+    if (!a || !b) return 0;
+    snprintf(exe, ne, "%.*s", (int)(b - a - 1), a + 1);
+    const char *c = strrchr(cmd, '"'), *d = NULL;
+    if (c && c > b) for (const char *q = c - 1; q > b; q--) if (*q == '"') { d = q; break; }
+    if (d) snprintf(ini, ni, "%.*s", (int)(c - d - 1), d + 1);
+    return 1;
+}
+
+static void file_version(const WCHAR *exe)
+{
+    DWORD h = 0, sz = GetFileVersionInfoSizeW(exe, &h);
+    if (!sz) return;
+    void *buf = malloc(sz);
+    VS_FIXEDFILEINFO *fi = NULL;
+    UINT len = 0;
+    if (buf && GetFileVersionInfoW(exe, 0, sz, buf) && VerQueryValueW(buf, L"\\", (void **)&fi, &len) && fi) {
+        int ma = HIWORD(fi->dwFileVersionMS), mi = LOWORD(fi->dwFileVersionMS), pa = HIWORD(fi->dwFileVersionLS);
+        snprintf(F.app_ver, sizeof F.app_ver, "%d.%d.%d", ma, mi, pa);
+        F.app_vnum = ma * 10000 + mi * 100 + pa;
+    }
+    free(buf);
+}
+
+/* the few settings that matter here (never the password) */
+static void read_ini(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) { out("could not read %s", path); return; }
+    snprintf(F.app_bind, sizeof F.app_bind, "127.0.0.1");      /* pvsapp's defaults on Windows */
+    F.app_port = 80;
+    char line[1100];
+    while (fgets(line, sizeof line, f)) {
+        char *s = line;
+        while (*s == ' ' || *s == '\t') s++;
+        if (*s == ';' || *s == '#' || *s == '[') continue;
+        char *eq = strchr(s, '=');
+        if (!eq) continue;
+        char *ke = eq;
+        while (ke > s && (ke[-1] == ' ' || ke[-1] == '\t')) ke--;
+        *ke = 0;
+        char *v = eq + 1;
+        while (*v == ' ' || *v == '\t') v++;
+        v[strcspn(v, "\r\n;")] = 0;
+        for (char *e = v + strlen(v); e > v && (e[-1] == ' ' || e[-1] == '\t'); ) *--e = 0;
+        if (!_stricmp(s, "host")) snprintf(F.app_host, sizeof F.app_host, "%s", v);
+        else if (!_stricmp(s, "http_bind")) snprintf(F.app_bind, sizeof F.app_bind, "%s", v);
+        else if (!_stricmp(s, "http_port")) F.app_port = atoi(v);
+    }
+    fclose(f);
+}
+
+/* a DNS name at off in pkt (with compression) -> dotted text; returns the offset after it */
+static int dns_name(const unsigned char *b, int n, int off, char *out, size_t on)
+{
+    int end = -1, jumps = 0;
+    size_t k = 0;
+    out[0] = 0;
+    while (off < n) {
+        int len = b[off];
+        if (len == 0) { if (end < 0) end = off + 1; break; }
+        if ((len & 0xC0) == 0xC0) {
+            if (off + 1 >= n || ++jumps > 20) return -1;
+            if (end < 0) end = off + 2;
+            off = (len & 0x3F) << 8 | b[off + 1];
+            continue;
+        }
+        if (off + 1 + len > n) return -1;
+        if (k && k + 1 < on) out[k++] = '.';
+        for (int i = 0; i < len && k + 1 < on; i++) out[k++] = (char)b[off + 1 + i];
+        out[k] = 0;
+        off += 1 + len;
+    }
+    return end;
+}
+
+static int is_my_address(unsigned long ip)
+{
+    for (int i = 0; i < F.n_adapters; i++) if (F.ad_ip[i] == ip) return 1;
+    return 0;
+}
+
+/* the phone app's question: who offers _pvsapp._tcp.local? (asked from the PVS's network) */
+static void mdns_search(void)
+{
+    /* the adapter on the PVS's network; else the likeliest home network: 192.168, 10, 172.16-31,
+     * never 169.254 (no address from a router: VPN and unplugged adapters) */
+    unsigned long local = 0;
+    int best = 99;
+    for (int i = 0; i < F.n_adapters; i++) {
+        unsigned long a = ntohl(F.ad_ip[i]);
+        int r = (a >> 16) == 0xC0A8 ? 0 : (a >> 24) == 10 ? 1 : (a & 0xFFF00000ul) == 0xAC100000ul ? 2
+              : (a >> 16) == 0xA9FE ? 9 : 3;
+        if (r < best) { best = r; local = F.ad_ip[i]; }
+    }
+    for (int i = 0; i < F.n_adapters && F.pvs_ip; i++) {
+        unsigned long m = F.ad_prefix[i] <= 0 ? 0 : htonl(0xFFFFFFFFul << (32 - F.ad_prefix[i]));
+        if ((F.ad_ip[i] & m) == (F.pvs_ip & m)) { local = F.ad_ip[i]; break; }
+    }
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) { out("could not open a socket"); return; }
+    struct sockaddr_in me = { .sin_family = AF_INET, .sin_addr.s_addr = INADDR_ANY };
+    bind(s, (struct sockaddr *)&me, sizeof me);
+    struct in_addr ifa = { .s_addr = local };
+    setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&ifa, sizeof ifa);
+    DWORD loop = 1, ttl = 255;
+    setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, (const char *)&loop, sizeof loop);
+    setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, (const char *)&ttl, sizeof ttl);
+
+    unsigned char q[64] = { 0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
+    int k = 12;
+    static const char *labels[] = { "_pvsapp", "_tcp", "local" };
+    for (int i = 0; i < 3; i++) { q[k++] = (unsigned char)strlen(labels[i]); memcpy(q + k, labels[i], strlen(labels[i])); k += (int)strlen(labels[i]); }
+    q[k++] = 0; q[k++] = 0; q[k++] = 12; q[k++] = 0; q[k++] = 1;      /* PTR, IN */
+    struct sockaddr_in grp = { .sin_family = AF_INET, .sin_port = htons(5353) };
+    grp.sin_addr.s_addr = inet_addr("224.0.0.251");
+    char la[24];
+    inet_ntop(AF_INET, &ifa, la, sizeof la);
+    snprintf(F.mdns_from, sizeof F.mdns_from, "%s", la);
+    out("asking who offers _pvsapp._tcp.local (the phone app's search), from %s, for 3 s", la);
+
+    char seen[16][160];
+    int nseen = 0;
+    double start = now_ms();
+    int sent = 0;
+    while (now_ms() - start < 3000) {
+        if (sent < 2 && now_ms() - start >= sent * 1000.0) {
+            if (sendto(s, (const char *)q, k, 0, (struct sockaddr *)&grp, sizeof grp) < 0)
+                out("sending failed: winsock error %d", WSAGetLastError());
+            sent++;
+        }
+        fd_set rd;
+        FD_ZERO(&rd);
+        FD_SET(s, &rd);
+        struct timeval tv = { 0, 200000 };
+        if (select(0, &rd, NULL, NULL, &tv) <= 0) continue;
+        unsigned char b[2048];
+        struct sockaddr_in from;
+        int fl = sizeof from;
+        int n = recvfrom(s, (char *)b, sizeof b, 0, (struct sockaddr *)&from, &fl);
+        if (n < 12) continue;
+        int qd = b[4] << 8 | b[5], rr = (b[6] << 8 | b[7]) + (b[8] << 8 | b[9]) + (b[10] << 8 | b[11]);
+        int off = 12;
+        char name[256], inst[256] = "";
+        int port = 0;
+        for (int i = 0; i < qd && off > 0; i++) { off = dns_name(b, n, off, name, sizeof name); if (off > 0) off += 4; }
+        for (int i = 0; i < rr && off > 0 && off + 10 <= n; i++) {
+            off = dns_name(b, n, off, name, sizeof name);
+            if (off < 0 || off + 10 > n) break;
+            int type = b[off] << 8 | b[off + 1], rdlen = b[off + 8] << 8 | b[off + 9];
+            int rd0 = off + 10;
+            if (rd0 + rdlen > n) break;
+            if (type == 12 && !_stricmp(name, "_pvsapp._tcp.local")) dns_name(b, n, rd0, inst, sizeof inst);
+            if (type == 33 && rdlen >= 6) port = b[rd0 + 4] << 8 | b[rd0 + 5];
+            off = rd0 + rdlen;
+        }
+        if (!inst[0]) continue;
+        char *dot = strstr(inst, "._pvsapp");
+        if (dot) *dot = 0;
+        char fa[24], line[160];
+        inet_ntop(AF_INET, &from.sin_addr, fa, sizeof fa);
+        int mine = is_my_address(from.sin_addr.s_addr);
+        snprintf(line, sizeof line, "\"%s\" at %s:%d%s", inst, fa, port, mine ? " (this computer)" : "");
+        int dup = 0;
+        for (int i = 0; i < nseen; i++) if (!strcmp(seen[i], line)) dup = 1;
+        if (dup || nseen >= 16) continue;
+        snprintf(seen[nseen++], sizeof seen[0], "%s", line);
+        out("answer: %s", line);
+        if (mine) { F.mdns_self = 1; snprintf(F.mdns_self_name, sizeof F.mdns_self_name, "%s", inst); }
+        else F.mdns_others++;
+    }
+    if (!nseen) out("no answer");
+    closesocket(s);
+}
+
+static void pvsapp_here(void)
+{
+    section("8. pvsapp on this computer, and the phone app's search");
+    WCHAR wexe[MAX_PATH];
+    char exe[MAX_PATH] = "", ini[MAX_PATH] = "", shown[MAX_PATH];
+    if (running_pvsapp(wexe, MAX_PATH)) {
+        F.app_found = F.app_running = 1;
+        WideCharToMultiByte(CP_UTF8, 0, wexe, -1, exe, sizeof exe, NULL, NULL);
+    } else if (autostart_pvsapp(exe, sizeof exe, ini, sizeof ini)) {
+        F.app_found = 1;
+        MultiByteToWideChar(CP_ACP, 0, exe, -1, wexe, MAX_PATH);
+    }
+    if (!F.app_found) out("pvsapp is not running on this computer and is not set to start with Windows");
+    else {
+        if (!ini[0]) {
+            snprintf(ini, sizeof ini, "%s", exe);
+            char *sl = strrchr(ini, '\\');
+            snprintf(sl ? sl + 1 : ini, sizeof ini - (sl ? (size_t)(sl + 1 - ini) : 0), "pvsapp.ini");
+        }
+        file_version(wexe);
+        hide_user(exe, shown, sizeof shown);
+        F.app_path[0] = 0;
+        snprintf(F.app_path, sizeof F.app_path, "%s", shown);
+        out("pvsapp %s, %s: %s", F.app_ver[0] ? F.app_ver : "(version unknown)", F.app_running ? "running" : "not running, starts with Windows", shown);
+        hide_user(ini, shown, sizeof shown);
+        out("settings: %s", shown);
+        read_ini(ini);
+        out("  host = %s   (the PVS address pvsapp uses%s)", F.app_host[0] ? F.app_host : "(empty)", F.app_host[0] ? "" : ": it searches the network");
+        out("  http_bind = %s, http_port = %d   (127.0.0.1 = only this computer may open the dashboard)", F.app_bind, F.app_port);
+        if (F.app_host[0] && _stricmp(F.app_host, g_host)) {
+            int open = 0, keep_resolved = F.resolved;
+            unsigned long keep_ip = F.pvs_ip;        /* tcp_probe records the address it looked up */
+            char keep[256];
+            snprintf(keep, sizeof keep, "%s", g_host);
+            snprintf(g_host, sizeof g_host, "%s", F.app_host);
+            out("pvsapp's address differs from the one tested; trying it on port 443:");
+            tcp_probe(443, &open);
+            snprintf(g_host, sizeof g_host, "%s", keep);
+            F.resolved = keep_resolved;
+            F.pvs_ip = keep_ip;
+            F.app_host_answers = open;
+        }
+        if (fw_check_exe(wexe, &F.fw) == 0)
+            out("Windows Firewall: network \"%s\" is %s, firewall %s; rules for this pvsapp.exe allow TCP %s, UDP %s%s",
+                F.fw.network, F.fw.profile == 4 ? "Public" : F.fw.profile == 2 ? "Private" : "Domain",
+                F.fw.firewall_on ? "on" : "off", F.fw.allow_tcp ? "yes" : "no", F.fw.allow_udp ? "yes" : "no",
+                F.fw.blocked ? ", and a rule BLOCKS it" : "");
+        else out("Windows Firewall: %s", F.fw.error);
+    }
+    out("");
+    mdns_search();
 }
 
 int main(int argc, char **argv)
@@ -652,6 +1024,7 @@ int main(int argc, char **argv)
     pvs_free(p);
 
 done:
+    pvsapp_here();
     diagnosis();
 
     section("Done");

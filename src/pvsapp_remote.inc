@@ -22,6 +22,10 @@
  *   - /api/remote/... answer only for requests addressed by IP, a single-label name or a
  *     .local/.lan/.home name (stops a web page using DNS rebinding), and changes need the
  *     token from /api/remote/status (stops other web pages from triggering them).
+ *   - With admin_password set (pvsapp.ini; Settings > History on Windows), making a pairing
+ *     code and removing a phone also need it (X-Pvsapp-Password, checked by h_password_ok in
+ *     pvsapp_history.inc), so a guest on the home Wi-Fi can't pair a phone of their own. Without
+ *     one, anyone who can open the dashboard can, as before.
  *
  * pvsapp.ini:  remote_access = 1, remote_port = 51820, remote_upnp = 1, remote_address = */
 
@@ -452,6 +456,8 @@ static void api_mobile_endpoints(const http_req *r, sb *b)
 }
 
 /* GET /api/remote/... (see the top of this file) */
+static int h_password_ok(const http_req *r, sb *b, int *status);   /* pvsapp_history.inc */
+
 static void api_remote(const http_req *r, sb *b, int *status)
 {
     if (!r_host_ok(r->host)) {
@@ -472,6 +478,7 @@ static void api_remote(const http_req *r, sb *b, int *status)
         j_kv_s(b, "error", R.running ? NULL : R.error, 1);
         j_kv_s(b, "public_key", R.running ? R.pub : NULL, 1);
         j_kv_s(b, "token", R.token, 1);
+        sb_printf(b, "\"password_set\":%s,", CFG.admin_password[0] ? "true" : "false");
         sb_puts(b, "\"endpoints\":");
         int odd = r_endpoints(b);
         sb_printf(b, ",\"not_public\":%s,\"tunnel\":", odd ? "true" : "false");
@@ -521,6 +528,7 @@ static void api_remote(const http_req *r, sb *b, int *status)
     if (!R.running) { r_error(b, status, 409, "Remote access is not on (remote_access = 1 in pvsapp.ini)."); return; }
     if (!strcmp(what, "invite")) {
         if (!r_token_ok(r)) { r_error(b, status, 403, "missing or wrong token"); return; }
+        if (CFG.admin_password[0] && !h_password_ok(r, b, status)) return;
         APP_LOCK(&g_state_lock);
         pvs_remote_random(24, R.secret, sizeof R.secret);
         R.secret_until = (int64_t)time(NULL) + R_INVITE_S;
@@ -588,6 +596,7 @@ static void api_remote(const http_req *r, sb *b, int *status)
     if (!strcmp(what, "remove")) {
         char pub[64] = "";
         if (!r_token_ok(r)) { r_error(b, status, 403, "missing or wrong token"); return; }
+        if (CFG.admin_password[0] && !h_password_ok(r, b, status)) return;
         http_query_str(r, "pub", pub, sizeof pub);
         APP_LOCK(&g_dbw_lock);
         int n = 0;

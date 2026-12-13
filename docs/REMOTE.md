@@ -155,7 +155,9 @@ removing its key cuts it off.
 
 WireGuard itself is the authentication: each paired phone is a peer with its own key pair.
 A packet not signed by a known key gets no reply, so to a port scanner the UDP port looks
-closed. There are no passwords, no TLS certificates and no login page.
+closed. There are no passwords, no TLS certificates and no login page. Who may *pair* a phone
+is decided on the home network: anyone who can open the dashboard, or, with `admin_password`
+set, only who knows it ([PASSWORD.md](PASSWORD.md)).
 
 ## Home server side
 
@@ -246,7 +248,10 @@ reservation): the router's port forward points at it, so if the server's address
 remote access breaks. The install guides for every version say the same.
 
 1. On the dashboard: ***System › Away from home › Add a phone.*** pvsapp shows a QR code valid
-   for 10 minutes. As built it holds a link to `phone.html` on the home LAN address with a
+   for 10 minutes. With `admin_password` set, making the code (and removing a phone) needs it
+   ([PASSWORD.md](PASSWORD.md)); without one, anyone who can open the dashboard can make one.
+   For 14 days after a phone pairs, the dashboard shows a banner naming it until someone clicks
+   *I know this phone*. As built it holds a link to `phone.html` on the home LAN address with a
    one-time pairing secret; the app gets the server's public key, the endpoint list and the
    UDP port in the pairing answer.
 2. The phone's camera opens the link, which hands it to the app; the app generates its own

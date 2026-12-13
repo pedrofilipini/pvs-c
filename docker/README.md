@@ -94,7 +94,7 @@ docker rm -f pvsapp
 
 then the same `docker run` as above. With Compose: `docker compose pull && docker compose up -d`.
 Settings, database and paired phones are in the volume and stay. Each release is also tagged
-with its version (`ghcr.io/pedrofilipini/pvs-c:0.4.6`), to stay on one or go back to it.
+with its version (`ghcr.io/pedrofilipini/pvs-c:0.4.7`), to stay on one or go back to it.
 
 ## Moving an existing database
 
@@ -125,7 +125,8 @@ the home Wi-Fi by itself, as with the other versions. **Away from home**: set
 `remote_access = 1` in the settings and restart; pvsapp listens on UDP port 51820 and asks the
 router to forward it (UPnP). Then pair the phone on the dashboard: *System › Away from home ›
 Add a phone*. Details: [linux/README.md](../linux/README.md#your-data-on-the-phone) and
-[docs/REMOTE.md](../docs/REMOTE.md).
+[docs/REMOTE.md](../docs/REMOTE.md). Share your Wi‑Fi with guests? Set `admin_password` so only
+you can pair phones: [docs/PASSWORD.md](../docs/PASSWORD.md#docker).
 
 ## Without the host's network
 

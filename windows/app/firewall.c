@@ -85,12 +85,13 @@ static int category_to_profile(NLM_NETWORK_CATEGORY c)
          : c == NLM_NETWORK_CATEGORY_PRIVATE ? NET_FW_PROFILE2_PRIVATE : NET_FW_PROFILE2_DOMAIN;
 }
 
-/* Calls fn for every firewall rule for this pvsapp.exe in the given direction. */
+/* Calls fn for every inbound firewall rule for the program `exe` (NULL = this pvsapp.exe). */
 typedef void (*rule_fn)(INetFwRule *r, void *ctx);
-static int for_my_rules(INetFwPolicy2 *pol, rule_fn fn, void *ctx)
+static int for_rules_of(INetFwPolicy2 *pol, const WCHAR *exe, rule_fn fn, void *ctx)
 {
     WCHAR me[MAX_PATH];
-    exe_path(me, MAX_PATH);
+    if (exe) lstrcpynW(me, exe, MAX_PATH);
+    else exe_path(me, MAX_PATH);
     INetFwRules *rules = NULL;
     if (FAILED(INetFwPolicy2_get_Rules(pol, &rules)) || !rules) return -1;
     IUnknown *u = NULL;
@@ -138,7 +139,9 @@ static void tally(INetFwRule *r, void *ctx)
     if (proto == FW_PROTO_ANY || proto == NET_FW_IP_PROTOCOL_UDP) s->allow_udp = 1;
 }
 
-int fw_check(fw_status *s)
+int fw_check(fw_status *s) { return fw_check_exe(NULL, s); }
+
+int fw_check_exe(const wchar_t *exe, fw_status *s)
 {
     memset(s, 0, sizeof *s);
     HRESULT ci = CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -167,7 +170,7 @@ int fw_check(fw_status *s)
         VARIANT_BOOL on = VARIANT_TRUE;
         INetFwPolicy2_get_FirewallEnabled(pol, (NET_FW_PROFILE_TYPE2)s->profile, &on);
         s->firewall_on = on == VARIANT_TRUE;
-        if (for_my_rules(pol, tally, s)) snprintf(s->error, sizeof s->error, "Windows Firewall's rules could not be read.");
+        if (for_rules_of(pol, exe, tally, s)) snprintf(s->error, sizeof s->error, "Windows Firewall's rules could not be read.");
         else s->checked = 1;
         INetFwPolicy2_Release(pol);
     }
@@ -210,7 +213,7 @@ int fw_fix_elevated(void)
         code = 4;
     } else {
         int off = 0;
-        for_my_rules(pol, disable_blocks, &off);
+        for_rules_of(pol, NULL, disable_blocks, &off);
         INetFwRules *rules = NULL;
         INetFwRule *r = NULL;
         WCHAR me[MAX_PATH];

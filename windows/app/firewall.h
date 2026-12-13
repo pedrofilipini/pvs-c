@@ -30,6 +30,8 @@ typedef struct {
 
 /* Check the firewall for this pvsapp.exe. Any thread; returns 0 if the check ran. */
 int fw_check(fw_status *s);
+/* The same for another program's rules (full path; NULL = this exe): pvs-diag checks pvsapp.exe. */
+int fw_check_exe(const wchar_t *exe, fw_status *s);
 
 /* Ask Windows to run the fix as administrator and wait for it (may take as long as the user
  * takes to answer the prompt). Returns 0 = done, 1 = the user said No, -1 = failed (msg says

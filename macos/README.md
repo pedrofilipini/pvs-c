@@ -339,6 +339,8 @@ pvsapp: no VPN app, no account, nothing in the cloud. It needs the download, or 
    code with the phone's camera, and confirm in the app. Away from home, the app's status line
    says *Live via internet*.
 
+**Share your Wi‑Fi with guests?** Without a password, anyone on your home Wi‑Fi can pair a phone of their own and keep seeing your solar data and home use from anywhere. Set the dashboard password (`admin_password`) so only you can: [docs/PASSWORD.md](../docs/PASSWORD.md) shows how, step by step.
+
 A phone can follow several collectors (your home, a relative's): each is a place in the app,
 paired on its own; tap the name at the top of the app to switch. How it works and why it's safe: [docs/REMOTE.md](../docs/REMOTE.md).
 

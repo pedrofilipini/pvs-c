@@ -187,7 +187,7 @@ take effect at the next start.
 | `poll_interval` | `10` | Seconds between device polls (minimum 2). |
 | `commit_interval` | `10` | Seconds between database commits. |
 | `history_dir` | *(empty)* | Folder of CSV files with history (energy totals, readings or panel reports), imported at every start and shown on the History tab; see [Adding history](#adding-history). Files can also be added without it (dashboard, or Settings on Windows). |
-| `admin_password` | *(empty)* | Password for adding and removing history on the dashboard (*History › Add your history*). Empty = that is off; the `history_dir` folder and Windows Settings still work. On Windows, set it in Settings › History › *Changes on the dashboard*. See [Adding history](#adding-history). |
+| `admin_password` | *(empty)* | The dashboard password: asked for to add or remove history files (*History › Add your history*) and to add or remove phones (*System › Away from home*). Empty = adding history there is off, and anyone who can open the dashboard can add a phone. On Windows, set it in Settings › History › *Changes on the dashboard*. See [PASSWORD.md](PASSWORD.md). |
 | `compact_after_days` | `30` | Live data older than this is compacted to the first and last reading of each minute; see [Database size](#database-size). `0` keeps every reading. |
 | `start_with_windows` | *(empty)* | `1` = start pvsapp in the tray when you sign in to Windows, `0` = don't; empty = not chosen yet (pvsapp asks once). See [Start with Windows](#start-with-windows). Windows version only. |
 | `remote_access` | `0` | `1` = Away from home for the phone app; see [Remote access](#remote-access). |
@@ -492,7 +492,8 @@ says this copy was built without remote access. To turn it on:
    the home's public address. If it warns that the address is not public, the internet provider
    uses CGNAT: over IPv4 remote access can't work; it can over IPv6 when the computer has a
    public IPv6 address (the warning says so).
-3. *Add a phone* shows a QR code. Scan it with the phone on the home Wi‑Fi and confirm in the
+3. *Add a phone* shows a QR code (with `admin_password` set, after asking for it: see
+   [PASSWORD.md](PASSWORD.md)). Scan it with the phone on the home Wi‑Fi and confirm in the
    app. The phone appears in the list, with its last contact; *Remove* cuts it off. A phone
    not seen for 30 days (no tunnel connection and the app not opened at home, which it
    reports with `/api/mobile/endpoints?pub=`) is marked *Not seen for N days*, with a note

@@ -191,6 +191,12 @@ works.
    `192.168.1.20:8080`; `:8080` is added if you leave it out). See
    [docs/APP.md](../docs/APP.md#phone-app).
 
+   **If the phone doesn't connect, pair it with the QR code:** on the dashboard, *System › Away
+   from home › **Add a phone***, scan the code with the phone's camera and tap **Set up in the
+   Solar app**. The code carries the collector's address, so the app connects straight away, and
+   it pairs the phone too: the app then also works away from home. See
+   [below](#the-app-doesnt-find-pvsapp-but-the-qr-code-works).
+
 **Prefer not to install a downloaded app?** [Build it yourself](#build) from the source code.
 
 **For others in your home:** put `solar.apk` in pvsapp's `web` folder; the page that the
@@ -210,6 +216,37 @@ network open the dashboard* in Settings).
 reservation"). Otherwise the router may hand out a new address after a restart and the app (and
 pvsapp) can't find them anymore.
 
+### The app doesn't find pvsapp, but the QR code works
+
+Opened on its own, the app has to *search* the Wi‑Fi for pvsapp: for 10 seconds it asks the
+network who offers pvsapp (the same kind of broadcast printers and TVs use to be found, called
+mDNS), and only a collector that answers is listed under **On your network**. The QR code on
+the dashboard's System tab skips the search: it carries the collector's exact address, so the
+app connects straight away. So when **the search finds nothing but the QR code connects at
+once**, pvsapp, the Wi‑Fi and the computer's firewall all work, and what fails is only the
+search:
+
+* **The router doesn't pass the broadcasts between devices.** Common with mesh Wi‑Fi systems,
+  guest networks, the 2.4 GHz and 5 GHz bands treated as separate networks, and settings called
+  *client isolation* or *AP isolation*.
+* On Windows, **pvsapp isn't allowed in for UDP**: click **Allow through Windows Firewall** in
+  pvsapp's Settings.
+
+**What to do: pair the phone with the QR code.** On the dashboard, open *System › Away from
+home*, click **Add a phone**, scan the code with the phone's camera and tap **Set up in the Solar
+app**, then confirm in the app. It connects at once, and the phone is paired as well, so the app
+also works away from home and can use the Show everything switch. (Away from home must be on
+in pvsapp, see [Away from home](#away-from-home). Without it, the QR code at the top of the
+System tab connects the phone without pairing it; typing the address works too.)
+
+Nothing else has to be fixed: once connected, the app keeps the address and doesn't search
+again, as long as the computer's address stays the same (a fixed address, see above). [pvs-diag](../docs/TROUBLESHOOTING.md#pvs-diag-the-connection-test),
+run on the computer with pvsapp, checks that pvsapp answers the search.
+
+Pairing isn't what makes the connection work (at home the app connects to an unpaired pvsapp
+as well): the address in the code is. Pairing adds away from home and the
+[Show everything](#when-your-pvs-doesnt-measure-everything) switch.
+
 The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
 it says so. Telling places apart (see [Several places](#several-places)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
 updated that day) with Away from home on; with an older one the app takes whichever pvsapp answers at the address. The dashboard knows a phone used only at
@@ -227,6 +264,8 @@ home is still in use from pvsapp 0.4.0 on.
    Details: [docs/APP.md](../docs/APP.md#remote-access).
 2. With the phone on the home Wi‑Fi: dashboard › *System* › *Away from home* › **Add a phone**,
    scan the QR code with the phone's camera, tap **Set up in the Solar app**, confirm in the app.
+   If the dashboard asks for a password, it's the dashboard password set on the collector
+   ([how to set one](../docs/PASSWORD.md): worth it if guests use your Wi‑Fi).
 3. That's all. Whenever the home address doesn't answer, the app goes through the tunnel; the
    status line then says *Live via internet*. While away it tries the home address again about
    once a minute, so it switches back by itself.
