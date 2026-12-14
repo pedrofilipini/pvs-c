@@ -369,6 +369,27 @@ static HWND add(const char *cls, const char *text, DWORD style, int x, int y, in
     return c;
 }
 
+/* the height (in 96-dpi units, like add()'s) that `text` needs when wrapped at `w`: the hints
+ * are sized to their text, so a longer text or another font never gets cut off */
+static int text_h(const char *text, int w, HFONT f)
+{
+    HDC dc = GetDC(g_w);
+    HGDIOBJ old = SelectObject(dc, f ? f : g_font);
+    RECT r = { 0, 0, S(w), 0 };
+    DrawTextA(dc, text, -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_EXPANDTABS);
+    SelectObject(dc, old);
+    ReleaseDC(g_w, dc);
+    return MulDiv(r.bottom, 96, g_dpi) + 2;
+}
+
+/* a grey hint sized to its text; returns its height */
+static int hint_at(const char *text, int x, int y, int w, int id, int page)
+{
+    int h = text_h(text, w, NULL);
+    add("STATIC", text, 0, x, y, w, h, id, page, NULL);
+    return h;
+}
+
 static void show_page(int page)
 {
     for (int i = 0; i < g_nctl; i++)
@@ -645,10 +666,9 @@ static void build(HWND w, const char *note)
                 WS_TABSTOP | BS_AUTOCHECKBOX | (settings_remote_built ? 0 : WS_DISABLED), x0, y, 480, 24, ID_AWAY, f->page, NULL);
             CheckDlgButton(w, ID_AWAY, settings_remote_built && atoi(vals[i]) ? BST_CHECKED : BST_UNCHECKED);
             y += 28;
-            add("STATIC", settings_remote_built ? f->hint
-                : "This copy of pvsapp was built without remote access (building it needs Go).",
-                0, x0 + 20, y, 460, 100, ID_HINT + i, f->page, NULL);
-            y += 112;
+            y += hint_at(settings_remote_built ? f->hint
+                         : "This copy of pvsapp was built without remote access (building it needs Go).",
+                         x0 + 20, y, 460, ID_HINT + i, f->page) + 12;
             /* Windows Firewall: read when the window opens, fixed with one Windows prompt */
             add("STATIC", "Windows Firewall", 0, x0, y, 460, 20, -1, f->page, g_font_bold);
             y += 24;
@@ -659,28 +679,25 @@ static void build(HWND w, const char *note)
             continue;
         }
         if (f->kind == K_HIST) {       /* the History tab: import files now, or name a folder */
-            add("STATIC", "Add history from before pvsapp started collecting: the yearly files from "
+            y += hint_at("Add history from before pvsapp started collecting: the yearly files from "
                 "SunStrong's data export, a spreadsheet saved as CSV, or any CSV the dashboard's History "
                 "tab downloaded (from this computer or another pvsapp). A file only fills gaps: what "
-                "pvsapp measured itself is never changed.", 0, x0, y, 470, 72, ID_HINT + 70, f->page, NULL);
-            y += 78;
+                "pvsapp measured itself is never changed.", x0, y, 470, ID_HINT + 70, f->page) + 8;
             add("BUTTON", "Import files...", WS_TABSTOP | BS_PUSHBUTTON, x0, y, 150, 30, ID_IMPORT, f->page, NULL);
             y += 38;
             g_imp_status = add("STATIC", "", 0, x0, y, 470, 54, ID_IMPSTATUS, f->page, NULL);
             y += 58;
-            add("STATIC", "A spreadsheet needs a column with the year, month or day (2019, 2019-01, "
+            y += hint_at("A spreadsheet needs a column with the year, month or day (2019, 2019-01, "
                 "2019-01-31) and kWh columns for solar, home use or grid (\"Solar kWh\", "
                 "\"Consumption\", \"Grid\"). The dashboard explains more under What a file can hold.",
-                0, x0, y, 470, 52, ID_HINT + 71, f->page, NULL);
-            y += 60;
+                x0, y, 470, ID_HINT + 71, f->page) + 8;
             add("STATIC", "Folder imported at every start", 0, x0, y, 470, 20, -1, f->page, g_font_bold);
             y += 26;
             f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL, x0, y, 370, 26, 1000 + i, f->page, NULL);
             SendMessageA(f->edit, EM_SETLIMITTEXT, 1000, 0);
             add("BUTTON", "Browse...", WS_TABSTOP | BS_PUSHBUTTON, x0 + 378, y - 1, 92, 28, ID_BROWSE, f->page, NULL);
             y += 32;
-            add("STATIC", f->hint, 0, x0, y, 470, 36, ID_HINT + i, f->page, NULL);
-            page_y[f->page] = y + 44;
+            page_y[f->page] = y + hint_at(f->hint, x0, y, 470, ID_HINT + i, f->page) + 8;
             continue;
         }
         if (f->kind == K_ADMIN) {      /* the History tab: password for changes on the dashboard */
@@ -690,16 +707,14 @@ static void build(HWND w, const char *note)
             f->edit = add("EDIT", vals[i], WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, x0 + 84, y, f->width, 26, 1000 + i, f->page, NULL);
             SendMessageA(f->edit, EM_SETLIMITTEXT, 120, 0);
             y += 32;
-            add("STATIC", f->hint, 0, x0, y, 470, 68, ID_HINT + i, f->page, NULL);
-            page_y[f->page] = y + 74;
+            page_y[f->page] = y + hint_at(f->hint, x0, y, 470, ID_HINT + i, f->page) + 8;
             continue;
         }
         if (f->kind == K_CHECK) {
             add("BUTTON", f->label, WS_TABSTOP | BS_AUTOCHECKBOX, x0, y, 480, 24, 1000 + i, f->page, NULL);
             CheckDlgButton(w, 1000 + i, atoi(vals[i]) ? BST_CHECKED : BST_UNCHECKED);
             y += 28;
-            add("STATIC", f->hint, 0, x0 + 20, y, 460, 70, ID_HINT + i, f->page, NULL);
-            page_y[f->page] = y + 78;
+            page_y[f->page] = y + hint_at(f->hint, x0 + 20, y, 460, ID_HINT + i, f->page) + 10;
             continue;
         }
         if (f->kind == K_BIND) {
@@ -707,8 +722,7 @@ static void build(HWND w, const char *note)
                 WS_TABSTOP | BS_AUTOCHECKBOX, x0, y, 480, 24, ID_BIND, f->page, NULL);
             CheckDlgButton(w, ID_BIND, !strcmp(vals[i], "0.0.0.0") ? BST_CHECKED : BST_UNCHECKED);
             y += 28;
-            add("STATIC", f->hint, 0, x0 + 20, y, 460, 40, ID_HINT + i, f->page, NULL);
-            page_y[f->page] = y + 48;
+            page_y[f->page] = y + hint_at(f->hint, x0 + 20, y, 460, ID_HINT + i, f->page) + 10;
             continue;
         }
         add("STATIC", f->label, 0, x0, y + 4, fx - x0 - 8, 20, -1, f->page, NULL);
@@ -731,9 +745,7 @@ static void build(HWND w, const char *note)
         if (!strcmp(f->key, "host"))
             g_btn_find = add("BUTTON", "Find automatically", WS_TABSTOP | BS_PUSHBUTTON, fx + f->width + 10, y - 33, 144, 28, ID_FIND, f->page, NULL);
         if (f->hint) {
-            int lines = (int)strlen(f->hint) / 52 + 1;
-            add("STATIC", f->hint, 0, fx, y, fw, 17 * lines, ID_HINT + i, f->page, NULL);
-            y += 17 * lines + 10;
+            y += hint_at(f->hint, fx, y, fw, ID_HINT + i, f->page) + 10;
         } else y += 2;
         page_y[f->page] = y;
     }
