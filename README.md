@@ -217,6 +217,8 @@ Parts of the dashboard missing, or pvsapp can't reach the PVS? [docs/TROUBLESHOO
 
 Share your Wi‑Fi with guests? Set a dashboard password so only you can pair phones:
 [docs/PASSWORD.md](docs/PASSWORD.md).
+
+Reinstalling or moving pvsapp? Your whole history is in one file: [back it up first](docs/BACKUP.md).
 has quick checks, where each version keeps its log, and **pvs-diag**: a Windows connection test
 that tries every way of reaching the PVS, only reads, and ends its report with a plain-language
 diagnosis (what works, what doesn't, and what to do). Download it from the
@@ -280,7 +282,7 @@ examples/pvs_cli.c     pvs-cli, also a usage example for the library  (shared)
 tests/test_unit.c      offline checks of Python-compatible behaviour  (shared)
 tests/parity.py        live comparison against pypvs
 tests/audit_raw.py     independent check of what pvsapp reports
-docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md, TROUBLESHOOTING.md, PASSWORD.md
+docs/                  APP.md, LIBRARY.md, PROTOCOL.md, PORTING.md, REMOTE.md, TROUBLESHOOTING.md, PASSWORD.md, BACKUP.md
   screenshots/         the dashboard pictures, made from made-up data by make_screenshots.py (demo_server.py)
 remote/                Away from home in Go (WireGuard), built into pvsapp when Go is installed -> remote/README.md
   tunnel/                server and client side, keys, pairing, UPnP, PCP / NAT-PMP, IPv6

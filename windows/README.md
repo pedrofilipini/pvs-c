@@ -46,6 +46,20 @@ You don't need to install anything else.
 
 Also read [Before the first run: fixed addresses](#before-the-first-run-fixed-addresses).
 
+### Updating to a new version
+
+**Don't delete your `pvsapp-windows` folder:** your whole history is in it (`pvs_data.db`).
+
+1. Stop pvsapp: right-click the sun icon in the tray and choose **Exit**.
+2. Download and unzip the new version, as in steps 1 and 2 above.
+3. From the new folder, copy **`pvsapp.exe`** and the **`web`** folder into your existing
+   `pvsapp-windows` folder, and choose **Replace the files in the destination**.
+4. Double-click `pvsapp.exe` in your existing folder. Your history, settings and paired phones
+   are all still there.
+
+To be safe, make a backup first: it's one folder to copy, step by step in
+[docs/BACKUP.md](../docs/BACKUP.md#windows).
+
 ### Add your history from before pvsapp
 
 pvsapp measures from the day it first runs. To see the years before that on the dashboard's

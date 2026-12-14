@@ -77,7 +77,8 @@ removes the "downloaded from the internet" mark from it, which would stop launch
 an app that isn't from the App Store or signed by a registered developer.
 
 **Updating:** the same commands with the new download (`install.sh` stops the running copy,
-replaces it and starts it again; settings, database and paired phones stay).
+replaces it and starts it again; settings, database and paired phones stay). To keep a copy
+of your data, for example before reinstalling: [docs/BACKUP.md](../docs/BACKUP.md#macos).
 **Removing:** `sudo pvsapp-macos-$A/install.sh uninstall` (keeps your settings and database).
 
 Everything else in this README applies the same: the settings in `/usr/local/pvsapp/pvsapp.ini`,

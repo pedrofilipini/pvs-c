@@ -359,6 +359,9 @@ paired on its own; tap the name at the top of the app to switch. How it works an
 
 ## Updating to a new version
 
+Updating keeps your data. To have a copy anyway, or before you reinstall or move to another
+computer: [docs/BACKUP.md](../docs/BACKUP.md#linux-and-raspberry-pi).
+
 **Installed from the package:** run the same lines as in
 [Install the package](#install-the-package-easiest). `apt` replaces the program and restarts it.
 
