@@ -211,14 +211,23 @@ tar xzf pvsapp-macos-$A.tar.gz && sudo pvsapp-macos-$A/install.sh
 It finds the PVS by itself; the dashboard is at http://localhost:8080/. Step-by-step help, and
 building it yourself: [macos/README.md](macos/README.md).
 
-## Troubleshooting
+## Backups and updates
 
-Parts of the dashboard missing, or pvsapp can't reach the PVS? [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+Your whole history is in **one file** on your computer, `pvs_data.db`, and nowhere else.
+**Back it up before you reinstall, move pvsapp or delete any of its folders:**
+[docs/BACKUP.md](docs/BACKUP.md) shows how, step by step, for every version.
+
+Updating never needs deleting anything, and keeps your data: see *Updating* in the
+[Windows](windows/README.md#updating-to-a-new-version),
+[Linux](linux/README.md#updating-to-a-new-version), [macOS](macos/README.md) or
+[Docker](docker/README.md#updating) README.
 
 Share your Wi‑Fi with guests? Set a dashboard password so only you can pair phones:
 [docs/PASSWORD.md](docs/PASSWORD.md).
 
-Reinstalling or moving pvsapp? Your whole history is in one file: [back it up first](docs/BACKUP.md).
+## Troubleshooting
+
+Parts of the dashboard missing, or pvsapp can't reach the PVS? [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 has quick checks, where each version keeps its log, and **pvs-diag**: a Windows connection test
 that tries every way of reaching the PVS, only reads, and ends its report with a plain-language
 diagnosis (what works, what doesn't, and what to do). Download it from the
