@@ -898,7 +898,14 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 
 void settings_show(HWND owner, const char *note)
 {
-    if (g_w) { ShowWindow(g_w, SW_SHOW); SetForegroundWindow(g_w); return; }
+    /* a Settings window minimized along with the app (started minimized, as at sign-in, with no
+       PVS address yet) must come back too: SW_SHOW alone leaves it minimized, off-screen */
+    if (g_w) {
+        ShowWindow(g_w, SW_SHOW);
+        if (IsIconic(g_w)) ShowWindow(g_w, SW_RESTORE);
+        SetForegroundWindow(g_w);
+        return;
+    }
     g_owner = owner;
     HINSTANCE hi = GetModuleHandleA(NULL);
     static int registered;
@@ -926,6 +933,7 @@ void settings_show(HWND owner, const char *note)
         show_page(P_DASH);
     }
     ShowWindow(w, SW_SHOW);
+    if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
     SetForegroundWindow(w);
     SetFocus(F[0].edit);
 }

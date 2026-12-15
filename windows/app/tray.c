@@ -569,7 +569,12 @@ static DWORD WINAPI ui_thread(LPVOID p)
     SendMessageA(g_wnd, WM_SETICON, ICON_BIG, (LPARAM)g_icon_big_off);
     refresh();
     SetTimer(g_wnd, ID_TIMER, 2000, NULL);
-    if (!g_o.start_hidden || g_o.open_settings) ShowWindow(g_wnd, SW_SHOWNORMAL);
+    if (!g_o.start_hidden || g_o.open_settings) {
+        ShowWindow(g_wnd, SW_SHOWNORMAL);
+        /* started minimized (a shortcut or sign-in): Windows applies that to the first ShowWindow,
+           which would minimize the window and the Settings it opens on a first start too */
+        if (IsIconic(g_wnd)) ShowWindow(g_wnd, SW_RESTORE);
+    }
     if (g_o.open_settings) settings_show(g_wnd, g_o.open_settings);
     SetEvent(g_ready);
 
