@@ -1776,7 +1776,7 @@ function renderPanelCurves(d, days) {
   const dk = new Set(days), fromDaily = DAILY?.panels && days[0] >= (DAILY.meter?.[0]?.[0] ?? "9999");
   const kwh = new Map();
   if (fromDaily) { for (const [day, sn, v] of DAILY.panels) if (dk.has(day) && v != null) kwh.set(sn, (kwh.get(sn) ?? 0) + v); }
-  else for (const [sn, pts] of by) { let e = 0; for (let i = 1; i < pts.length; i++) e += (pts[i - 1][1] + pts[i][1]) / 2 * Math.min(pts[i][0] - pts[i - 1][0], 1800) / 3600; kwh.set(sn, e); }
+  else for (const [sn, pts] of by) { const g = gapFor(pts, 1800); let e = 0; for (let i = 1; i < pts.length; i++) e += (pts[i - 1][1] + pts[i][1]) / 2 * Math.min(pts[i][0] - pts[i - 1][0], g) / 3600; kwh.set(sn, e); }
   const vals = [...kwh.values()].filter(v => v > 0).sort((a, b) => a - b), median = vals.length ? vals[vals.length >> 1] : null;
 
   const any = dcSel.length > 0;
@@ -2235,13 +2235,22 @@ function renderDlgInfo(sn) {
   if (reg) Object.assign(kv, { "First seen": new Date(reg[2]).toLocaleDateString(), "Last seen": new Date(reg[3]).toLocaleString(), "Index positions used": reg[6] });
   $("dlg-kv").innerHTML = Object.entries(kv).map(([k, x]) => `<div><span>${k}</span>${esc(x)}</div>`).join("");
 }
+/* the longest step between a panel's reports that still counts as one curve: at least `min`
+   seconds, longer for reports that come further apart (an hour each in files added from
+   SunStrong), so their curves are neither broken up nor added up as half an hour each */
+function gapFor(pts, min) {
+  const d = [];
+  for (let i = 1; i < pts.length; i++) d.push(pts[i][0] - pts[i - 1][0]);
+  d.sort((a, b) => a - b);
+  return Math.max(min, d.length ? d[d.length >> 1] * 1.5 : 0);
+}
 function openPanel(sn) { dlgSn = sn; renderDlgInfo(sn); $("dlg").showModal(); loadDlg(); }
 async function loadDlg() {
   const el = $("ch-dlg"); el.innerHTML = '<div class="empty">Loading…</div>';
   let d = await api(`/api/history/panels?hours=${dlgH}&serial=${encodeURIComponent(dlgSn)}` + (panEnd ? `&end=${panEnd}` : "")), note = panEnd ? "Period ending " + dt(panEnd) : "";
   if (d.rows.length < 6 && d.prev_latest) { const end = Math.round(isoT(d.prev_latest) + 60); d = await api(`/api/history/panels?hours=${dlgH}&end=${end}&serial=${encodeURIComponent(dlgSn)}`); note = "Little recent data; showing the stored period ending " + dt(end); }
   $("dlg-note").textContent = note;
-  lineChart(el, { series: [{ name: "AC output", color: css("--series-1"), points: d.rows.map(r => [r[1], r[2] * 1000]), unit: "W", gap: 1800, area: true }], yLabel: "W", height: 240, yFmt: v => fmt(v, 0) });
+  lineChart(el, { series: [{ name: "AC output", color: css("--series-1"), points: d.rows.map(r => [r[1], r[2] * 1000]), unit: "W", gap: gapFor(d.rows.map(r => [r[1]]), 1800), area: true }], yLabel: "W", height: 240, yFmt: v => fmt(v, 0) });
 }
 
 /* ---------------- system tab ---------------- */

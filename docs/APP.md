@@ -305,6 +305,11 @@ A file holds one of three kinds of data, found from its first line:
   `lifetime_kwh`). Stored in `inverter_data`, for panels this system has (in the PVS's device
   list or seen before); each panel's daily energy is worked out again from them.
 
+Only `unix_time` and one value are needed in a row: `solar_lifetime_kwh` in readings, `ac_kw`
+in panel reports. Other columns can be left out or empty, and are then stored as missing (a
+panel report from another source with only power and a lifetime counter, say). Text that
+isn't a number, or an impossible value, still leaves the row out.
+
 So every CSV on the History tab (*Through the day*, *Each panel*, *Energy per*, *Every month*)
 can be dropped back in as it is, into this pvsapp or another one (after a new SD card, say):
 the easiest way to keep a copy of your data. Each panel's energy per day (the CSV under

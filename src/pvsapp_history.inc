@@ -25,6 +25,8 @@
  *     grid_net_lifetime_kwh, home_lifetime_kwh. Stored in live_data, one row a minute.
  *   - Panel reports (the dashboard's Each panel CSV): unix_time, serial, ac_kw, dc_kw, dc_v,
  *     dc_a, ac_v, ac_a, freq_hz, temp_c, lifetime_kwh. Stored in inverter_data.
+ *   Only unix_time and one value are needed in a row (solar_lifetime_kwh in readings, ac_kw
+ *   in panel reports): other columns can be missing or empty, and are stored as missing.
  *   The separator may be a comma, a semicolon or a tab; with a semicolon or tab, a decimal
  *   comma is fine.
  *
@@ -330,13 +332,15 @@ static int h_find(char hdr[][48], int n, const char *name)
     return -1;
 }
 
-/* a number that must be within [lo, hi]; PVS_NONE when empty; NAN when impossible */
-static double h_value(char **cell, int n, int col, char sep, double lo, double hi)
+/* a number that must be within [lo, hi]. PVS_NONE when the file has no such column or the
+ * cell is empty: that value is stored as missing. Text that isn't a number, or a number out
+ * of range, sets *bad. (PVS_NONE is itself NAN, so the two can't share the return value.) */
+static double h_value(char **cell, int n, int col, char sep, double lo, double hi, int *bad)
 {
-    if (col < 0 || col >= n) return PVS_NONE;
+    if (col < 0 || col >= n || !cell[col][strspn(cell[col], " \"")]) return PVS_NONE;
     double v = h_number(cell[col], sep);
-    if (PVS_IS_NONE(v)) return v;
-    return isfinite(v) && v >= lo && v <= hi ? v : NAN;
+    if (PVS_IS_NONE(v) || !isfinite(v) || v < lo || v > hi) { *bad = 1; return PVS_NONE; }
+    return v;
 }
 
 /* why nothing could be added, when every row was left out before touching the database */
@@ -672,7 +676,7 @@ static int h_import_live(const char *source, char hdr[][48], int ncol, char *nex
         if (t / 60 * 60 + 60 > now) { res->future++; continue; }          /* the minute hasn't ended */
         h_live r = { t, { 0 } };
         int bad = 0;
-        for (int k = 0; k < 6; k++) { r.v[k] = h_value(cell, nc, c[k], sep, lo[k], hi[k]); if (isnan(r.v[k])) bad = 1; }
+        for (int k = 0; k < 6; k++) r.v[k] = h_value(cell, nc, c[k], sep, lo[k], hi[k], &bad);
         if (bad || PVS_IS_NONE(r.v[3])) { res->invalid++; continue; }
         if (n == cap) {
             if (cap >= HIST_MAX_ROWS) { free(rows); snprintf(res->error, sizeof res->error, "The file has too many rows."); return -1; }
@@ -818,7 +822,7 @@ static int h_import_panels(const char *source, char hdr[][48], int ncol, char *n
         h_panel r = { t, "", { 0 } };
         snprintf(r.sn, sizeof r.sn, "%s", sn);
         int bad = 0;
-        for (int k = 0; k < 9; k++) { r.v[k] = h_value(cell, nc, c[k], sep, lo[k], hi[k]); if (isnan(r.v[k])) bad = 1; }
+        for (int k = 0; k < 9; k++) r.v[k] = h_value(cell, nc, c[k], sep, lo[k], hi[k], &bad);
         if (bad || PVS_IS_NONE(r.v[0])) { res->invalid++; continue; }
         if (n == cap) {
             if (cap >= HIST_MAX_ROWS) { free(rows); free(known); snprintf(res->error, sizeof res->error, "The file has too many rows."); return -1; }
