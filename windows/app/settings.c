@@ -555,12 +555,12 @@ static void save(void)
         SetFocus(F[0].edit);
         return;
     }
-    int port = atoi(vals[4]);
+    int port = atoi(vals[fld("http_port") - F]);   /* by name: settings were added before it */
     if (port < 1 || port > 65535) {
         TabCtrl_SetCurSel(g_tabs, P_DASH);
         show_page(P_DASH);
         MessageBoxA(g_w, "The dashboard port must be a number from 1 to 65535.", "Settings", MB_OK | MB_ICONWARNING);
-        SetFocus(F[4].edit);
+        SetFocus(fld("http_port")->edit);
         return;
     }
     field *st = fld("start_with_windows");
@@ -655,7 +655,7 @@ static void build(HWND w, const char *note)
     char vals[NF][1024];
     read_ini(g_o.ini_path, vals);
     snprintf(vals[fld("show_everything") - F], 1024, "%d", settings_show_everything_now());
-    snprintf(g_bind_orig, sizeof g_bind_orig, "%s", vals[5]);
+    snprintf(g_bind_orig, sizeof g_bind_orig, "%s", vals[fld("http_bind") - F]);
     snprintf(g_start_orig, sizeof g_start_orig, "%s", vals[fld("start_with_windows") - F]);
     g_start_touched = 0;
 
