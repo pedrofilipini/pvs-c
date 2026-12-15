@@ -1515,7 +1515,13 @@ function renderHealth() {
   const anyPicked = hlSel.length > 0;
   /* the chart's days: every lit day in the range (sunny or not) */
   const cdays = litDays.filter(x => x.d >= from && x.d <= end);
-  const cpct = sn => cdays.map(x => x.m.has(sn) && x.gm.get(sn) > 0 ? 100 * x.m.get(sn) / x.gm.get(sn) : null);
+  /* on a dark day the panels make nearly the same, so a share far from 100% there is a glitch in the
+     data (a counter catching up, say: one panel "made" 3× the others on a rainy day), not the
+     panel: such points are left out, while on sunny days every value is drawn */
+  const cpct = sn => cdays.map(x => {
+    const v = x.m.has(sn) && x.gm.get(sn) > 0 ? 100 * x.m.get(sn) / x.gm.get(sn) : null;
+    return v != null && x.med < 0.3 && (v < 50 || v > 150) ? null : v;
+  });
   const series = live.map(r => {
     const picked = hlSel.includes(r.p.sn);
     return {
