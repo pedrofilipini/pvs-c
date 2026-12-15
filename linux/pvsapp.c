@@ -1508,10 +1508,12 @@ static void api_energy_monthly(sb *b)
 static sb g_health_cache;
 static int64_t g_health_at;
 
-static void api_panels_health(sb *b)
+/* ?days=N: the last N days (default 366, the one kept in the cache), 0 = everything */
+static void api_panels_health(sb *b, int days)
 {
+    if (days < 0) days = 366;
     pvs_mutex_lock(&g_cache_lock);
-    if (g_health_cache.n && time(NULL) - g_health_at < 600) {
+    if (days == 366 && g_health_cache.n && time(NULL) - g_health_at < 600) {
         sb_puts(b, g_health_cache.s);
         pvs_mutex_unlock(&g_cache_lock);
         return;
@@ -1521,7 +1523,7 @@ static void api_panels_health(sb *b)
     char since[16];
     {
         struct tm lt;
-        APP_LOCALTIME((time_t)(time(NULL) - 366LL * 86400), &lt);
+        APP_LOCALTIME((time_t)(time(NULL) - (days > 0 ? days : 36500) * 86400LL), &lt);
         strftime(since, sizeof since, "%Y-%m-%d", &lt);
     }
     const char *tp[1] = { since };
@@ -1530,11 +1532,13 @@ static void api_panels_health(sb *b)
     q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, serial_number, kwh, lifetime_kwh FROM panel_daily WHERE day >= ?1 ORDER BY day",
               tp, 1, NULL, 0);
     sb_puts(&out, "}");
-    sb_free(&g_health_cache);
-    g_health_cache = out;
-    g_health_at = time(NULL);
-    if (!g_panel_daily_ready) g_health_at = 0;   /* still filling panel_daily: don't keep a partial answer */
     sb_puts(b, out.s);
+    if (days == 366) {
+        sb_free(&g_health_cache);
+        g_health_cache = out;
+        g_health_at = time(NULL);
+        if (!g_panel_daily_ready) g_health_at = 0;   /* still filling panel_daily: don't keep a partial answer */
+    } else sb_free(&out);
     pvs_mutex_unlock(&g_cache_lock);
 }
 
@@ -1663,7 +1667,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strncmp(r->path, "/api/history/", 13)) api_history_admin(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/energy/daily")) api_energy_daily(r, &resp->body);
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
-    else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body);
+    else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body, http_query_int(r, "days", 366));
     else if (!strcmp(r->path, "/api/diagnostics")) api_diagnostics(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/day")) api_mobile_day(r, &resp->body, &resp->status);

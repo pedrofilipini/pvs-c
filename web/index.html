@@ -489,8 +489,12 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     </div>
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. Days with little sun are left out.</p></div>
-        <div class="ctrls"><span class="legend" id="lg-health"></span></div>
+        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. A dip that comes back at the same time every year is shade, and the status allows for it. Days with little sun are left out.</p></div>
+        <div class="ctrls"><span class="legend" id="lg-health"></span><div class="seg" id="rng-health"><button data-v="30">30 d</button><button data-v="90">90 d</button><button data-v="366">1 y</button><button data-v="0">All</button></div></div>
+      </div>
+      <div class="ebar">
+        <div class="pager"><button class="iconbtn" id="hl-prev" title="Earlier" aria-label="Earlier">‹</button><input type="date" class="dpick" id="hl-date" aria-label="Last day shown"><button class="iconbtn" id="hl-next" title="Later" aria-label="Later">›</button><button class="link" id="hl-today">Latest</button></div>
+        <span class="note" id="health-smooth"></span>
       </div>
       <div class="chart" id="ch-health"></div>
       <div class="scroll" style="margin-top:14px"><table id="tb-health"></table></div>
@@ -1354,11 +1358,41 @@ function csvPanels() {
    differences (shade, orientation) stay flat; a panel whose share keeps falling is losing
    output. Status: Silent (no data), Low (< 85% of the median recently), Watch (fell by 5+
    points since the start of the window, or < 92%), else OK. */
+/* All the history is loaded (days=0): the status compares each panel with the same time of year in
+   earlier years; the range picker only changes what the chart shows. */
 let HEALTH = null, HEALTH_AT = 0;
+let healthEnd = null;   /* last day the chart shows; null = the latest */
+let healthDays = (() => { try { const v = localStorage.getItem("healthDays"); return v != null && ["30", "90", "366", "0"].includes(v) ? +v : 90; } catch { return 90; } })();
 async function loadHealth() {
   if (HEALTH && Date.now() - HEALTH_AT < 600000) return renderHealth();
-  HEALTH = await api("/api/panels/health"); HEALTH_AT = Date.now();
+  HEALTH = await api("/api/panels/health?days=0"); HEALTH_AT = Date.now();
   if (TAB === "panels") renderHealth();
+}
+/* A panel's usual share at this time of year: its days in earlier years (300+ days before the
+   latest) within 14 days of the same date, as an average; null with fewer than 5 such days. */
+function seasonalShare(values, allDays, recentIdx) {
+  const t = allDays.map(x => +new Date(x.d + "T12:00") / 86400000), last = t.at(-1), YR = 365.2425;
+  const doyDist = (a, b) => { const x = ((a - b) % YR + YR) % YR; return Math.min(x, YR - x); };
+  let s = 0, n = 0; const years = new Set();
+  for (let j = 0; j < t.length; j++) {
+    if (values[j] == null || last - t[j] < 300) continue;
+    if (recentIdx.some(i => doyDist(t[j], t[i]) <= 14)) { s += values[j]; n++; years.add(allDays[j].d.slice(0, 4)); }
+  }
+  return n >= 5 ? { v: s / n, years: [...years].sort() } : null;
+}
+/* the wider the range, the wider the rolling average, so long ranges show the trend, not the daily noise */
+const healthSmoothDays = span => span <= 45 ? 1 : span <= 120 ? 5 : span <= 400 ? 14 : 30;
+/* centred rolling average over calendar days (gaps in the data don't pull in far-away days) */
+function rollingAvg(values, days, w) {
+  if (w <= 1) return values;
+  const t = days.map(d => +new Date(d + "T12:00") / 86400000), h = w / 2;
+  return values.map((v, i) => {
+    if (v == null) return null;
+    let s = 0, n = 0;
+    for (let j = i; j >= 0 && t[i] - t[j] < h; j--) if (values[j] != null) { s += values[j]; n++; }
+    for (let j = i + 1; j < values.length && t[j] - t[i] < h; j++) if (values[j] != null) { s += values[j]; n++; }
+    return s / n;
+  });
 }
 const median = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 function renderHealth() {
@@ -1367,35 +1401,53 @@ function renderHealth() {
   for (const [d, sn, kwh] of HEALTH.rows) { if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(String(sn), kwh); }
   const today = todayKey();
   /* usable days: enough panels reporting, real sun, and not today (still running) */
-  const days = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
+  const allDays = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
     .filter(x => x.m.size >= 6 && x.med != null && x.med >= 0.3);
-  const panels = allPanels(), pct = {};
-  for (const p of panels) pct[p.sn] = days.map(x => x.m.has(p.sn) ? 100 * x.m.get(p.sn) / x.med : null);
+  /* the range picked for the chart (and for "Change"): healthDays days up to healthEnd */
+  const latest = allDays.at(-1)?.d || todayKey(), end = healthEnd && healthEnd < latest ? healthEnd : latest;
+  const from = healthDays ? addDays(end, -(healthDays - 1)) : "";
+  const first = allDays.findIndex(x => x.d >= from), off = first < 0 ? allDays.length : first;
+  const stop = allDays.findIndex(x => x.d > end), lim = stop < 0 ? allDays.length : stop, days = allDays.slice(off, lim);
+  $("hl-date").value = end; $("hl-date").max = latest; $("hl-date").min = allDays[0]?.d || "";
+  $("hl-next").disabled = end >= latest; $("hl-prev").disabled = !healthDays || !allDays.length || from <= allDays[0].d;
+  $("hl-today").disabled = end >= latest;
+  const monthAgo = allDays.length ? new Date(+new Date(allDays.at(-1).d + "T12:00") - 30 * 86400000).toISOString().slice(0, 10) : "";
+  const panels = allPanels(), pctAll = {}, pct = {};
+  for (const p of panels) { pctAll[p.sn] = allDays.map(x => x.m.has(p.sn) ? 100 * x.m.get(p.sn) / x.med : null); pct[p.sn] = pctAll[p.sn].slice(off, lim); }
 
   /* lifetime since installation, relative to the median panel */
   const life = sn => STATE.registered_inverters?.find(r => r.serial_number === sn)?.lifetime_kwh ?? STATE.inverters?.find(v => v.serial_number === sn)?.lte_kwh ?? null;
   const lifeMed = median(panels.map(p => life(p.sn)));
   const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
   const rows = panels.map(p => {
-    const v = pct[p.sn], recent = avg(v.slice(-7)), early = avg(v.slice(0, 7)), lt = life(p.sn);
-    const drift = recent != null && early != null && days.length >= 10 ? recent - early : null;
-    const status = !p.inv ? "silent" : recent == null ? "unknown" : recent < 85 ? "low" : (drift != null && drift <= -5) || recent < 92 ? "watch" : "ok";
-    return { p, recent, drift, lt, ltPct: lt != null && lifeMed ? 100 * lt / lifeMed : null, status };
+    const all = pctAll[p.sn], v = pct[p.sn], lt = life(p.sn);
+    const recentIdx = all.map((x, i) => x == null || allDays[i].d < monthAgo ? -1 : i).filter(i => i >= 0).slice(-7);   /* a retired panel has none */
+    const recent = avg(recentIdx.map(i => all[i])), early = avg(v.slice(0, 7)), late = avg(v.slice(-7));
+    const drift = late != null && early != null && days.length >= 10 ? late - early : null;   /* over the range shown */
+    /* the same time in earlier years: a dip that comes back every year is shade, not a fault */
+    const season = recentIdx.length ? seasonalShare(all, allDays, recentIdx) : null, vsSeason = season && recent != null ? recent - season.v : null;
+    const status = !p.inv ? "silent" : recent == null ? "unknown"
+      : vsSeason != null ? (vsSeason <= -10 ? "low" : vsSeason <= -5 ? "watch" : recent < 92 ? "seasonal" : "ok")
+      : recent < 85 ? "low" : (drift != null && drift <= -5) || recent < 92 ? "watch" : "ok";
+    return { p, recent, drift, season, vsSeason, lt, ltPct: lt != null && lifeMed ? 100 * lt / lifeMed : null, status };
   });
-  const order = { silent: 0, low: 1, watch: 2, unknown: 3, ok: 4 };
+  const order = { silent: 0, low: 1, watch: 2, unknown: 3, seasonal: 4, ok: 5 };
   rows.sort((a, b) => order[a.status] - order[b.status] || (a.recent ?? 999) - (b.recent ?? 999));
 
   /* chart: one line per panel; panels that need attention in colour, the rest grey */
   const muted = css("--text-muted"), warn = css("--serious");
+  const span = days.length ? (new Date(days.at(-1).d) - new Date(days[0].d)) / 86400000 + 1 : 0, sw = healthSmoothDays(span);
+  $("health-smooth").textContent = sw > 1 ? `Lines show a ${sw}-day rolling average, so the trend stands out from day-to-day noise. Pick 30 d for every single day.` : "";
+  if (end < latest) $("health-smooth").textContent += (sw > 1 ? " " : "") + "Showing up to " + end + "; the status and the table's first columns are always for the latest days.";
   const series = rows.filter(r => r.p.inv).map(r => ({
     name: shortSn(r.p.sn) + (roofPos(r.p.sn) ? " R" + (roofPos(r.p.sn)[0] + 1) + "·" + (roofPos(r.p.sn)[1] + 1) : ""),
     color: r.status === "low" || r.status === "watch" ? warn : muted, unit: "%",
-    values: pct[r.p.sn], flagged: r.status === "low" || r.status === "watch",
+    values: rollingAvg(pct[r.p.sn], days.map(x => x.d), sw), flagged: r.status === "low" || r.status === "watch", seasonal: r.status === "seasonal",
   }));
-  const flagged = rows.filter(r => r.status === "low" || r.status === "watch").length;
-  $("lg-health").innerHTML = `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${muted}" stroke-width="2"/></svg>OK</span>` + (flagged ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${warn}" stroke-width="2"/></svg>needs a look</span>` : "");
+  const flagged = rows.filter(r => r.status === "low" || r.status === "watch").length, shaded = rows.filter(r => r.status === "seasonal").length;
+  $("lg-health").innerHTML = `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${muted}" stroke-width="2"/></svg>OK</span>` + (shaded ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${css("--text-secondary")}" stroke-width="2" stroke-dasharray="4 3"/></svg>seasonal shade</span>` : "") + (flagged ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${warn}" stroke-width="2"/></svg>needs a look</span>` : "");
   if (days.length < 2) $("ch-health").innerHTML = '<div class="empty" style="height:240px;display:grid;place-content:center">Not enough sunny days with panel reports yet.</div>';
-  else healthChart($("ch-health"), { days: days.map(x => x.d), series });
+  else healthChart($("ch-health"), { days: days.map(x => x.d), series, smooth: sw > 1 });
 
   /* table */
   const badge = st => ({
@@ -1403,24 +1455,25 @@ function renderHealth() {
     watch: `<span class="status"><span style="color:var(--warning)">▲</span> Watch</span>`,
     low: `<span class="status"><span style="color:var(--serious)">▲</span> Low</span>`,
     silent: `<span class="status"><span style="color:var(--serious)">✕</span> Silent</span>`,
+    seasonal: `<span class="status" style="color:var(--text-secondary)" title="Lower than the other panels now, but no lower than at this time in earlier years: shade that comes with the season"><span style="color:var(--text-muted)">◐</span> Seasonal shade</span>`,
     unknown: `<span class="muted">–</span>`,
   }[st]);
   const pctTxt = v => v == null ? "–" : fmt(v, 0) + "%";
-  $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs median</th><th>Status</th></tr>` +
+  $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num" title="The panel's share at this time of year in earlier years">Usual now</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs median</th><th>Status</th></tr>` +
     rows.map(r => `<tr style="cursor:pointer" data-sn="${esc(r.p.sn)}"><td>${shortSn(r.p.sn)}</td><td>${posLabel(r.p.sn)}</td>
-      <td class="num">${pctTxt(r.recent)}</td>
+      <td class="num">${pctTxt(r.recent)}</td><td class="num" title="${r.season ? "Same dates in " + r.season.years.join(", ") : "No earlier year with these dates yet"}">${pctTxt(r.season?.v)}</td>
       <td class="num">${r.drift == null ? "–" : (r.drift >= 0 ? "+" : "−") + fmt(Math.abs(r.drift), 1) + " pts"}</td>
       <td class="num">${r.lt == null ? "–" : fmt(r.lt, 0) + " kWh"}</td><td class="num">${pctTxt(r.ltPct)}</td><td>${badge(r.status)}</td></tr>`).join("");
   $("tb-health").querySelectorAll("tr[data-sn]").forEach(tr => tr.onclick = () => openPanel(tr.dataset.sn));
-  const first = days[0]?.d, last = days.at(-1)?.d;
+  const d0 = days[0]?.d, d1 = days.at(-1)?.d;
   $("health-note").textContent = days.length
-    ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports (${first} to ${last}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Change" compares it with the first 7 (shown once there are 10 or more days). Lifetime is each microinverter's total since installation. Click a row for that panel's details.`
+    ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports in the range shown (${d0} to ${d1}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Usual now" is its share within two weeks of the same dates in earlier years; "Change" compares the last 7 days of the range shown with its first 7 (shown once there are 10 or more days). With earlier years to compare, the status goes by "Usual now": a panel that is low now but just as low at this time in other years is marked Seasonal shade, since shade that comes with the season (a tree, a chimney, the low winter sun) does that every year and a failing panel doesn't. Lifetime is each microinverter's total since installation. Click a row for that panel's details.`
     : "";
 }
 
 /* Lines over the days with data, spaced evenly (gaps marked with a divider), on a scale
    zoomed to the values, with a dashed 100% (median) line. Hover lists every panel that day. */
-function healthChart(el, { days, series, height = 240 }) {
+function healthChart(el, { days, series, height = 240, smooth = false }) {
   const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 10, t: 12, b: 26 };
   const all = series.flatMap(s => s.values).filter(v => v != null);
   const lo = Math.min(90, Math.floor((Math.min(...all) - 3) / 5) * 5), hi = Math.max(110, Math.ceil((Math.max(...all) + 3) / 5) * 5);
@@ -1432,22 +1485,36 @@ function healthChart(el, { days, series, height = 240 }) {
   /* dividers where days are missing, and date labels */
   const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - m.l) / 70))));
   days.forEach((d, i) => {
-    if (i > 0 && (dd(d) - dd(days[i - 1])) / 86400000 > 1.5) {
+    if (i > 0 && (dd(d) - dd(days[i - 1])) / 86400000 > (smooth ? 10.5 : 1.5)) {
       const x = (X(i) + X(i - 1)) / 2, gapDays = Math.round((dd(d) - dd(days[i - 1])) / 86400000) - 1;
       g += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-opacity=".5" stroke-dasharray="2 3"/><text x="${x}" y="${m.t + 10}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${gapDays} d gap</text>`;
     }
     if (i % every === 0 || i === n - 1) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${dd(d).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text>`;
   });
   /* grey lines first, flagged ones on top; segments break at gaps */
-  for (const s of [...series].sort((a, b) => a.flagged - b.flagged)) {
-    let d = "", prev = null;
+  /* averaged lines: gentle curves (Catmull-Rom), no dots, and a short gap no longer breaks them */
+  const maxGap = smooth ? 10.5 : 1.5;
+  for (const s of [...series].sort((a, b) => (a.flagged * 2 + !!a.seasonal) - (b.flagged * 2 + !!b.seasonal))) {
+    const runs = []; let prev = null;
     s.values.forEach((v, i) => {
-      if (v == null) { prev = null; return; }
-      const brk = prev == null || (dd(days[i]) - dd(days[prev])) / 86400000 > 1.5;
-      d += (brk ? "M" : "L") + X(i).toFixed(1) + "," + Y(v).toFixed(1); prev = i;
+      if (v == null) return;
+      if (prev == null || (dd(days[i]) - dd(days[prev])) / 86400000 > maxGap) runs.push([]);
+      runs.at(-1).push([X(i), Y(v)]); prev = i;
     });
-    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.flagged ? 2.5 : 1.4}" stroke-opacity="${s.flagged ? 1 : .6}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="${s.flagged ? 2.6 : 1.8}" fill="${s.color}" fill-opacity="${s.flagged ? 1 : .6}"/>`; });
+    let d = "";
+    for (const p of runs) {
+      d += "M" + p[0][0].toFixed(1) + "," + p[0][1].toFixed(1);
+      for (let k = 1; k < p.length; k++) {
+        if (!smooth) { d += "L" + p[k][0].toFixed(1) + "," + p[k][1].toFixed(1); continue; }
+        const a = p[k - 2] || p[k - 1], b = p[k - 1], c = p[k], e = p[k + 1] || c;
+        d += "C" + (b[0] + (c[0] - a[0]) / 6).toFixed(1) + "," + (b[1] + (c[1] - a[1]) / 6).toFixed(1) + " "
+          + (c[0] - (e[0] - b[0]) / 6).toFixed(1) + "," + (c[1] - (e[1] - b[1]) / 6).toFixed(1) + " " + c[0].toFixed(1) + "," + c[1].toFixed(1);
+      }
+    }
+    g += s.seasonal
+      ? `<path d="${d}" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-dasharray="5 4" stroke-opacity=".9" stroke-linejoin="round" stroke-linecap="round"/>`
+      : `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.flagged ? 2.5 : smooth ? 1.6 : 1.4}" stroke-opacity="${s.flagged ? 1 : smooth ? .5 : .6}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (!smooth) s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="${s.flagged ? 2.6 : 1.8}" fill="${s.color}" fill-opacity="${s.flagged ? 1 : .6}"/>`; });
   }
   g += `<line class="xh" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-muted)" stroke-dasharray="3 3" style="display:none"/>`;
   g += `<rect x="${m.l - 6}" y="${m.t}" width="${W - m.l - m.r + 12}" height="${H - m.t - m.b}" fill="transparent"/>`;
@@ -1459,7 +1526,7 @@ function healthChart(el, { days, series, height = 240 }) {
     xh.style.display = ""; xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i));
     const rows = series.filter(s => s.values[i] != null).sort((a, b) => b.values[i] - a.values[i])
       .map(s => `<div class="r" style="${s.flagged ? "font-weight:700" : ""}"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fmt(s.values[i], 0)}%</span></div>`).join("");
-    tip.innerHTML = `<b>${dd(days[i]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b>${rows}`;
+    tip.innerHTML = `<b>${dd(days[i]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: n > 200 ? "numeric" : undefined })}</b>${smooth ? '<div class="r muted">rolling average</div>' : ""}${rows}`;
     tip.style.display = "block"; placeTip(tip, ev, r);
   });
   svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.style.display = "none"; });
@@ -2609,6 +2676,11 @@ function seg(id, cb, initial) {
 seg("rng-live", v => { liveH = +v; loadLive(); });
 seg("rng-pan", v => { panH = +v; loadPanelSeries(); });
 seg("rng-dlg", v => { dlgH = +v; loadDlg(); });
+$("hl-date").onchange = e => { healthEnd = e.target.value || null; renderHealth(); };
+$("hl-prev").onclick = () => { healthEnd = addDays($("hl-date").value, -(healthDays || 30)); renderHealth(); };
+$("hl-next").onclick = () => { healthEnd = addDays($("hl-date").value, healthDays || 30); renderHealth(); };
+$("hl-today").onclick = () => { healthEnd = null; renderHealth(); };
+seg("rng-health", v => { healthDays = +v; try { localStorage.setItem("healthDays", v); } catch {} renderHealth(); }, String(healthDays));
 seg("pm-view", v => { pmView = v; try { localStorage.setItem("pmView", v); } catch {} renderPanelMap(); }, pmView);
 seg("pm-metric", v => { pmMetric = v; renderPanelMap(); });
 seg("h-metric", v => { hMetric = v; renderHistory(); });
