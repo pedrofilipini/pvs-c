@@ -54,6 +54,7 @@ class ScreenshotTest {
     @Test fun panels() = shot("panels") { PanelsScreen(summary, PaddingValues()) }
     /** right after pvsapp starts its summary has no panels yet: must not crash (it did in 0.3.0) */
     /** The roof drawn from a layout file: the made-up 16 panels in 4 rows, turned 225 degrees. */
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp-xhdpi")
     @Test fun panelsMap() = captureRoboImage("build/panels-map.png") {
         val spots = (0 until 16).map { i ->
             val u = (i % 4) * 87.0; val v = (i / 4) * 139.0; val a = Math.toRadians(225.0)

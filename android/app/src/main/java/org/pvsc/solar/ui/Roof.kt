@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -85,11 +87,20 @@ fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap
     val bw = x1 - x0
     val bh = y1 - y0
     val maxKwh = panels.maxOfOrNull { it.kwh ?: 0.0 }?.coerceAtLeast(0.001) ?: 0.001
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio((bw / bh).toFloat().coerceIn(0.7f, 2.5f))) {
+    // no wider than a phone held upright, so it stays a sensible size in landscape and on tablets
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio((bw / bh).toFloat().coerceIn(0.7f, 2.5f))) {
         val k = min(maxWidth.value / bw, maxHeight.value / bh)
         val ox = (maxWidth.value - bw * k) / 2
         val oy = (maxHeight.value - bh * k) / 2
         val shape = RoundedCornerShape((pw * k * 0.08).dp)
+        // text sized to the panels (in dp, so it fits whatever the phone's width or font size)
+        val unit = pw * k
+        val dens = LocalDensity.current
+        fun sz(v: Double) = with(dens) { v.dp.toSp() }
+        val bigSp = sz(min(unit * 0.26, 15.0))
+        val noDataSp = sz(min(unit / 4.6, 12.0))
+        val smallSp = sz(min(unit * 0.19, 11.0))
         val base = MaterialTheme.colorScheme.surfaceContainerHigh
         for (s in map.spots) {
             val p = panels.firstOrNull { it.serial == s.serial }
@@ -116,17 +127,18 @@ fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (silent) "No data" else num(p!!.kwh!!, 2),
-                        style = if (silent) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = if (silent) noDataSp else bigSp, lineHeight = if (silent) noDataSp * 1.2f else bigSp * 1.2f),
                         color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                     )
                     Text(
                         if (silent) shortSerial(s.serial).takeLast(4) else "kWh",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = smallSp, lineHeight = smallSp * 1.2f),
                         color = if (silent) MaterialTheme.colorScheme.onSurfaceVariant else ink.copy(alpha = 0.8f), maxLines = 1,
                     )
                 }
             }
         }
+    }
     }
 }
 
