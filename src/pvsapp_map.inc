@@ -21,7 +21,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-typedef struct { char sn[40]; double x, y, rot, u, v; int row, col; } map_panel;
+typedef struct { char sn[40]; double x, y, rot, u, v, az; int row, col; } map_panel;   /* az: -1 none */
 static map_panel g_map[MAP_MAX];
 static int g_map_n;
 static double g_map_w, g_map_h;
@@ -99,7 +99,7 @@ static void panel_map_load(void)
     buf[len] = 0;
     char *line = buf, *next, *cell[16];
     if (len >= 3 && !memcmp(line, "\xEF\xBB\xBF", 3)) line += 3;
-    int cs = -1, cx = -1, cy = -1, cr = -1;
+    int cs = -1, cx = -1, cy = -1, cr = -1, ca = -1;
     for (int first = 1; line && *line; line = next, first = 0) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -111,6 +111,7 @@ static void panel_map_load(void)
                 else if (!strcmp(cell[i], "x")) cx = i;
                 else if (!strcmp(cell[i], "y")) cy = i;
                 else if (!strcmp(cell[i], "rotation")) cr = i;
+                else if (!strcmp(cell[i], "azimuth")) ca = i;      /* which way it faces (pvsapp_groups.inc) */
             }
             if (cs < 0 || cx < 0 || cy < 0) {
                 LOG_WARN("Roof map: %s needs columns serial_number, x and y (and rotation)", pp);
@@ -129,6 +130,9 @@ static void panel_map_load(void)
         map_panel *m = &g_map[g_map_n++];
         snprintf(m->sn, sizeof m->sn, "%s", sn);
         m->x = x; m->y = y; m->rot = isfinite(r) ? fmod(fmod(r, 360) + 360, 360) : 0;
+        char *ea = NULL;
+        double az = ca >= 0 && ca < n && cell[ca][0] ? strtod(cell[ca], &ea) : -1;
+        m->az = ea && ea != cell[ca] && isfinite(az) ? fmod(fmod(az, 360) + 360, 360) : -1;
     }
     if (!g_map_n) { LOG_WARN("Roof map: no panels in %s", pp); return; }
 

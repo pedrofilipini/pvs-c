@@ -175,6 +175,7 @@ static void m_alert(sb *b, int *n, const char *level, const char *code, const ch
 
 static void api_mobile_summary(sb *b)
 {
+    panel_groups_refresh();                       /* before any lock (pvsapp_groups.inc) */
     int64_t now = (int64_t)time(NULL);
     int64_t day0 = period_start(now, R_DAY, 0), yday0 = period_start(day0 - 1, R_DAY, 0);
     char kday[16], kyday[16], kmonth[16], kyear[8];
@@ -348,6 +349,7 @@ static void api_mobile_summary(sb *b)
     sb_printf(b, "\"panels\":{\"expected\":%d,\"registered\":%zu,\"reporting\":%d,", expected, np, reporting);
     j_kv_s(b, "layout", layout_grid(), 1);
     panel_map_json(b, "map");
+    panel_groups_json(b, "groups");
     sb_puts(b, "\"list\":[");
     for (size_t i = 0; i < np; i++) {
         sb_puts(b, i ? ",{" : "{");
@@ -412,6 +414,7 @@ static void api_mobile_summary(sb *b)
  *   panels.curves [serial, t, kW]: each panel's 10-minute average power from its own reports */
 static void api_mobile_day(const http_req *r, sb *b, int *status)
 {
+    panel_groups_refresh();
     char date[16] = "";
     int y, m, d;
     http_query_str(r, "date", date, sizeof date);
@@ -471,6 +474,7 @@ static void api_mobile_day(const http_req *r, sb *b, int *status)
     sb_printf(b, "},\"panels\":{\"expected\":%d,", expected);
     j_kv_s(b, "layout", layout_grid(), 1);
     panel_map_json(b, "map");
+    panel_groups_json(b, "groups");
     sb_puts(b, "\"columns\":[\"serial\",\"kwh\"],\"list\":[");
     for (size_t i = 0; i < np; i++) {
         sb_puts(b, i ? ",[" : "[");

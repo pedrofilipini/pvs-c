@@ -26,6 +26,24 @@ data class MapSpot(val serial: String, val x: Double, val y: Double, val rotatio
  */
 data class PanelMap(val w: Double, val h: Double, val spots: List<MapSpot>)
 
+/** Panels facing different ways (pvsapp 0.4.9, src/pvsapp_groups.inc): each panel is compared with
+ *  its own group. Sent only when the roof has more than one face; a panel in no group goes with
+ *  the others left out ("Other panels"). */
+data class PanelGroups(val names: List<String>, val of: Map<String, Int>) {
+    fun groupOf(serial: String) = of[serial] ?: names.size
+    fun name(i: Int) = names.getOrNull(i) ?: "Other panels"
+    fun count(i: Int) = of.values.count { it == i }
+}
+
+/** Per panel, [pick] of the values of its group (the whole roof without [g]). */
+fun groupStat(g: PanelGroups?, values: List<Pair<String, Double>>, pick: (List<Double>) -> Double?): Map<String, Double> {
+    val by = values.groupBy { g?.groupOf(it.first) ?: 0 }.mapValues { (_, l) -> pick(l.map { it.second }) }
+    return values.mapNotNull { (sn, _) -> by[g?.groupOf(sn) ?: 0]?.let { sn to it } }.toMap()
+}
+
+/** The middle value (upper middle for an even count, as everywhere in the app). */
+fun middle(l: List<Double>): Double? = l.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+
 data class Panel(
     val serial: String, val state: String?, val reporting: Boolean,
     val kw: Double?, val todayKwh: Double?, val lastReport: Long?,
@@ -88,6 +106,8 @@ data class Summary(
     /** The roof drawing (pvsapp 0.4.9 with a layout file), else null. */
     val map: PanelMap? = null,
     val sources: Sources = Sources(),
+    /** Faces of the roof, when there is more than one (pvsapp 0.4.9). */
+    val groups: PanelGroups? = null,
 )
 
 /** One bar of the history: a day ("2026-12-05"), month ("2026-12") or year ("2026"). */
@@ -113,6 +133,18 @@ private fun panelMap(pn: JSONObject): PanelMap? {
     }
     val w = m.optDouble("w"); val h = m.optDouble("h")
     return if (spots.isEmpty() || !(w > 0) || !(h > 0)) null else PanelMap(w, h, spots)
+}
+private fun panelGroups(pn: JSONObject): PanelGroups? {
+    val a = pn.optJSONObject("groups")?.optJSONArray("groups") ?: return null
+    val names = mutableListOf<String>()
+    val of = mutableMapOf<String, Int>()
+    for (i in 0 until a.length()) {
+        val g = a.optJSONObject(i) ?: continue
+        val ps = g.optJSONArray("panels") ?: continue
+        for (k in 0 until ps.length()) of.putIfAbsent(ps.getString(k), names.size)
+        names += g.optString("name")
+    }
+    return if (names.size < 2) null else PanelGroups(names, of)
 }
 private fun JSONArray.d(i: Int): Double? = if (i >= length() || isNull(i)) null else optDouble(i).takeUnless { it.isNaN() }
 
@@ -157,6 +189,7 @@ fun parseSummary(text: String): Summary {
         panelsReporting = pn.optInt("reporting"),
         layout = pn.s("layout") ?: "",
         map = panelMap(pn),
+        groups = panelGroups(pn),
         panels = List(list.length()) { i ->
             list.getJSONObject(i).let {
                 Panel(it.getString("serial"), it.s("state"), it.optBoolean("reporting"), it.d("kw"), it.d("today_kwh"), it.l("last_report"))
@@ -231,6 +264,7 @@ data class DayDetail(
     val layout: String,
     val panels: List<PanelDay>,
     val map: PanelMap? = null,
+    val groups: PanelGroups? = null,
 ) {
     /** As [History.forSources]: no home use without a consumption meter. */
     fun forSources(src: Sources): DayDetail =
@@ -262,6 +296,7 @@ fun parseDay(text: String): DayDetail {
         panelsExpected = pn.optInt("expected"),
         layout = pn.s("layout") ?: "",
         map = panelMap(pn),
+        groups = panelGroups(pn),
         panels = (panels + extra).sortedBy { it.serial },
     )
 }

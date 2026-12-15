@@ -489,7 +489,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     </div>
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. A dip that comes back at the same time every year is shade, and the status allows for it. Days with little sun are left out.</p></div>
+        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. A dip that comes back at the same time every year is shade, and the status allows for it. Days with little sun are left out.</p><p class="sub" id="health-groups" hidden></p></div>
         <div class="ctrls"><span class="legend" id="lg-health"></span><div class="seg" id="rng-health"><button data-v="30">30 d</button><button data-v="90">90 d</button><button data-v="366">1 y</button><button data-v="0">All</button></div></div>
       </div>
       <div class="ebar">
@@ -722,6 +722,27 @@ function parseLayout(s) {
 const roofPos = sn => { sn = String(sn); for (let r = 0; r < ROOF.length; r++) { const c = ROOF[r].findIndex(t => t && sn.endsWith(t)); if (c >= 0) return [r, c]; } return null; };
 const roofOrder = sn => { const p = roofPos(sn); return p ? p[0] * 10 + p[1] : 1000; };
 const posLabel = sn => { const p = roofPos(sn); return p ? `Row ${p[0] + 1}, position ${p[1] + 1}` : "Not on the roof map"; };
+/* Panels facing different ways (src/pvsapp_groups.inc): pvsapp sends groups only when the roof
+   has more than one face, and each panel is then compared with its own group's middle panel.
+   A panel in no group (left out of panel_groups, or too new to place) goes with the others left out. */
+const pGroups = () => STATE?.config?.panel_groups?.groups || null;
+const groupOf = sn => { const g = pGroups(); if (!g) return 0; const i = g.findIndex(x => x.panels.includes(sn)); return i < 0 ? g.length : i; };
+const groupName = i => { const g = pGroups(); return !g ? "" : i < g.length ? g[i].name : "Other panels"; };
+const halfTxt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/* the middle value of each panel's group: Map sn → median ([sn, value] pairs; nulls left out) */
+function groupMedians(pairs, pick = (a => median(a))) {
+  const by = new Map();
+  for (const [sn, v] of pairs) { const g = groupOf(sn); if (!by.has(g)) by.set(g, []); by.get(g).push(v); }
+  const m = new Map([...by].map(([g, a]) => [g, pick(a)]));
+  return new Map(pairs.map(([sn]) => [sn, m.get(groupOf(sn))]));
+}
+/* one line on how the panels are compared, for the cards that compare them */
+function groupsNote() {
+  const g = pGroups(); if (!g) return "";
+  const src = { auto: "from when each one makes its energy", layout: "from the azimuth in your layout file", setting: "as set in panel_groups" }[STATE.config.panel_groups.source] || "";
+  return `Your panels face different ways, so each is compared with the middle panel of its own group (${src}): `
+    + g.map(x => `<b>${esc(x.name)}</b> (${x.panels.length}${x.half != null ? `, half their energy by ${halfTxt(x.half)}` : ""})`).join(", ") + ".";
+}
 const shortSn = sn => "…" + String(sn).slice(-4);
 
 let STATE = null, DIAG = null, PANEL_SERIES = {}, LIVE = null, LIVE24 = null, DAILY = null, TAB = "overview";
@@ -1406,6 +1427,8 @@ function renderHealth() {
   /* usable days: enough panels reporting, real sun, and not today (still running) */
   const allDays = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
     .filter(x => x.m.size >= 6 && x.med != null && x.med >= 0.3);
+  /* each panel against its own group's middle panel that day (one group: the whole roof) */
+  for (const x of allDays) x.gm = groupMedians([...x.m]);
   /* the range picked for the chart (and for "Change"): healthDays days up to healthEnd */
   const latest = allDays.at(-1)?.d || todayKey(), end = healthEnd && healthEnd < latest ? healthEnd : latest;
   const from = healthDays ? addDays(end, -(healthDays - 1)) : "";
@@ -1416,11 +1439,11 @@ function renderHealth() {
   $("hl-today").disabled = end >= latest;
   const monthAgo = allDays.length ? new Date(+new Date(allDays.at(-1).d + "T12:00") - 30 * 86400000).toISOString().slice(0, 10) : "";
   const panels = allPanels(), pctAll = {}, pct = {};
-  for (const p of panels) { pctAll[p.sn] = allDays.map(x => x.m.has(p.sn) ? 100 * x.m.get(p.sn) / x.med : null); pct[p.sn] = pctAll[p.sn].slice(off, lim); }
+  for (const p of panels) { pctAll[p.sn] = allDays.map(x => x.m.has(p.sn) && x.gm.get(p.sn) > 0 ? 100 * x.m.get(p.sn) / x.gm.get(p.sn) : null); pct[p.sn] = pctAll[p.sn].slice(off, lim); }
 
   /* lifetime since installation, relative to the median panel */
   const life = sn => STATE.registered_inverters?.find(r => r.serial_number === sn)?.lifetime_kwh ?? STATE.inverters?.find(v => v.serial_number === sn)?.lte_kwh ?? null;
-  const lifeMed = median(panels.map(p => life(p.sn)));
+  const lifeMed = groupMedians(panels.map(p => [p.sn, life(p.sn)]));
   const avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
   const rows = panels.map(p => {
     const all = pctAll[p.sn], v = pct[p.sn], lt = life(p.sn);
@@ -1432,7 +1455,7 @@ function renderHealth() {
     const status = !p.inv ? "silent" : recent == null ? "unknown"
       : vsSeason != null ? (vsSeason <= -10 ? "low" : vsSeason <= -5 ? "watch" : recent < 92 ? "seasonal" : "ok")
       : recent < 85 ? "low" : (drift != null && drift <= -5) || recent < 92 ? "watch" : "ok";
-    return { p, recent, drift, season, vsSeason, lt, ltPct: lt != null && lifeMed ? 100 * lt / lifeMed : null, status };
+    return { p, recent, drift, season, vsSeason, lt, ltPct: lt != null && lifeMed.get(p.sn) ? 100 * lt / lifeMed.get(p.sn) : null, status };
   });
   const order = { silent: 0, low: 1, watch: 2, unknown: 3, seasonal: 4, ok: 5 };
   rows.sort((a, b) => order[a.status] - order[b.status] || (a.recent ?? 999) - (b.recent ?? 999));
@@ -1440,6 +1463,7 @@ function renderHealth() {
   /* chart: one line per panel; panels that need attention in colour, the rest grey */
   const muted = css("--text-muted"), warn = css("--serious");
   const span = days.length ? (new Date(days.at(-1).d) - new Date(days[0].d)) / 86400000 + 1 : 0, sw = healthSmoothDays(span);
+  $("health-groups").innerHTML = groupsNote(); $("health-groups").hidden = !pGroups();
   $("health-smooth").textContent = sw > 1 ? `Lines show a ${sw}-day rolling average, so the trend stands out from day-to-day noise. Pick 30 d for every single day.` : "";
   if (end < latest) $("health-smooth").textContent += (sw > 1 ? " " : "") + "Showing up to " + end + "; the status and the table's first columns are always for the latest days.";
   /* panels picked with the chips: drawn in colour, the others faded (History's rules: up to 8,
@@ -1499,8 +1523,8 @@ function renderHealth() {
     unknown: `<span class="muted">–</span>`,
   }[st]);
   const pctTxt = v => v == null ? "–" : fmt(v, 0) + "%";
-  $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num" title="The panel's share at this time of year in earlier years">Usual now</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs median</th><th>Status</th></tr>` +
-    rows.map(r => `<tr style="cursor:pointer" data-sn="${esc(r.p.sn)}"><td>${shortSn(r.p.sn)}</td><td>${posLabel(r.p.sn)}</td>
+  $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num" title="The panel's share at this time of year in earlier years">Usual now</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs ${pGroups() ? "its group" : "median"}</th><th>Status</th></tr>` +
+    rows.map(r => `<tr style="cursor:pointer" data-sn="${esc(r.p.sn)}"><td>${shortSn(r.p.sn)}</td><td>${posLabel(r.p.sn)}${pGroups() ? `<div class="note">${esc(groupName(groupOf(r.p.sn)))}</div>` : ""}</td>
       <td class="num">${pctTxt(r.recent)}</td><td class="num" title="${r.season ? "Same dates in " + r.season.years.join(", ") : "No earlier year with these dates yet"}">${pctTxt(r.season?.v)}</td>
       <td class="num">${r.drift == null ? "–" : (r.drift >= 0 ? "+" : "−") + fmt(Math.abs(r.drift), 1) + " pts"}</td>
       <td class="num">${r.lt == null ? "–" : fmt(r.lt, 0) + " kWh"}</td><td class="num">${pctTxt(r.ltPct)}</td><td>${badge(r.status)}</td></tr>`).join("");
@@ -1913,6 +1937,7 @@ function renderPanelCurves(d, days) {
   if (fromDaily) { for (const [day, sn, v] of DAILY.panels) if (dk.has(day) && v != null) kwh.set(sn, (kwh.get(sn) ?? 0) + v); }
   else for (const [sn, pts] of by) { const g = gapFor(pts, 1800); let e = 0; for (let i = 1; i < pts.length; i++) e += (pts[i - 1][1] + pts[i][1]) / 2 * Math.min(pts[i][0] - pts[i - 1][0], g) / 3600; kwh.set(sn, e); }
   const vals = [...kwh.values()].filter(v => v > 0).sort((a, b) => a - b), median = vals.length ? vals[vals.length >> 1] : null;
+  const gmed = groupMedians([...kwh].filter(([, v]) => v > 0), a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; });
 
   const any = dcSel.length > 0;
   const color = sn => dcSel.includes(sn) ? css(YEAR_SLOTS[dcSlot[sn]]) : any ? css("--text-muted") : css("--series-1");
@@ -1936,14 +1961,15 @@ function renderPanelCurves(d, days) {
   const peak = pts => pts.reduce((a, p) => p[1] > (a?.[1] ?? -1) ? p : a, null);
   const silent = sns.filter(sn => !by.has(sn));
   const rows = dcSel.map(sn => {
-    const e = kwh.get(sn), pk = by.has(sn) ? peak(by.get(sn)) : null, rel = e != null && median > 0.05 ? e / median : null;
+    const e = kwh.get(sn), pk = by.has(sn) ? peak(by.get(sn)) : null, rel = e != null && gmed.get(sn) > 0.05 ? e / gmed.get(sn) : null;
     const rp = roofPos(sn);
     return `<tr><td style="white-space:nowrap"><span class="swatch" style="background:${color(sn)}"></span> ${esc(shortSn(sn))}</td><td>${rp ? `Row ${rp[0] + 1}, #${rp[1] + 1}` : "not placed"}</td><td class="num" style="white-space:nowrap">${e != null ? fmt(e, 2) + " kWh" : "no data"}</td>
       <td class="num"${rel != null && rel < .85 ? ' style="color:var(--warning)"' : ""}>${rel != null ? fmt(rel * 100, 0) + " %" : "–"}</td><td class="num">${pk && pk[1] > 0 ? fmt(pk[1] * 1000, 0) + " W at " + (dcDays > 1 ? dt(pk[0]) : hm(pk[0])) : "–"}</td></tr>`;
   }).join("");
-  $("dcp-note").innerHTML = (rows ? `<div class="scroll" style="margin-bottom:8px"><table><thead><tr><th>Panel</th><th>On the roof</th><th class="num">Energy</th><th class="num">vs. middle panel</th><th class="num">Peak</th></tr></thead><tbody>${rows}</tbody></table></div>` : "")
+  $("dcp-note").innerHTML = (rows ? `<div class="scroll" style="margin-bottom:8px"><table><thead><tr><th>Panel</th><th>On the roof</th><th class="num">Energy</th><th class="num">${pGroups() ? "vs. its group's middle" : "vs. middle panel"}</th><th class="num">Peak</th></tr></thead><tbody>${rows}</tbody></table></div>` : "")
     + (!by.size ? "No panel reports stored for these days." : (median != null ? `Middle panel (median): ${fmt(median, 2)} kWh${fromDaily ? "" : ", added up from the curves"}. ` : "")
-      + (silent.length ? `No reports on these days: ${silent.map(shortSn).join(", ")}.` : ""));
+      + (silent.length ? `No reports on these days: ${silent.map(shortSn).join(", ")}.` : "")
+      + (pGroups() ? " " + groupsNote() : ""));
 }
 const saveDcPanels = () => { try { localStorage.setItem("dcPanels", JSON.stringify({ sel: dcSel, slot: dcSlot })); } catch {} };
 
@@ -1996,10 +2022,14 @@ function renderPanelMap() {
   const ps = allPanels(), today = panelToday();
   const vals = ps.map(p => panelMetric(p, today)).filter(v => v != null);
   const vmax = Math.max(pmMetric === "today" ? 0.05 : 30, ...vals);
+  /* faces of the roof (groups) are coloured each against its own best panel, so a face that gets
+     less sun isn't all pale; one group: against the whole roof */
+  const gTop = groupMedians(ps.map(p => [p.sn, panelMetric(p, today)]), a => Math.max(pmMetric === "today" ? 0.05 : 30, ...a.filter(v => v != null)));
+  const frac = (sn, v) => v / (gTop.get(sn) || vmax);
   const tile = p => {
     const v = panelMetric(p, today), pos = posLabel(p.sn);
     if (!p.inv) return `<button class="pv silent" data-sn="${esc(p.sn)}" title="${esc(p.sn)} · ${pos}"><div class="v"><span style="color:var(--serious)">▲</span> No data</div><div class="sn">${shortSn(p.sn)}</div><div class="f">${p.reg ? esc(p.reg.state) : "silent"}</div></button>`;
-    const bg = seqColor(v / vmax), fg = inkOn(bg);
+    const bg = seqColor(frac(p.sn, v)), fg = inkOn(bg);
     return `<button class="pv" data-sn="${esc(p.sn)}" style="--bg-c:${bg};--fg:${fg}" title="${esc(p.sn)} · ${pos}">
       <div class="v">${metricTxt(v)}</div><div class="sn">${shortSn(p.sn)}</div>
       <div class="f">${pmMetric === "today" ? fmt(p.inv.last_report_kw * 1000, 0) + " W now" : fmt(today[p.sn], 2) + " kWh today"} · ${fmt(p.inv.last_report_temperature_c, 0)}°C</div>
@@ -2020,7 +2050,7 @@ function renderPanelMap() {
     const pad = 8, fs = Math.max(10, Math.min(w, hh) * 0.2);
     const shapes = MAP.panels.map(([sn, x, y, r]) => {
       const p = ps.find(q => q.sn === sn), v = p ? panelMetric(p, today) : null, silent = !p?.inv;
-      const fill = silent ? css("--surface-2") : seqColor(v / vmax), ink = silent ? css("--text-secondary") : inkOn(fill);
+      const fill = silent ? css("--surface-2") : seqColor(frac(sn, v)), ink = silent ? css("--text-secondary") : inkOn(fill);
       const val = silent ? "No data" : pmMetric === "today" ? fmt(v, 2) + " kWh" : fmt(v, 0) + " W";
       return `<g class="pvm${silent ? " silent" : ""}" data-sn="${esc(sn)}" tabindex="0" role="button" aria-label="${esc(sn)}: ${esc(val)}">
         <title>${esc(sn)} · ${esc(posLabel(sn))}${p?.inv ? " · " + fmt(today[sn], 2) + " kWh today · " + fmt(p.inv.last_report_temperature_c, 0) + " °C" : ""}</title>
@@ -2051,7 +2081,7 @@ function renderPanelMap() {
     h = `<div class="grid-tiles">` + ps.map(p => {
       const v = panelMetric(p, today);
       if (!p.inv) return `<button class="tile missing" data-sn="${esc(p.sn)}"><div class="bar" style="background:transparent"></div><div class="w"><span class="status"><span style="color:var(--serious)">▲</span> No data</span></div><div class="sn">${esc(p.sn)}</div><div class="facts">Registered in the PVS (${esc(p.reg?.panel)}) but ${p.reg?.has_data ? "last data " + ago(p.reg.data_time) : "no data since the PVS last started"}.</div></button>`;
-      return `<button class="tile" data-sn="${esc(p.sn)}"><div class="bar" style="background:${seqColor(v / vmax)}"></div>
+      return `<button class="tile" data-sn="${esc(p.sn)}"><div class="bar" style="background:${seqColor(frac(p.sn, v))}"></div>
         <div class="w">${metricTxt(v)}</div><div class="sn">${esc(p.sn)} · ${roofPos(p.sn) ? "R" + (roofPos(p.sn)[0] + 1) + "·" + (roofPos(p.sn)[1] + 1) : "unplaced"}</div>
         <div class="facts">${fmt(p.inv.lte_kwh, 0)} kWh life · ${fmt(p.inv.last_report_temperature_c, 0)} °C · ${ago(p.inv.last_report_date)}</div>
         ${spark(PANEL_SERIES[p.sn], { color: css("--series-1"), h: 28 })}</button>`;
@@ -2067,16 +2097,17 @@ function renderPanelMap() {
 
   // side summary
   const rep = ps.filter(p => p.inv), silent = ps.filter(p => !p.inv);
-  const ranked = rep.map(p => [p, panelMetric(p, today)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  /* with groups, strongest and weakest go by the share of the panel's own group's best */
+  const ranked = rep.map(p => [p, panelMetric(p, today)]).filter(x => x[1] != null).sort((a, b) => frac(b[0].sn, b[1]) - frac(a[0].sn, a[1]) || b[1] - a[1]);
   const total = ranked.reduce((a, b) => a + b[1], 0), avg = total / (ranked.length || 1);
   const unitTxt = v => pmMetric === "today" ? fmt(v, 2) + " kWh" : fmt(v, 0) + " W";
-  const li = ([p, v]) => `<button data-sn="${esc(p.sn)}"><span>${shortSn(p.sn)} <span class="muted" style="font-weight:400">· ${roofPos(p.sn) ? "R" + (roofPos(p.sn)[0] + 1) : "–"}</span></span><span>${unitTxt(v)}</span></button>`;
-  const spread = ranked.length > 1 && ranked[0][1] > 0 ? (1 - ranked.at(-1)[1] / ranked[0][1]) * 100 : null;
+  const li = ([p, v]) => `<button data-sn="${esc(p.sn)}"><span>${shortSn(p.sn)} <span class="muted" style="font-weight:400">· ${pGroups() ? esc(groupName(groupOf(p.sn)).replace(/ panels$/, "")) : roofPos(p.sn) ? "R" + (roofPos(p.sn)[0] + 1) : "–"}</span></span><span>${unitTxt(v)}</span></button>`;
+  const spread = ranked.length > 1 && ranked[0][1] > 0 ? (pGroups() ? (1 - frac(ranked.at(-1)[0].sn, ranked.at(-1)[1])) : (1 - ranked.at(-1)[1] / ranked[0][1])) * 100 : null;
   $("pm-side").innerHTML = `
     <div class="blk"><h3>${pmMetric === "today" ? "Panels today" : "Panels now"}</h3>
       <div class="big">${pmMetric === "today" ? fmt(total, 2) + "<small>kWh</small>" : (total >= 1000 ? fmt(total / 1000, 2) + "<small>kW</small>" : fmt(total, 0) + "<small>W</small>")}</div>
-      <div class="note">${ranked.length} reporting · avg ${unitTxt(avg)} per panel${spread != null ? ` · ${fmt(spread, 0)} % spread best→worst` : ""}</div>
-      <div class="scale"><div class="ramp" style="background:linear-gradient(90deg, ${SEQ.map(css).join(",")})"></div><div class="ends"><span>0</span><span>${unitTxt(vmax)}</span></div></div></div>
+      <div class="note">${ranked.length} reporting · avg ${unitTxt(avg)} per panel${spread != null ? ` · ${fmt(spread, 0)} % spread best→worst${pGroups() ? " within a group" : ""}` : ""}</div>
+      <div class="scale"><div class="ramp" style="background:linear-gradient(90deg, ${SEQ.map(css).join(",")})"></div><div class="ends"><span>0</span><span>${pGroups() ? "best of its group" : unitTxt(vmax)}</span></div></div>${pGroups() ? `<div class="note" style="margin-top:6px">${groupsNote()}</div>` : ""}</div>
     <div class="blk"><h3>Strongest</h3><div class="plist">${ranked.slice(0, 3).map(li).join("") || '<span class="note">–</span>'}</div></div>
     <div class="blk"><h3>Weakest</h3><div class="plist">${ranked.slice(-3).reverse().map(li).join("") || '<span class="note">–</span>'}</div></div>
     ${silent.length ? `<div class="blk"><h3 style="color:var(--serious)">▲ Not reporting</h3><div class="plist">${silent.map(p => `<button data-sn="${esc(p.sn)}"><span>${shortSn(p.sn)}</span><span>${roofPos(p.sn) ? "Row " + (roofPos(p.sn)[0] + 1) + ", #" + (roofPos(p.sn)[1] + 1) : "unplaced"}</span></button>`).join("")}</div><div class="note" style="margin-top:6px"><a href="#faq" style="color:inherit">Why? See the FAQ</a></div></div>` : ""}`;

@@ -234,6 +234,41 @@ row and position labels used elsewhere. The file is read when pvsapp starts.
 panel_layout = /var/lib/pvsapp/panels_layout.csv
 ```
 
+### Roof faces (`panel_groups`)
+
+Panels that face different ways, an east and a south face say, make different amounts of
+energy. Compared with the whole roof's middle panel, one whole face would read **Low** and
+the other excellent, while a panel that really is shaded could hide among the strong ones. So
+when the roof has more than one face, panel health, the panels' % (History, the phone app) and
+the roof colours compare **each panel with the middle panel of its own face**. A roof with
+one face, the usual case, sees no change.
+
+pvsapp finds the faces by itself, taking the first of these that applies:
+
+1. **`panel_groups` in pvsapp.ini**, if you set it: each face a name, a colon and its panels
+   (the end of their serial numbers, as in `panel_layout`), faces separated by `;`. Panels you
+   leave out are compared among themselves as *Other panels*. On Windows: **Settings ›
+   Panels › Roof faces**.
+
+   ```ini
+   panel_groups = East: 12 34 21 43; South: 65 87 18 29 30 47
+   ```
+
+2. **The layout file's `azimuth` column** (which way each panel faces, in degrees), when every
+   panel in it has one: panels with the same azimuth (to 10°) are a face, named by direction,
+   for example *East (90°)*.
+3. **From the panels' own reports.** On the clear days of the last 3 weeks pvsapp notes when
+   each panel has made half of its day's energy. Panels facing east get there earlier than
+   panels facing south or west, typically by an hour or more, while panels facing the same way
+   are within a few minutes of each other. A jump of 20 minutes or more between two runs of
+   at least 3 panels each makes two faces (up to 4), named by the order in the day: *Earlier
+   panels*, *Later panels*. One or two shaded panels can't form a face of their own, so they
+   still stand out. This needs about a week of sunny days with panel reports.
+
+The faces are worked out again every 6 hours. The log says when they change (*Panel groups
+(auto): Earlier panels 6, Later panels 6*), and Panel health lists them with each face's
+"half its energy by" time.
+
 ## Dashboard
 
 | | |
@@ -256,7 +291,7 @@ data on its own, for trying out changes.
 |---|---|
 | **Overview** | The header chip says how fresh the data is: **Live** (the live stream), **Live · every 5 s** (the PVS refuses the stream; pvsapp reads the live values every 5 s), **Connected · every few min** (no meter measures, so solar is the panels' reports), amber while connecting, and red **No contact since …** only when pvsapp can't read the PVS. Current solar production with a capacity gauge, home use, grid import/export, energy today, panels online and lifetime production; power-flow chart (6 h to 30 days); the last 7 days as rings (outer: solar, inner: home use, a full ring = the week's highest value, with kWh and net to the grid; solar only when home use isn't shown); panel map with a *Roof* / *Grid* toggle, coloured by power now or energy today. |
 | **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records. **Through the day**: solar, home use and the grid as curves for the days you pick (1, 3, 7 or 30 days ending on a date chosen with the date box or ‹ ›), with their totals; days without readings link to the nearest days that have some. **Each panel**: every panel's power on the same days as grey lines, with up to eight panels picked out in colour (three in accessibility mode, remembered by the browser; click a panel chip or its line, point at a line to see which panel it is), each panel's energy on those days, and a table of the picked panels (energy, % of the middle panel, peak). Both parts have a **CSV** button that saves the picked days in full detail (see below). Then an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Adding history](#adding-history). |
-| **Panels** | Energy today and temperature per panel, side by side in the same panel order (most energy first), so each row is one panel; panel health over time (each panel's daily energy as a % of the median panel, sunny days only, gaps marked) with a table per panel: last 7 days' share, change since the start, lifetime kWh and lifetime vs median, and a status: OK, Watch (fell 5+ points or under 92%), Low (under 85%) or Silent; one small chart per panel on a shared scale, which makes a weak or failing panel stand out. |
+| **Panels** | Energy today and temperature per panel, side by side in the same panel order (most energy first), so each row is one panel; panel health over time (each panel's daily energy as a % of the median panel, or of its own face's median panel on a roof with more than one face, see [Roof faces](#roof-faces-panel_groups), sunny days only, gaps marked) with a table per panel: last 7 days' share, change since the start, lifetime kWh and lifetime vs median, and a status: OK, Watch (fell 5+ points or under 92%), Low (under 85%) or Silent; one small chart per panel on a shared scale, which makes a weak or failing panel stand out. |
 | **System** | PVS gateway (firmware, uptime, CPU, RAM, flash), collector status, the **Phone app** card (a QR code that opens the phone app with this collector's address, see [Phone app](#phone-app)), both meters, and a searchable list of every PVS variable (the Wi-Fi password is hidden). |
 | **FAQ** | Silent-panel analysis and answers to common questions. |
 

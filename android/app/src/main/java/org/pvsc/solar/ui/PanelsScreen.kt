@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.pvsc.solar.data.Panel
 import org.pvsc.solar.data.Summary
+import org.pvsc.solar.data.groupStat
+import org.pvsc.solar.data.middle
 
 @Composable
 fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
@@ -50,7 +52,8 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
     val reporting = s.panels.filter { it.reporting }.sortedByDescending { it.todayKwh ?: 0.0 }
     val silent = s.panels.filter { !it.reporting }
     val missing = (s.panelsExpected - s.panels.size).coerceAtLeast(0)
-    val median = reporting.mapNotNull { it.todayKwh }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+    // each panel against the middle panel of its own group (faces of the roof; one group: the whole roof)
+    val median = groupStat(s.groups, reporting.mapNotNull { p -> p.todayKwh?.let { p.serial to it } }, ::middle)
     val totalToday = s.panels.sumOf { it.todayKwh ?: 0.0 }
 
     LazyColumn(
@@ -78,8 +81,8 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
                         Text("Brighter = more energy today. Tap a panel for details.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
                         val drawing = s.map
-                        if (drawing != null) RoofDrawing(drawing, s.panels.map { RoofPanel(it.serial, it.todayKwh, it.reporting) }, selected) { selected = it }
-                        else RoofMap(map, selected) { selected = it }
+                        if (drawing != null) RoofDrawing(drawing, s.panels.map { RoofPanel(it.serial, it.todayKwh, it.reporting) }, selected, s.groups) { selected = it }
+                        else RoofMap(map, selected, s.groups) { selected = it }
                     }
                 }
             }
@@ -102,7 +105,8 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
         item { Text("Today, best first", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
         items(reporting.size) { i ->
             val p = reporting[i]
-            val vsMedian = if (median != null && median > 0.05 && p.todayKwh != null) p.todayKwh / median else null
+            val m = median[p.serial]
+            val vsMedian = if (m != null && m > 0.05 && p.todayKwh != null) p.todayKwh / m else null
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { selected = p.serial }.padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -121,7 +125,8 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
         }
         item {
             Text(
-                "The % compares each panel with the middle one. A small, steady difference is normal (shade, angle); one that keeps dropping over the weeks points to a panel losing output.",
+                (if (s.groups != null) groupsText(s.groups) + " " else "") +
+                "The % compares each panel with the middle one${if (s.groups != null) " of its group" else ""}. A small, steady difference is normal (shade, angle); one that keeps dropping over the weeks points to a panel losing output.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -41,6 +41,24 @@ class ParseTest {
         assertEquals(MapSpot("99000000000001", 100.5, 200.0, 225.0), m.spots.single())
     }
 
+    @Test fun panelGroups() {
+        assertNull(parseSummary(Fixtures.summaryJson()).groups)
+        val o = org.json.JSONObject(Fixtures.summaryJson())
+        fun grp(name: String, vararg sn: String) = org.json.JSONObject().put("name", name).put("panels", org.json.JSONArray(sn.toList()))
+        o.getJSONObject("panels").put("groups", org.json.JSONObject().put("source", "auto")
+            .put("groups", org.json.JSONArray().put(grp("Earlier panels", "A1", "A2")).put(grp("Later panels", "B1", "B2"))))
+        val g = parseSummary(o.toString()).groups!!
+        assertEquals(listOf("Earlier panels", "Later panels"), g.names)
+        assertEquals(1, g.groupOf("B2"))
+        assertEquals("Other panels", g.name(g.groupOf("C9")))
+        // each panel against its own group's middle: the east face's 2 kWh is 100% there, not "low"
+        val mid = groupStat(g, listOf("A1" to 2.0, "A2" to 2.2, "B1" to 3.0, "B2" to 3.1), ::middle)
+        assertEquals(2.2, mid["A1"]!!, 0.0)
+        assertEquals(3.1, mid["B1"]!!, 0.0)
+        // no groups: the whole roof
+        assertEquals(3.0, groupStat(null, listOf("A1" to 2.0, "A2" to 2.2, "B1" to 3.0, "B2" to 3.1), ::middle)["A1"]!!, 0.0)
+    }
+
     @Test fun history() {
         val h = parseHistory(Fixtures.monthlyJson())
         assertTrue(h.months.size > 80)            // the export since 2019 plus own months

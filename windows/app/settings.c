@@ -46,6 +46,10 @@ static field F[] = {
       "using the last 2 digits of each panel's serial number (the SunStrong app's panel map "
       "shows them) and - for an empty spot. Or the path of a panel layout file (.csv with "
       "serial_number, x, y, rotation) to draw the roof as it is. Leave empty for a simple grid.", K_LAYOUT, P_PANELS, 170, 0 },
+    { "panel_groups", "", "Roof faces",
+      "Optional: panels facing different ways (east and south, say) are compared only with their own "
+      "face. pvsapp works the faces out by itself; to set them, type each face's name, a colon and "
+      "its panels (last digits), faces separated by ; - for example East: 12 34 56; South: 78 90 11", K_TEXT, P_PANELS, 330, 0 },
     { "http_port", "8080", "Dashboard port",
       "The dashboard opens at http://localhost:<port>/. Change it only if another program "
       "already uses this port.", K_NUM, P_DASH, 70, 0 },

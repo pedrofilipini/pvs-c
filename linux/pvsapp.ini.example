@@ -78,6 +78,16 @@ show_everything = 0
 #   panel_layout = /var/lib/pvsapp/panels_layout.csv
 panel_layout =
 
+# Panels facing different ways (an east and a south face, say) make different
+# amounts, so panel health, the panels' % and the roof colours compare each
+# panel with the panels of its own face. pvsapp works the faces out by itself,
+# from when in the day each panel makes its energy, or takes them from an
+# azimuth column in the layout file. To set them yourself instead: each face a
+# name, a colon and its panels (the end of their serial numbers, as in
+# panel_layout), the faces separated by ";". Optional.
+#   panel_groups = East: 12 34 21 43; South: 65 87 18 29 30 47
+panel_groups =
+
 # ---------------------------------------------------------------------------
 # Timing
 # ---------------------------------------------------------------------------

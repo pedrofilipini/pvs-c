@@ -85,12 +85,13 @@ typedef struct {
     char history_dir[MAX_PATH]; /* folder of monthly-history CSV files, read at start (pvsapp_history.inc) */
     char admin_password[128];  /* changes to the history from the dashboard need it; empty = they are off */
     int  show_everything;      /* 1 = show every part even when the PVS doesn't measure it (src/pvsapp_sources.inc) */
+    char panel_groups[1024]; /* panels facing different ways, see pvsapp.ini.example (last: CFG is filled in by position) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list. Keys only the
  * Windows version uses (log_file) are ignored, so one pvsapp.ini
  * works for both. */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0 };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0, "" };
 
 static char *trim(char *s)
 {
@@ -123,7 +124,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!pvs_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!pvs_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(remote_address) S(history_dir) S(admin_password)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(panel_groups) S(remote_address) S(history_dir) S(admin_password)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp) I(show_everything)
 #undef S
@@ -1048,6 +1049,7 @@ static void rollup_now(void) { int64_t t = time(NULL); panel_rollup_range(t, t +
 #include "pvsapp_sources.inc"
 #include "pvsapp_livepoll.inc"
 #include "pvsapp_map.inc"
+#include "pvsapp_groups.inc"
 
 static void *energy_thread(void *u)
 {
@@ -1212,6 +1214,7 @@ static void q_text_param(const char *sql, const char *p1, char *out, size_t n)
 
 static void api_state(sb *b)
 {
+    panel_groups_refresh();                       /* before any lock (pvsapp_groups.inc) */
     pvs_live_data_t ld;
     int have_ld = live_get(&ld);
     app_sources src = sources_get();
@@ -1220,7 +1223,7 @@ static void api_state(sb *b)
     sb_puts(b, "{");
     sb_printf(b, "\"now\":%lld,", (long long)time(NULL));
     sources_json(b, &src, &sol);
-    sb_puts(b, "\"config\":{"); j_kv_s(b, "host", CFG.host, 1); j_kv_s(b, "panel_layout", layout_grid(), 1); panel_map_json(b, "panel_map");
+    sb_puts(b, "\"config\":{"); j_kv_s(b, "host", CFG.host, 1); j_kv_s(b, "panel_layout", layout_grid(), 1); panel_map_json(b, "panel_map"); panel_groups_json(b, "panel_groups");
     sb_printf(b, "\"expected_panels\":%d,\"poll_interval\":%d},", CFG.expected_panels, CFG.poll_interval);
     sb_puts(b, "\"pvs\":{"); j_kv_s(b, "serial", S.serial, 1); j_kv_s(b, "ssid", S.ssid, 1); j_kv_s(b, "lmac", S.lmac, 1);
     sb_printf(b, "\"features\":%d},", S.features);

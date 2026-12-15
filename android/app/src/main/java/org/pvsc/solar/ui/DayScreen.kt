@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.DayDetail
 import org.pvsc.solar.data.PanelDay
+import org.pvsc.solar.data.groupStat
+import org.pvsc.solar.data.middle
 
 /**
  * One day in detail, opened from the History tab: the day's totals and curve, then every panel:
@@ -82,7 +84,7 @@ private fun DayContent(d: DayDetail, pad: PaddingValues, src: Sources) {
     val withData = d.panels.filter { it.kwh != null }.sortedByDescending { it.kwh }
     val without = d.panels.filter { it.kwh == null }
     val maxKwh = withData.maxOfOrNull { it.kwh!! }?.coerceAtLeast(0.001) ?: 0.001
-    val median = withData.mapNotNull { it.kwh }.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+    val median = groupStat(d.groups, withData.map { it.serial to it.kwh!! }, ::middle)   // within its own group
     val roof = roofRows(d.layout, d.panels.map { RoofPanel(it.serial, it.kwh, it.kwh != null) })
     val isToday = d.now in d.start until d.end
     val sel = d.panels.firstOrNull { it.serial == selected }
@@ -138,8 +140,8 @@ private fun DayContent(d: DayDetail, pad: PaddingValues, src: Sources) {
                         Text("Brighter = more energy this day.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
                         val drawing = d.map
-                        if (drawing != null) RoofDrawing(drawing, d.panels.map { RoofPanel(it.serial, it.kwh, it.kwh != null) }, selected) { toggle(it) }
-                        else RoofMap(roof, selected) { toggle(it) }
+                        if (drawing != null) RoofDrawing(drawing, d.panels.map { RoofPanel(it.serial, it.kwh, it.kwh != null) }, selected, d.groups) { toggle(it) }
+                        else RoofMap(roof, selected, d.groups) { toggle(it) }
                     }
                 }
             }
@@ -147,7 +149,8 @@ private fun DayContent(d: DayDetail, pad: PaddingValues, src: Sources) {
         if (src.showPanels) item { Text("Energy per panel, best first", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
         if (src.showPanels) items(withData.size) { i ->
             val p = withData[i]
-            val vsMedian = if (median != null && median > 0.05 && p.kwh != null) p.kwh / median else null
+            val m = median[p.serial]
+            val vsMedian = if (m != null && m > 0.05 && p.kwh != null) p.kwh / m else null
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(if (p.serial == selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)

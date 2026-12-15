@@ -29,7 +29,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.pvsc.solar.data.PanelGroups
 import org.pvsc.solar.data.PanelMap
+import org.pvsc.solar.data.groupStat
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -54,15 +56,17 @@ fun roofRows(layout: String, panels: List<RoofPanel>): List<List<RoofSpot?>> =
 
 /** The roof, each panel coloured by its energy (brighter = more); silent panels outlined in red. */
 @Composable
-fun RoofMap(rows: List<List<RoofSpot?>>, selected: String?, onTap: (String) -> Unit) {
+fun RoofMap(rows: List<List<RoofSpot?>>, selected: String?, groups: PanelGroups? = null, onTap: (String) -> Unit) {
     val maxKwh = rows.flatten().maxOfOrNull { it?.panel?.kwh ?: 0.0 }?.coerceAtLeast(0.001) ?: 0.001
+    // each face of the roof against its own best panel, so a face with less sun isn't all pale
+    val top = groupStat(groups, rows.flatten().mapNotNull { it?.panel }.map { it.serial to (it.kwh ?: 0.0) }) { l -> (l.maxOrNull() ?: 0.0).coerceAtLeast(0.001) }
     val cols = rows.maxOfOrNull { it.size } ?: 0
     rows.forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (c in 0 until cols) {
                 val spot = row.getOrNull(c)
                 Box(Modifier.weight(1f).aspectRatio(0.62f)) {
-                    if (spot != null) PanelTile(spot.panel, maxKwh, spot.panel != null && spot.panel.serial == selected) { spot.panel?.let { onTap(it.serial) } }
+                    if (spot != null) PanelTile(spot.panel, spot.panel?.let { top[it.serial] } ?: maxKwh, spot.panel != null && spot.panel.serial == selected) { spot.panel?.let { onTap(it.serial) } }
                 }
             }
         }
@@ -74,7 +78,7 @@ fun RoofMap(rows: List<List<RoofSpot?>>, selected: String?, onTap: (String) -> U
  * angle, coloured like [RoofMap]; the numbers stay upright.
  */
 @Composable
-fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap: (String) -> Unit) {
+fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, groups: PanelGroups? = null, onTap: (String) -> Unit) {
     val pw = map.w * 0.93
     val ph = map.h * 0.95
     var x0 = Double.MAX_VALUE; var y0 = Double.MAX_VALUE; var x1 = -Double.MAX_VALUE; var y1 = -Double.MAX_VALUE
@@ -87,6 +91,7 @@ fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap
     val bw = x1 - x0
     val bh = y1 - y0
     val maxKwh = panels.maxOfOrNull { it.kwh ?: 0.0 }?.coerceAtLeast(0.001) ?: 0.001
+    val top = groupStat(groups, panels.map { it.serial to (it.kwh ?: 0.0) }) { l -> (l.maxOrNull() ?: 0.0).coerceAtLeast(0.001) }
     // no wider than a phone held upright, so it stays a sensible size in landscape and on tablets
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
     BoxWithConstraints(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio((bw / bh).toFloat().coerceIn(0.7f, 2.5f))) {
@@ -105,7 +110,7 @@ fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap
         for (s in map.spots) {
             val p = panels.firstOrNull { it.serial == s.serial }
             val silent = p == null || !p.reporting || p.kwh == null
-            val bg = if (silent) base else lerp(base, Pal.solar, 0.25f + 0.75f * (p!!.kwh!! / maxKwh).toFloat().coerceIn(0f, 1f))
+            val bg = if (silent) base else lerp(base, Pal.solar, 0.25f + 0.75f * (p!!.kwh!! / (top[p.serial] ?: maxKwh)).toFloat().coerceIn(0f, 1f))
             val ink = if (silent) Pal.critical else if (bg.luminance() > 0.3f) Color(0xFF1C1917) else Color.White
             val edge = when {
                 p != null && p.serial == selected -> Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), shape)
@@ -170,3 +175,8 @@ private fun PanelTile(p: RoofPanel?, maxKwh: Double, isSelected: Boolean, onClic
         }
     }
 }
+
+/** One line on how the panels are compared, when the roof has more than one face. */
+fun groupsText(g: PanelGroups): String =
+    "Your panels face different ways, so each is compared with its own group: " +
+        g.names.indices.joinToString(", ") { "${g.name(it)} (${g.count(it)})" } + "."

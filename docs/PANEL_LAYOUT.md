@@ -72,8 +72,10 @@ serial_number,x,y,rotation
 | `x`, `y` | The centre of the panel. `x` grows to the right, `y` grows **downwards** (as on a screen). Any unit, as long as all panels use the same one. |
 | `rotation` | The panel's angle in degrees, clockwise. `0` is a panel standing upright (taller than wide). Optional: missing or empty is `0`. |
 
-Other columns, such as SunStrong's `azimuth` and `orientation`, are ignored, and the columns
-can come in any order. Lines without a usable serial number or position are skipped.
+An `azimuth` column (which way each panel faces, in degrees), when every panel has one, tells
+pvsapp which panels share a face of the roof, so each is compared with its own face (see
+[Roof faces](APP.md#roof-faces-panel_groups)). Other columns, such as SunStrong's
+`orientation`, are ignored, and the columns can come in any order. Lines without a usable serial number or position are skipped.
 
 The SunStrong cloud keeps the layout behind the SunStrong app's panel map in exactly this
 form (a position and rotation for each panel), so an export of it works as it is. A file you
