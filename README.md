@@ -53,7 +53,7 @@ demo data, not a real system.
   database uses Windows' built-in `winsqlite3.dll`; the executables are statically linked. On
   Linux and macOS, pvsapp uses the system's libcurl and SQLite (on macOS both come with the system).
 * **Live dashboard** with power flow, daily energy, per-panel output, a roof map of your
-  panels and every raw PVS variable.
+  panels ([typed in or from a layout file](docs/PANEL_LAYOUT.md)) and every raw PVS variable.
 * **Full history.** Monthly totals from before pvsapp started (SunStrong's export back to
   installation, another site's CSV, or a spreadsheet) are added by dropping the files on the
   dashboard's History tab (or Settings › History on Windows), and combined with pvsapp's own

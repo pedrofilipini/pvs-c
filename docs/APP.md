@@ -197,6 +197,9 @@ take effect at the next start.
 
 ### Roof map (`panel_layout`)
 
+The full guide, with the layout file format and troubleshooting, is
+[PANEL_LAYOUT.md](PANEL_LAYOUT.md). In short:
+
 The dashboard can draw your panels in their physical arrangement. Describe the roof row by
 row: rows are separated by `/`, panels within a row by spaces. Each panel is identified by
 the last digits of its microinverter serial number, using enough digits to be unique; `-`

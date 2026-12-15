@@ -50,7 +50,7 @@ roof map coloured by that day's energy, and the panels ranked. Tap a line, a pan
 or in the list to pick it out: its line turns bold and its energy and peak are shown. Needs
 pvsapp with `/api/mobile/day` (December 2026 or later).
 
-**Panels:** the roof map from `panel_layout` (see [docs/APP.md](../docs/APP.md#roof-map-panel_layout)),
+**Panels:** the roof map from `panel_layout` (see [docs/PANEL_LAYOUT.md](../docs/PANEL_LAYOUT.md)),
 each panel coloured by today's energy, silent panels outlined in red. Tap a panel for its
 details. Below: every panel ranked by today's energy, with its share of the middle panel's (a
 panel well below the others is flagged).
