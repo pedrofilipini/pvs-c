@@ -1682,7 +1682,7 @@ static void api_history_panels(const http_req *r, sb *b)
                   " GROUP BY serial_number, measurement_time ORDER BY t", tp3, 3, NULL, 0);
     } else {
         q_rows(b, "SELECT serial_number, CAST(strftime('%s', measurement_time) AS INTEGER) t, avg(power_3ph_kw),"
-                  " NULL, NULL, NULL, NULL"
+                  " NULL, NULL, round(avg(heatsink_temp_c), 1), NULL"           /* temperature: Temperature by panel */
                   " FROM inverter_data WHERE received_at >= ?1 AND received_at < ?2"
                   " GROUP BY serial_number, measurement_time ORDER BY t", tp, 2, NULL, 0);
     }
@@ -1804,8 +1804,11 @@ static void api_panels_health(sb *b, int days)
     }
     const char *tp[1] = { since };
     panel_rollup_now();
-    sb_puts(&out, "{\"columns\":[\"day\",\"serial\",\"kwh\",\"lifetime_kwh\"],\"rows\":");
-    q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, serial_number, kwh, lifetime_kwh FROM panel_daily WHERE day >= ?1 ORDER BY day",
+    APP_LOCK(&g_dbw_lock);
+    panel_temp_column(NULL);                      /* before the first rollup at start, too */
+    APP_UNLOCK(&g_dbw_lock);
+    sb_puts(&out, "{\"columns\":[\"day\",\"serial\",\"kwh\",\"lifetime_kwh\",\"temp_max_c\"],\"rows\":");
+    q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT day, serial_number, kwh, lifetime_kwh, temp_max_c FROM panel_daily WHERE day >= ?1 ORDER BY day",
               tp, 1, NULL, 0);
     sb_puts(&out, "}");
     sb_puts(b, out.s);

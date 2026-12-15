@@ -165,8 +165,8 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .pv.empty { visibility: hidden; }
 .roof-map { width: min(100%, 620px); height: auto; max-height: 620px; display: block; overflow: visible; }
 .pvm { cursor: pointer; outline: none; }
-#tb-health tr.hl-row { cursor: pointer; }
-#tb-health tr.hl-row:hover { background: var(--surface-2); }
+#tb-health tr.hl-row, #tb-tm tr.hl-row { cursor: pointer; }
+#tb-health tr.hl-row:hover, #tb-tm tr.hl-row:hover { background: var(--surface-2); }
 .pvm rect { stroke: rgb(255 255 255 / .18); stroke-width: 1; transition: stroke .12s; }
 .pvm:hover rect, .pvm:focus-visible rect { stroke: var(--text-primary); stroke-width: 3; }
 .pvm.silent rect { stroke: var(--serious); stroke-width: 2.5; }
@@ -491,7 +491,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     </div>
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. A dip that comes back at the same time every year is shade, and the status allows for it. Days with little sun are left out.</p><p class="sub" id="health-groups" hidden></p></div>
+        <div class="t"><h2>Panel health over time</h2><p class="sub">Each panel's daily energy as a share of the middle panel's (the median, 100%). A steady offset is normal (shade, orientation); a line sliding down is a panel losing output, long before it goes silent. A dip that comes back at the same time every year is shade, and the status allows for it. Rainy and very cloudy days are drawn too, but the status goes by sunny days only.</p><p class="sub" id="health-groups" hidden></p></div>
         <div class="ctrls"><span class="legend" id="lg-health"></span><div class="seg" id="rng-health"><button data-v="30">30 d</button><button data-v="90">90 d</button><button data-v="366">1 y</button><button data-v="0">All</button></div></div>
       </div>
       <div class="ebar">
@@ -510,6 +510,26 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       </div>
       <div class="note" id="pan-note" style="margin-bottom:8px"></div>
       <div class="grid-tiles" id="pan-multiples"></div>
+    </section>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Panel temperature over time</h2><p class="sub">The hottest each microinverter's heatsink got every day, against the middle panel of the same face of the roof (0 °C = as warm as it). Panels that make more run a little warmer and shaded ones cooler, so a steady offset is normal; a panel creeping hotter than the others, beyond what it usually does at this time of year, deserves a look.</p><p class="sub" id="tm-groups" hidden></p></div>
+        <div class="ctrls"><div class="seg" id="rng-tm"><button data-v="30">30 d</button><button data-v="90">90 d</button><button data-v="366">1 y</button><button data-v="0">All</button></div></div>
+      </div>
+      <div class="ebar">
+        <div class="pager"><button class="iconbtn" id="tm-prev" title="Earlier" aria-label="Earlier">‹</button><input type="date" class="dpick" id="tm-date" aria-label="Last day shown"><button class="iconbtn" id="tm-next" title="Later" aria-label="Later">›</button><button class="link" id="tm-today">Latest</button></div>
+        <span class="note" id="tm-smooth"></span>
+      </div>
+      <div class="chart" id="ch-tm"></div>
+      <div class="scroll" style="margin-top:14px"><table id="tb-tm"></table></div>
+      <p class="note" id="tm-note" style="margin-bottom:0"></p>
+    </section>
+    <section class="card">
+      <div class="card-h">
+        <div class="t"><h2>Temperature by panel</h2><p class="sub">Every microinverter's heatsink temperature on the same scale, from the 5‑minute inverter reports, in roof order: the same period as Power by panel. A panel that runs much hotter than its neighbours stands out.</p></div>
+        <div class="ctrls"><div class="seg" id="rng-pant"><button data-v="24" aria-pressed="true">24 h</button><button data-v="72">3 d</button><button data-v="168">7 d</button></div></div>
+      </div>
+      <div class="grid-tiles" id="tmp-multiples"></div>
     </section>
   </section>
 
@@ -1427,10 +1447,14 @@ function renderHealth() {
   for (const [d, sn, kwh] of HEALTH.rows) { if (!byDay.has(d)) byDay.set(d, new Map()); byDay.get(d).set(String(sn), kwh); }
   const today = todayKey();
   /* usable days: enough panels reporting, real sun, and not today (still running) */
-  const allDays = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
-    .filter(x => x.m.size >= 6 && x.med != null && x.med >= 0.3);
+  /* every day with some sun is drawn (a rainy day still makes a little, and leaving it out
+     looked like missing data); the status and the table use only sunny days, since on a dark
+     day diffuse light evens the panels out and hides shade and faults */
+  const litDays = [...byDay.keys()].sort().filter(d => d !== today).map(d => ({ d, m: byDay.get(d), med: median([...byDay.get(d).values()]) }))
+    .filter(x => x.m.size >= 6 && x.med != null && x.med >= 0.02);
+  const allDays = litDays.filter(x => x.med >= 0.3);
   /* each panel against its own group's middle panel that day (one group: the whole roof) */
-  for (const x of allDays) x.gm = groupMedians([...x.m]);
+  for (const x of litDays) x.gm = groupMedians([...x.m]);
   /* the range picked for the chart (and for "Change"): healthDays days up to healthEnd */
   const latest = allDays.at(-1)?.d || todayKey(), end = healthEnd && healthEnd < latest ? healthEnd : latest;
   const from = healthDays ? addDays(end, -(healthDays - 1)) : "";
@@ -1489,12 +1513,15 @@ function renderHealth() {
     saveHlPanels(); renderHealth();
   };
   const anyPicked = hlSel.length > 0;
+  /* the chart's days: every lit day in the range (sunny or not) */
+  const cdays = litDays.filter(x => x.d >= from && x.d <= end);
+  const cpct = sn => cdays.map(x => x.m.has(sn) && x.gm.get(sn) > 0 ? 100 * x.m.get(sn) / x.gm.get(sn) : null);
   const series = live.map(r => {
     const picked = hlSel.includes(r.p.sn);
     return {
       sn: r.p.sn, name: shortSn(r.p.sn) + (roofPos(r.p.sn) ? " R" + (roofPos(r.p.sn)[0] + 1) + "·" + (roofPos(r.p.sn)[1] + 1) : ""),
       color: picked ? css(YEAR_SLOTS[hlSlot[r.p.sn]]) : r.status === "low" || r.status === "watch" ? warn : muted, unit: "%",
-      values: rollingAvg(pct[r.p.sn], days.map(x => x.d), sw), picked, faded: anyPicked && !picked,
+      values: rollingAvg(cpct(r.p.sn), cdays.map(x => x.d), sw), picked, faded: anyPicked && !picked,
       flagged: !anyPicked && (r.status === "low" || r.status === "watch"), seasonal: !anyPicked && r.status === "seasonal",
     };
   });
@@ -1512,8 +1539,8 @@ function renderHealth() {
   });
   const flagged = rows.filter(r => r.status === "low" || r.status === "watch").length, shaded = rows.filter(r => r.status === "seasonal").length;
   $("lg-health").innerHTML = anyPicked ? "" : `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${muted}" stroke-width="2"/></svg>OK</span>` + (shaded ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${css("--text-secondary")}" stroke-width="2" stroke-dasharray="4 3"/></svg>seasonal shade</span>` : "") + (flagged ? `<span><svg width="18" height="10"><line x1="1" x2="17" y1="5" y2="5" stroke="${warn}" stroke-width="2"/></svg>needs a look</span>` : "");
-  if (days.length < 2) $("ch-health").innerHTML = '<div class="empty" style="height:240px;display:grid;place-content:center">Not enough sunny days with panel reports yet.</div>';
-  else healthChart($("ch-health"), { days: days.map(x => x.d), series, smooth: sw > 1, onPick: hlPick });
+  if (cdays.length < 2) $("ch-health").innerHTML = '<div class="empty" style="height:240px;display:grid;place-content:center">Not enough days with panel reports yet.</div>';
+  else healthChart($("ch-health"), { days: cdays.map(x => x.d), series, smooth: sw > 1, onPick: hlPick });
 
   /* table */
   const badge = st => ({
@@ -1541,18 +1568,91 @@ function renderHealth() {
   $("health-note").textContent = days.length
     ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports in the range shown (${d0} to ${d1}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Usual now" is its share within two weeks of the same dates in earlier years; "Change" compares the last 7 days of the range shown with its first 7 (shown once there are 10 or more days). With earlier years to compare, the status goes by "Usual now": a panel that is low now but just as low at this time in other years is marked Seasonal shade, since shade that comes with the season (a tree, a chimney, the low winter sun) does that every year and a failing panel doesn't. Lifetime is each microinverter's total since installation. Click a row to colour its line in the chart (again to remove it); click the panel's number for its details.`
     : "";
+  renderTempTrend();
+}
+
+/* Panel temperature over time: each microinverter's hottest heatsink reading of the day
+   (panel_daily.temp_max_c), minus the middle panel's of the same face of the roof that day, so
+   weather and season drop out. The same allowances as Panel health: faces (groups) are compared
+   apart, and a panel's offset is held against its own offset at this time in earlier years, so
+   one that always runs cooler (shade) or warmer (more sun) isn't flagged. Status: Hot when it
+   runs 10+ °C warmer than usual against its face, or reached 85 °C in the last week; Warm at 5+ °C. */
+let tmEnd = null, tmSel = [], tmSlot = {};
+let tmDays = (() => { try { const v = localStorage.getItem("tmDays"); return v != null && ["30", "90", "366", "0"].includes(v) ? +v : 90; } catch { return 90; } })();
+function renderTempTrend() {
+  if (!HEALTH || !STATE) return;
+  const ti = HEALTH.columns?.indexOf("temp_max_c") ?? -1;
+  if (ti < 0) { $("ch-tm").innerHTML = '<div class="empty" style="height:120px;display:grid;place-content:center">This pvsapp does not keep daily temperatures yet: update pvsapp.</div>'; return; }
+  const byDay = new Map(), today = todayKey();
+  for (const r of HEALTH.rows) if (r[ti] != null) { if (!byDay.has(r[0])) byDay.set(r[0], new Map()); byDay.get(r[0]).set(String(r[1]), r[ti]); }
+  const allDays = [...byDay.keys()].sort().filter(d => d !== today && byDay.get(d).size >= 3).map(d => ({ d, m: byDay.get(d) }));
+  for (const x of allDays) x.gm = groupMedians([...x.m]);
+  const latest = allDays.at(-1)?.d || today, end = tmEnd && tmEnd < latest ? tmEnd : latest;
+  const from = tmDays ? addDays(end, -(tmDays - 1)) : "";
+  const days = allDays.filter(x => x.d >= from && x.d <= end), off = allDays.indexOf(days[0]);
+  $("tm-date").value = end; $("tm-date").max = latest; $("tm-date").min = allDays[0]?.d || "";
+  $("tm-next").disabled = $("tm-today").disabled = end >= latest; $("tm-prev").disabled = !tmDays || !allDays.length || from <= allDays[0].d;
+  $("tm-groups").innerHTML = groupsNote(); $("tm-groups").hidden = !pGroups();
+  const monthAgo = allDays.length ? addDays(allDays.at(-1).d, -30) : "";
+  const panels = allPanels(), avg = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  const rows = panels.map(p => {
+    const all = allDays.map(x => x.m.has(p.sn) ? x.m.get(p.sn) - x.gm.get(p.sn) : null);
+    const recentIdx = all.map((v, i) => v == null || allDays[i].d < monthAgo ? -1 : i).filter(i => i >= 0).slice(-7);
+    const recent = avg(recentIdx.map(i => all[i])), hottest = recentIdx.length ? Math.max(...recentIdx.map(i => allDays[i].m.get(p.sn))) : null;
+    const season = recentIdx.length ? seasonalShare(all, allDays, recentIdx) : null, excess = recent == null ? null : recent - (season?.v ?? 0);
+    const status = !p.inv ? "silent" : recent == null ? "unknown" : hottest >= 85 || excess >= 10 ? "hot" : excess >= 5 ? "warm" : "ok";
+    return { p, all, recent, hottest, season, status, vals: off < 0 ? [] : all.slice(off, off + days.length) };
+  });
+  const order = { hot: 0, warm: 1, silent: 2, unknown: 3, ok: 4 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || (b.recent ?? -99) - (a.recent ?? -99));
+  const span = days.length ? (new Date(days.at(-1).d) - new Date(days[0].d)) / 86400000 + 1 : 0, sw = healthSmoothDays(span);
+  $("tm-smooth").textContent = sw > 1 ? `Lines show a ${sw}-day rolling average. Pick 30 d for every single day.` : "";
+  const muted = css("--text-muted"), warn = css("--serious"), anyPicked = tmSel.length > 0;
+  const tmPick = sn => {
+    if (tmSel.includes(sn)) { tmSel = tmSel.filter(x => x !== sn); delete tmSlot[sn]; }
+    else {
+      if (tmSel.length >= maxYears()) { const old = tmSel.shift(); delete tmSlot[old]; }
+      const used = new Set(Object.values(tmSlot)); let k = 0; while (used.has(k)) k++;
+      tmSel.push(sn); tmSlot[sn] = k;
+    }
+    renderTempTrend();
+  };
+  const fd = v => v == null ? "–" : (v > 0.05 ? "+" : v < -0.05 ? "−" : "±") + fmt(Math.abs(v), 1) + " °C";
+  const series = rows.filter(r => r.p.inv && r.vals.some(v => v != null)).map(r => {
+    const picked = tmSel.includes(r.p.sn), bad = r.status === "hot" || r.status === "warm";
+    return { sn: r.p.sn, name: shortSn(r.p.sn) + (roofPos(r.p.sn) ? ` · R${roofPos(r.p.sn)[0] + 1}·${roofPos(r.p.sn)[1] + 1}` : ""),
+      color: picked ? css(YEAR_SLOTS[tmSlot[r.p.sn]]) : bad ? warn : muted, values: rollingAvg(r.vals, days.map(x => x.d), sw),
+      picked, faded: anyPicked && !picked, flagged: !anyPicked && bad };
+  });
+  if (days.length < 2) $("ch-tm").innerHTML = '<div class="empty" style="height:200px;display:grid;place-content:center">Not enough days with heatsink temperatures yet (pvsapp keeps them from 0.4.9 on, and from the panel reports it collected before).</div>';
+  else healthChart($("ch-tm"), { days: days.map(x => x.d), series, smooth: sw > 1, onPick: tmPick, base: 0, pad: 5, fv: fd });
+  const badge = st => ({ hot: '<span style="color:var(--serious)">▲ Hot</span>', warm: '<span style="color:var(--warning)">● Warm</span>',
+    silent: '<span style="color:var(--serious)">✕ Silent</span>', unknown: '<span class="muted">– No data lately</span>', ok: '<span style="color:var(--good)">✓ OK</span>' })[st];
+  $("tb-tm").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num" title="Average over the last 7 days with data">Last 7 days vs ${pGroups() ? "its face" : "the middle"}</th><th class="num" title="Its offset within two weeks of the same dates in earlier years">Usual now</th><th class="num">Hottest, last 7 days</th><th>Status</th></tr>` +
+    rows.map(r => { const on = tmSel.includes(r.p.sn), c = on ? css(YEAR_SLOTS[tmSlot[r.p.sn]]) : "";
+      return `<tr class="hl-row" data-sn="${esc(r.p.sn)}" aria-selected="${on}"${on ? ` style="background:color-mix(in srgb, ${c} 22%, transparent);box-shadow:inset 3px 0 0 ${c}"` : ""} title="Click to ${on ? "remove its line from" : "colour its line in"} the chart"><td><button class="link hl-open" title="Open this panel's details">${shortSn(r.p.sn)}</button></td><td>${posLabel(r.p.sn)}${pGroups() ? `<div class="note">${esc(groupName(groupOf(r.p.sn)))}</div>` : ""}</td>
+      <td class="num">${fd(r.recent)}</td><td class="num" title="${r.season ? "Same dates in " + r.season.years.join(", ") : "No earlier year with these dates yet"}">${r.season ? fd(r.season.v) : "–"}</td>
+      <td class="num">${r.hottest == null ? "–" : fmt(r.hottest, 0) + " °C"}</td><td>${badge(r.status)}</td></tr>`; }).join("");
+  $("tb-tm").querySelectorAll("tr[data-sn]").forEach(tr => {
+    tr.onclick = e => e.target.closest(".hl-open") ? openPanel(tr.dataset.sn) : tmPick(tr.dataset.sn);
+    tr.onmouseenter = () => $("ch-tm")._highlight?.(tr.dataset.sn);
+    tr.onmouseleave = () => $("ch-tm")._highlight?.(null);
+  });
+  $("tm-note").textContent = days.length ? `${days.length} day${days.length === 1 ? "" : "s"} with heatsink temperatures in the range shown. "Last 7 days" is how much warmer (+) or cooler (−) than the middle panel${pGroups() ? " of its face" : ""} each microinverter ran at its hottest, on average; "Usual now" is the same at this time of year in earlier years. Hot: 10 °C or more warmer than usual, or 85 °C reached; Warm: 5 °C or more. A panel in shade runs cooler, which is not a fault: Panel health above shows whether it makes less. Click a row to colour its line (again to remove it); click the panel's number for its details.` : "";
 }
 
 /* Lines over the days with data, spaced evenly (gaps marked with a divider), on a scale
    zoomed to the values, with a dashed 100% (median) line. Hover lists every panel that day. */
-function healthChart(el, { days, series, height = 240, smooth = false, onPick = null }) {
-  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 44, r: 10, t: 12, b: 26 };
+/* base: the dashed reference line (100% for shares, 0 °C for temperature differences), at least
+   pad either side of it; fv: how a value reads on the axis and in the tooltip */
+function healthChart(el, { days, series, height = 240, smooth = false, onPick = null, base = 100, pad = 10, fv = v => fmt(v, 0) + "%" }) {
+  const W = Math.max(320, el.clientWidth || 800), H = height, m = { l: 50, r: 10, t: 12, b: 26 };
   const all = series.flatMap(s => s.values).filter(v => v != null);
-  const lo = Math.min(90, Math.floor((Math.min(...all) - 3) / 5) * 5), hi = Math.max(110, Math.ceil((Math.max(...all) + 3) / 5) * 5);
+  const lo = Math.min(base - pad, Math.floor((Math.min(...all) - 3) / 5) * 5), hi = Math.max(base + pad, Math.ceil((Math.max(...all) + 3) / 5) * 5);
   const n = days.length, X = i => m.l + (n === 1 ? 0.5 : i / (n - 1)) * (W - m.l - m.r), Y = v => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
   let g = "";
-  for (const v of niceTicks(lo, hi, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fmt(v, 0)}%</text>`;
-  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(100)}" y2="${Y(100)}" stroke="var(--text-muted)" stroke-dasharray="4 4"/>`;
+  for (const v of niceTicks(lo, hi, 5)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)">${fv(v)}</text>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-muted)" stroke-dasharray="4 4"/>`;
   const dd = d => new Date(d + "T12:00");
   /* dividers where days are missing, and date labels */
   const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((W - m.l) / 70))));
@@ -1614,7 +1714,7 @@ function healthChart(el, { days, series, height = 240, smooth = false, onPick = 
     el._highlight?.(near ? near.sn : null);
     const anyPick = series.some(s => s.picked);
     const rows = series.filter(s => s.values[i] != null && (!anyPick || s.picked)).sort((a, b) => b.values[i] - a.values[i])
-      .map(s => `<div class="r" style="${s.flagged || s.picked ? "font-weight:700" : ""}"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fmt(s.values[i], 0)}%</span></div>`).join("");
+      .map(s => `<div class="r" style="${s.flagged || s.picked ? "font-weight:700" : ""}"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fv(s.values[i])}</span></div>`).join("");
     tip.innerHTML = `<b>${dd(days[i]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: n > 200 ? "numeric" : undefined })}</b>${smooth ? '<div class="r muted">rolling average</div>' : ""}${rows}`;
     tip.style.display = "block"; placeTip(tip, ev, r);
   });
@@ -2419,6 +2519,20 @@ function renderMultiples() {
     return `<button class="tile" data-sn="${esc(sn)}"><div class="w" style="font-size:15px">${shortSn(sn)} <small>${roofPos(sn) ? "Row " + (roofPos(sn)[0] + 1) + " · #" + (roofPos(sn)[1] + 1) : ""}</small></div><div class="facts">peak ${fmt(peak * 1000, 0)} W · ${pts.length} reports</div>${spark(pts, { color: css("--series-1"), vmax, h: 40 }).replace('class="spark"', 'style="height:44px"')}</button>`;
   }).join("") || '<div class="muted">No panel reports stored yet.</div>';
   $("pan-multiples").querySelectorAll("button.tile").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
+  renderTempMultiples();
+}
+/* Temperature by panel: the same reports as Power by panel (column temp_c), one shared scale */
+function renderTempMultiples() {
+  const d = PANDATA; if (!d) return;
+  const ti = d.columns?.indexOf("temp_c") ?? -1, by = {};
+  if (ti >= 0) for (const r of d.rows) if (r[ti] != null && r[ti] > -40 && r[ti] < 150) (by[r[0]] ||= []).push([r[1], r[ti]]);
+  const sns = Object.keys(by).sort((a, b) => roofOrder(a) - roofOrder(b)), vals = Object.values(by).flat().map(p => p[1]);
+  const vmax = Math.max(30, ...vals);
+  $("tmp-multiples").innerHTML = sns.map(sn => {
+    const pts = by[sn], hot = Math.max(...pts.map(p => p[1])), now = pts.at(-1)[1];
+    return `<button class="tile" data-sn="${esc(sn)}"><div class="w" style="font-size:15px">${shortSn(sn)} <small>${roofPos(sn) ? "Row " + (roofPos(sn)[0] + 1) + " · #" + (roofPos(sn)[1] + 1) : ""}</small></div><div class="facts">hottest ${fmt(hot, 0)} °C · last ${fmt(now, 0)} °C${pGroups() ? " · " + esc(groupName(groupOf(sn))) : ""}</div>${spark(pts, { color: css("--series-2"), vmax, h: 40 }).replace('class="spark"', 'style="height:44px"')}</button>`;
+  }).join("") || '<div class="muted">No heatsink temperatures in this period.</div>';
+  $("tmp-multiples").querySelectorAll("button.tile").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
 }
 
 /* ---------------- dialog ---------------- */
@@ -2774,12 +2888,18 @@ function seg(id, cb, initial) {
   bs.forEach(b => b.onclick = () => { bs.forEach(x => x.setAttribute("aria-pressed", x === b)); cb(b.dataset.v); });
 }
 seg("rng-live", v => { liveH = +v; loadLive(); });
-seg("rng-pan", v => { panH = +v; loadPanelSeries(); });
+seg("rng-pan", v => { panH = +v; document.querySelectorAll("#rng-pant button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); loadPanelSeries(); });
 seg("rng-dlg", v => { dlgH = +v; loadDlg(); });
 $("hl-date").onchange = e => { healthEnd = e.target.value || null; renderHealth(); };
 $("hl-prev").onclick = () => { healthEnd = addDays($("hl-date").value, -(healthDays || 30)); renderHealth(); };
 $("hl-next").onclick = () => { healthEnd = addDays($("hl-date").value, healthDays || 30); renderHealth(); };
 $("hl-today").onclick = () => { healthEnd = null; renderHealth(); };
+seg("rng-pant", v => { panH = +v; document.querySelectorAll("#rng-pan button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); loadPanelSeries(); });
+$("tm-date").onchange = e => { tmEnd = e.target.value || null; renderTempTrend(); };
+$("tm-prev").onclick = () => { tmEnd = addDays($("tm-date").value, -(tmDays || 30)); renderTempTrend(); };
+$("tm-next").onclick = () => { tmEnd = addDays($("tm-date").value, tmDays || 30); renderTempTrend(); };
+$("tm-today").onclick = () => { tmEnd = null; renderTempTrend(); };
+seg("rng-tm", v => { tmDays = +v; try { localStorage.setItem("tmDays", v); } catch {} renderTempTrend(); }, String(tmDays));
 seg("rng-health", v => { healthDays = +v; try { localStorage.setItem("healthDays", v); } catch {} renderHealth(); }, String(healthDays));
 seg("pm-view", v => { pmView = v; try { localStorage.setItem("pmView", v); } catch {} renderPanelMap(); }, pmView);
 seg("pm-metric", v => { pmMetric = v; renderPanelMap(); });
