@@ -804,6 +804,10 @@ static void *commit_thread(void *u)
         pvs_sleep_ms((long)CFG.commit_interval * 1000);
         pvs_mutex_lock(&g_dbw_lock);
         db_exec(g_dbw, "COMMIT");
+        /* every 5 minutes, move the write-ahead log into pvs_data.db (never waits for a reader),
+           so the .db file alone is at most minutes behind, not hours (see db_merge_wal) */
+        static time_t merged;
+        if (time(NULL) - merged >= 300) { db_exec(g_dbw, "PRAGMA wal_checkpoint(PASSIVE)"); merged = time(NULL); }
         db_exec(g_dbw, "BEGIN");
         pvs_mutex_unlock(&g_dbw_lock);
     }
@@ -1103,6 +1107,19 @@ static void *energy_thread(void *u)
     return 0;
 }
 
+/* Move everything from the write-ahead log (pvs_data.db-wal) into pvs_data.db, so the .db file
+ * alone holds all readings (a backup that copies only it misses nothing). SQLite does this by
+ * itself only when the last connection closes; on Windows the dashboard's reading connection,
+ * open until the process ends, stopped that, and after a clean Exit the newest readings were
+ * only in the -wal file. TRUNCATE waits for running reads (we hold g_dbr_lock, so none) and
+ * empties the -wal file. Caller holds g_dbw_lock, outside a transaction. */
+static void db_merge_wal(void)
+{
+    pvs_mutex_lock(&g_dbr_lock);
+    db_exec(g_dbw, "PRAGMA wal_checkpoint(TRUNCATE)");
+    pvs_mutex_unlock(&g_dbr_lock);
+}
+
 /* clean stop (SIGTERM / Ctrl+C, taken by main): commit what is pending, close the
  * database, exit */
 static void shutdown_now(void)
@@ -1111,6 +1128,7 @@ static void shutdown_now(void)
     pvs_mutex_lock(&g_dbw_lock);
     if (g_dbw) {
         db_exec(g_dbw, "COMMIT");
+        db_merge_wal();
         sqlite3_close(g_dbw);
         g_dbw = NULL;
     }

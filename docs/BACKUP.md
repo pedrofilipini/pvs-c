@@ -20,7 +20,7 @@ Pick your version:
 | File | What's in it | Without it |
 |---|---|---|
 | `pvs_data.db` | **Your whole history**: every reading, the energy totals, the history you added, your paired phones | Everything starts again from today |
-| `pvs_data.db-wal`, `pvs_data.db-shm` | The newest readings, not yet moved into `pvs_data.db` (only while pvsapp runs, or after it stopped abruptly) | You may lose the last few minutes |
+| `pvs_data.db-wal`, `pvs_data.db-shm` | The newest readings, not yet moved into `pvs_data.db` (only while pvsapp runs, or after it stopped abruptly) | You may lose the last few minutes (hours with pvsapp 0.4.8 and older on Windows: see below) |
 | `pvsapp.ini` | Your settings: the PVS address, password, dashboard password, roof layout | You set pvsapp up again (a few minutes) |
 | `pvsapp-remote.key` | The key of *Away from home* (only if you use it) | Every paired phone must be paired again |
 | Your history folder | The CSV files in `history_dir` (only if you set one) | Their data is also in the database: keep the files if you want the originals |
@@ -28,6 +28,14 @@ Pick your version:
 **Stop pvsapp before you copy.** While it runs, it writes to the database every few seconds, and
 a copy made at that moment can be incomplete. Every section below starts by stopping it, and
 ends by starting it again.
+
+**Copy every file whose name starts with `pvs_data`, together.** New readings go first into
+`pvs_data.db-wal` and are moved into `pvs_data.db` from time to time. Since pvsapp 0.4.9 that
+happens every 5 minutes and when pvsapp stops, so after a clean stop `pvs_data.db` holds
+everything and the `-wal` file is gone. **pvsapp 0.4.8 and older on Windows** could leave the
+newest readings, up to several hours of them, only in `pvs_data.db-wal`, even after **Exit**: a
+copy of `pvs_data.db` alone then misses them. Never delete a `pvs_data.db-wal` file, and never
+copy a `pvs_data.db` without the `-wal` file next to it.
 
 **Keep the backup somewhere else**: a USB stick, another computer, or a cloud folder (OneDrive,
 Google Drive, Dropbox). A backup on the same disk doesn't help if that disk fails. The database can
@@ -203,6 +211,19 @@ docker start pvsapp
   ([docker/README.md](../docker/README.md#updating)).
 
 ## Already lost your data?
+
+**A gap of a few hours after updating or moving pvsapp?** You probably copied `pvs_data.db`
+without its `pvs_data.db-wal` (see [What a backup holds](#what-a-backup-holds)). If the old
+folder still has both files, the missing readings are there:
+
+1. Stop pvsapp in **both** places (the old copy may not be running; the new one is).
+2. In the new folder, make a folder named `after-update` and move into it every file whose name
+   starts with `pvs_data`, so nothing is overwritten.
+3. Copy the old folder's `pvs_data.db`, `pvs_data.db-wal` and `pvs_data.db-shm` together into
+   the new folder.
+4. Start pvsapp. On its first start it moves the `-wal` file's readings into `pvs_data.db`.
+
+The readings the new copy collected since the update stay in `after-update`; keep that folder.
 
 The readings pvsapp collected can't be recovered without a backup. Your **monthly totals since the system was installed** can come back, though: export
 them from SunStrong's app or website and add them on the History tab, as described in

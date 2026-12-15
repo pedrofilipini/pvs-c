@@ -1844,8 +1844,12 @@ function renderDayCurves() {
   for (const [t, a, b, c] of d.live.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
   const metered = load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
   const gap = gapFor(pv, d.live.bucket * 6);       /* readings added from hourly files come an hour apart */
-  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap, area: true }];
-  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap });
+  /* without a production meter solar comes from the panels' own reports, as on Power flow
+     (solar_rows, src/pvsapp_sources.inc); with a consumption meter its third column is home use */
+  const sr = d.live.solar_rows, sol = sr ? sr.map(r => [r[0], r[1]]) : pv, sgap = sr ? gapFor(sol, d.live.solar_bucket * 3) : gap;
+  const homePts = sr?.[0]?.length > 2 ? sr.map(r => [r[0], r[2]]) : null;
+  const ser = [{ name: sr ? "Solar (panels added up)" : "Solar", color: css("--series-1"), points: sol, gap: sgap, area: true }];
+  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: homePts || load, gap: homePts ? sgap : gap }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap });
   $("lg-dc").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
   lineChart($("ch-dc"), { series: ser, zeroLine: true, xDomain: [d.start, d.end], xTicks: true });
 
