@@ -165,6 +165,8 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .pv.empty { visibility: hidden; }
 .roof-map { width: min(100%, 620px); height: auto; max-height: 620px; display: block; overflow: visible; }
 .pvm { cursor: pointer; outline: none; }
+#tb-health tr.hl-row { cursor: pointer; }
+#tb-health tr.hl-row:hover { background: var(--surface-2); }
 .pvm rect { stroke: rgb(255 255 255 / .18); stroke-width: 1; transition: stroke .12s; }
 .pvm:hover rect, .pvm:focus-visible rect { stroke: var(--text-primary); stroke-width: 3; }
 .pvm.silent rect { stroke: var(--serious); stroke-width: 2.5; }
@@ -1501,7 +1503,7 @@ function renderHealth() {
     const sn = r.p.sn, on = hlSel.includes(sn), c = on ? css(YEAR_SLOTS[hlSlot[sn]]) : "transparent", rp = roofPos(sn);
     const mark = st[sn] === "low" || st[sn] === "watch" ? ' <span style="color:var(--serious)">▲</span>' : st[sn] === "seasonal" ? ' <span style="color:var(--text-muted)">◐</span>' : "";
     return `<button class="ychip" data-y="${esc(sn)}" aria-pressed="${on}" title="${esc(sn)} · ${esc(posLabel(sn))}"><i style="background:${c};border-color:${on ? c : "var(--text-muted)"}"></i>${esc(shortSn(sn))}${rp ? `<span class="pos">· R${rp[0] + 1}·${rp[1] + 1}</span>` : ""}${mark}<span style="font-weight:450;color:var(--text-muted)">${r.recent == null ? "–" : fmt(r.recent, 0) + "%"}</span></button>`;
-  }).join("") + (live.length ? `<span class="note" style="margin-left:6px">pick panels here or click their lines, up to ${maxYears()} in colour ·</span><button class="link" id="hlp-none">Clear</button>` : "");
+  }).join("") + (live.length ? `<span class="note" style="margin-left:6px">pick panels here, in the table below or by clicking their lines, up to ${maxYears()} in colour ·</span><button class="link" id="hlp-none">Clear</button>` : "");
   if ($("hlp-none")) $("hlp-none").onclick = () => { hlSel = []; hlSlot = {}; saveHlPanels(); renderHealth(); };
   $("lg-hlp").querySelectorAll(".ychip").forEach(b => {
     b.onclick = () => hlPick(b.dataset.y);
@@ -1524,14 +1526,20 @@ function renderHealth() {
   }[st]);
   const pctTxt = v => v == null ? "–" : fmt(v, 0) + "%";
   $("tb-health").innerHTML = `<tr><th>Panel</th><th>Position</th><th class="num">Last 7 days</th><th class="num" title="The panel's share at this time of year in earlier years">Usual now</th><th class="num">Change</th><th class="num">Lifetime</th><th class="num">Lifetime vs ${pGroups() ? "its group" : "median"}</th><th>Status</th></tr>` +
-    rows.map(r => `<tr style="cursor:pointer" data-sn="${esc(r.p.sn)}"><td>${shortSn(r.p.sn)}</td><td>${posLabel(r.p.sn)}${pGroups() ? `<div class="note">${esc(groupName(groupOf(r.p.sn)))}</div>` : ""}</td>
+    rows.map(r => { const on = hlSel.includes(r.p.sn), c = on ? css(YEAR_SLOTS[hlSlot[r.p.sn]]) : "";
+      /* a row picks or unpicks its line, as the chips do, and takes the line's colour; the serial opens the panel */
+      return `<tr class="hl-row" data-sn="${esc(r.p.sn)}" aria-selected="${on}"${on ? ` style="background:color-mix(in srgb, ${c} 22%, transparent);box-shadow:inset 3px 0 0 ${c}"` : ""} title="Click to ${on ? "remove its line from" : "colour its line in"} the chart"><td><button class="link hl-open" title="Open this panel's details">${shortSn(r.p.sn)}</button></td><td>${posLabel(r.p.sn)}${pGroups() ? `<div class="note">${esc(groupName(groupOf(r.p.sn)))}</div>` : ""}</td>
       <td class="num">${pctTxt(r.recent)}</td><td class="num" title="${r.season ? "Same dates in " + r.season.years.join(", ") : "No earlier year with these dates yet"}">${pctTxt(r.season?.v)}</td>
       <td class="num">${r.drift == null ? "–" : (r.drift >= 0 ? "+" : "−") + fmt(Math.abs(r.drift), 1) + " pts"}</td>
-      <td class="num">${r.lt == null ? "–" : fmt(r.lt, 0) + " kWh"}</td><td class="num">${pctTxt(r.ltPct)}</td><td>${badge(r.status)}</td></tr>`).join("");
-  $("tb-health").querySelectorAll("tr[data-sn]").forEach(tr => tr.onclick = () => openPanel(tr.dataset.sn));
+      <td class="num">${r.lt == null ? "–" : fmt(r.lt, 0) + " kWh"}</td><td class="num">${pctTxt(r.ltPct)}</td><td>${badge(r.status)}</td></tr>`; }).join("");
+  $("tb-health").querySelectorAll("tr[data-sn]").forEach(tr => {
+    tr.onclick = e => e.target.closest(".hl-open") ? openPanel(tr.dataset.sn) : hlPick(tr.dataset.sn);
+    tr.onmouseenter = () => $("ch-health")._highlight?.(tr.dataset.sn);
+    tr.onmouseleave = () => $("ch-health")._highlight?.(null);
+  });
   const d0 = days[0]?.d, d1 = days.at(-1)?.d;
   $("health-note").textContent = days.length
-    ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports in the range shown (${d0} to ${d1}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Usual now" is its share within two weeks of the same dates in earlier years; "Change" compares the last 7 days of the range shown with its first 7 (shown once there are 10 or more days). With earlier years to compare, the status goes by "Usual now": a panel that is low now but just as low at this time in other years is marked Seasonal shade, since shade that comes with the season (a tree, a chimney, the low winter sun) does that every year and a failing panel doesn't. Lifetime is each microinverter's total since installation. Click a row for that panel's details.`
+    ? `${days.length} sunny day${days.length === 1 ? "" : "s"} with panel reports in the range shown (${d0} to ${d1}). "Last 7 days" is each panel's average share over the most recent 7 of them; "Usual now" is its share within two weeks of the same dates in earlier years; "Change" compares the last 7 days of the range shown with its first 7 (shown once there are 10 or more days). With earlier years to compare, the status goes by "Usual now": a panel that is low now but just as low at this time in other years is marked Seasonal shade, since shade that comes with the season (a tree, a chimney, the low winter sun) does that every year and a failing panel doesn't. Lifetime is each microinverter's total since installation. Click a row to colour its line in the chart (again to remove it); click the panel's number for its details.`
     : "";
 }
 
