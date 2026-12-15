@@ -290,7 +290,11 @@ When there is little recent data (for example right after the first start), char
 ### Adding history
 
 pvsapp only measures from the day it first runs. History from before that, or from times it
-was off, can be added from CSV files, in three ways:
+was off, can be added from CSV files. **The easiest way to make one:** fill in a template from
+[docs/import-templates](import-templates/README.md) (per year, month, day, hour, or hour per
+panel) in a spreadsheet; the guide there shows how, step by step.
+
+Files can be added in three ways:
 
 * **On the dashboard:** *History › Add your history*: choose files, or drop them on the card.
   The list below it shows what each file added, with **Remove**. This needs the password set
@@ -318,6 +322,12 @@ A file holds one of three kinds of data, found from its first line:
 * **Panel reports:** the dashboard's *Each panel* CSV (`unix_time`, `serial`, `ac_kw`, …,
   `lifetime_kwh`). Stored in `inverter_data`, for panels this system has (in the PVS's device
   list or seen before); each panel's daily energy is worked out again from them.
+
+Instead of `unix_time` (seconds since 1970), readings and panel reports can give a local date
+and time in a column named `time_local` (or `time`, `date`, `datetime`, `timestamp`):
+`2019-06-15 13:00`, `6/15/2019 1:00 PM`, `15.06.2019 13:00` and the like, in the time zone of
+the computer pvsapp runs on. Whether `5/6/2019` is day or month first is worked out from the
+whole file (month first if nothing tells).
 
 Only `unix_time` and one value are needed in a row: `solar_lifetime_kwh` in readings, `ac_kw`
 in panel reports. Other columns can be left out or empty, and are then stored as missing (a

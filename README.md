@@ -57,7 +57,8 @@ demo data, not a real system.
 * **Full history.** Monthly totals from before pvsapp started (SunStrong's export back to
   installation, another site's CSV, or a spreadsheet) are added by dropping the files on the
   dashboard's History tab (or Settings › History on Windows), and combined with pvsapp's own
-  measurements.
+  measurements. [Templates](docs/import-templates/README.md) to fill in with your own yearly,
+  monthly, daily or hourly figures.
 * **Shows only what your PVS measures.** A meter without current clamps reads 0: pvsapp
   notices, leaves home use and the grid out (or takes solar from the panels added up) and
   switches back by itself when clamps are fitted. *Show everything* (pvsapp.ini, Windows

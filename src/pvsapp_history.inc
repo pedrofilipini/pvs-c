@@ -332,6 +332,78 @@ static int h_find(char hdr[][48], int n, const char *name)
     return -1;
 }
 
+/* The time of readings and panel reports: unix_time (seconds since 1970, UTC), or else a
+ * local date and time a person can type in a spreadsheet, in a column named time_local
+ * (as in the dashboard's Each panel CSV), local_time, datetime, date_time, timestamp, time
+ * or date. *local is set for the second kind. -1 when there is neither. */
+static int h_time_col(char hdr[][48], int n, int *local)
+{
+    static const char *names[] = { "time_local", "local_time", "datetime", "date_time", "timestamp", "time", "date" };
+    *local = 0;
+    int c = h_find(hdr, n, "unix_time");
+    if (c >= 0) return c;
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        if ((c = h_find(hdr, n, names[i])) >= 0) { *local = 1; return c; }
+    return -1;
+}
+
+/* For local times written 5/3/2019: day first (1) or month first (0), worked out from the
+ * whole file (a first number over 12 can only be a day). Month first when nothing tells. */
+static int h_dayfirst(const char *text, int col, char sep)
+{
+    char line[1024], *cell[32];
+    int dayfirst = 0;
+    for (const char *p = text; p && *p;) {
+        size_t l = strcspn(p, "\r\n");
+        snprintf(line, sizeof line, "%.*s", (int)(l < sizeof line ? l : sizeof line - 1), p);
+        p += l;
+        while (*p == '\r' || *p == '\n') p++;
+        int nc = h_cells(line, sep, cell, 32), a, b;
+        if (nc > col && sscanf(cell[col], "%d/%d/", &a, &b) == 2 && a <= 31) {
+            if (a > 12) dayfirst = 1;
+            else if (b > 12) return 0;
+        }
+    }
+    return dayfirst;
+}
+
+/* A row's time as unix seconds. Local times: 2019-06-15 13:00 (or 13:00:00, or with a T),
+ * 2019/06/15 13:00, 15.06.2019 13:00, 6/15/2019 1:00 PM or 15/6/2019 13:00 (see h_dayfirst),
+ * in the time zone of the computer pvsapp runs on. 0 when it can't be read. */
+static int h_row_time(const char *s, int local, int dayfirst, long long *t)
+{
+    while (*s == ' ' || *s == '"') s++;
+    if (!local) {
+        char *e;
+        *t = strtoll(s, &e, 10);
+        while (*e == ' ' || *e == '"') e++;
+        return e != s && !*e;
+    }
+    int a = 0, b = 0, c = 0, h = 0, mi = 0, se = 0, y, mo, d, k;
+    char sep1 = 0;
+    if ((k = sscanf(s, "%d%c%d%*c%d", &a, &sep1, &b, &c)) != 4 || (sep1 != '-' && sep1 != '/' && sep1 != '.')) return 0;
+    const char *tp = s + strcspn(s, " T");
+    if (*tp) {
+        tp++;
+        while (*tp == ' ') tp++;
+        if (sscanf(tp, "%d:%d:%d", &h, &mi, &se) < 2) return 0;
+        if (strchr(tp, 'P') || strchr(tp, 'p')) { if (h < 12) h += 12; }
+        else if ((strchr(tp, 'A') || strchr(tp, 'a')) && h == 12) h = 0;
+    }
+    if (a > 31) { y = a; mo = b; d = c; }                       /* 2019-06-15, 2019/06/15 */
+    else if (sep1 == '.' || (sep1 == '/' && dayfirst) || sep1 == '-') { d = a; mo = b; y = c; }   /* 15.06.2019, 15/6/2019 */
+    else { mo = a; d = b; y = c; }                              /* 6/15/2019 */
+    if (y < 100) y += 2000;
+    if (y < 2000 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 60) return 0;
+    struct tm lt = { 0 };
+    lt.tm_year = y - 1900; lt.tm_mon = mo - 1; lt.tm_mday = d;
+    lt.tm_hour = h; lt.tm_min = mi; lt.tm_sec = se; lt.tm_isdst = -1;
+    time_t v = mktime(&lt);
+    if (v == (time_t)-1 || lt.tm_mday != d) return 0;            /* 31 June and the like */
+    *t = (long long)v;
+    return 1;
+}
+
 /* a number that must be within [lo, hi]. PVS_NONE when the file has no such column or the
  * cell is empty: that value is stored as missing. Text that isn't a number, or a number out
  * of range, sets *bad. (PVS_NONE is itself NAN, so the two can't share the return value.) */
@@ -655,7 +727,8 @@ static int h_import_live(const char *source, char hdr[][48], int ncol, char *nex
 {
     static const char *name[6] = { "solar_kw", "grid_kw", "home_kw", "solar_lifetime_kwh", "grid_net_lifetime_kwh", "home_lifetime_kwh" };
     static const double lo[6] = { -1000, -1000, -1000, 0, -1e9, -1e9 }, hi[6] = { 1000, 1000, 1000, 1e9, 1e9, 1e9 };
-    int ct = h_find(hdr, ncol, "unix_time"), c[6];
+    int loc, ct = h_time_col(hdr, ncol, &loc), c[6];
+    int dayfirst = loc ? h_dayfirst(next, ct, sep) : 0;
     for (int k = 0; k < 6; k++) c[k] = h_find(hdr, ncol, name[k]);
     if (c[3] < 0) { snprintf(res->error, sizeof res->error, "Readings need a solar_lifetime_kwh column (the production meter's counter)."); return -1; }
     int64_t now = time(NULL);
@@ -670,9 +743,8 @@ static int h_import_live(const char *source, char hdr[][48], int ncol, char *nex
         int nc = h_cells(line, sep, cell, 32);
         if (nc <= ct || !cell[ct][0]) continue;
         res->rows++;
-        char *e;
-        long long t = strtoll(cell[ct], &e, 10);
-        if (e == cell[ct] || *e || t < HIST_OLDEST) { res->invalid++; continue; }
+        long long t;
+        if (!h_row_time(cell[ct], loc, dayfirst, &t) || t < HIST_OLDEST) { res->invalid++; continue; }
         if (t / 60 * 60 + 60 > now) { res->future++; continue; }          /* the minute hasn't ended */
         h_live r = { t, { 0 } };
         int bad = 0;
@@ -778,7 +850,8 @@ static int h_import_panels(const char *source, char hdr[][48], int ncol, char *n
     static const char *name[9] = { "ac_kw", "dc_kw", "dc_v", "dc_a", "ac_v", "ac_a", "freq_hz", "temp_c", "lifetime_kwh" };
     /* a microinverter: well under 10 kW, its voltages, currents, grid frequency, temperatures */
     static const double lo[9] = { -10, -10, 0, -100, 0, -100, 0, -80, 0 }, hi[9] = { 10, 10, 1500, 100, 1000, 100, 100, 200, 1e7 };
-    int ct = h_find(hdr, ncol, "unix_time"), cs = h_find(hdr, ncol, "serial"), c[9];
+    int loc, ct = h_time_col(hdr, ncol, &loc), cs = h_find(hdr, ncol, "serial"), c[9];
+    int dayfirst = loc ? h_dayfirst(next, ct, sep) : 0;
     for (int k = 0; k < 9; k++) c[k] = h_find(hdr, ncol, name[k]);
     /* the panels this system has: in the PVS's device list or measured before */
     char (*known)[40] = NULL;
@@ -807,11 +880,11 @@ static int h_import_panels(const char *source, char hdr[][48], int ncol, char *n
         int nc = h_cells(line, sep, cell, 32);
         if (nc <= ct || nc <= cs || !cell[ct][0]) continue;
         res->rows++;
-        char *e;
-        long long t = strtoll(cell[ct], &e, 10);
+        long long t = 0;
+        int tok = h_row_time(cell[ct], loc, dayfirst, &t);
         const char *sn = cell[cs];
         size_t sl = strlen(sn);
-        if (e == cell[ct] || *e || t < HIST_OLDEST || sl < 4 || sl >= 40 || strspn(sn, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != sl) {
+        if (!tok || t < HIST_OLDEST || sl < 4 || sl >= 40 || strspn(sn, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != sl) {
             res->invalid++;
             continue;
         }
@@ -932,11 +1005,11 @@ static int history_import_text(const char *source, char *text, size_t len, int m
     char *cell[32], hdr[32][48];
     int ncol = h_cells(line, sep, cell, 32);
     for (int i = 0; i < ncol; i++) { snprintf(hdr[i], sizeof hdr[i], "%s", cell[i]); h_lower(hdr[i]); }
-    int rc;
-    if (h_find(hdr, ncol, "unix_time") >= 0 && h_find(hdr, ncol, "solar_kw") >= 0) {
+    int rc, tloc, tcol = h_time_col(hdr, ncol, &tloc);
+    if (tcol >= 0 && (h_find(hdr, ncol, "solar_kw") >= 0 || h_find(hdr, ncol, "solar_lifetime_kwh") >= 0)) {
         res->kind = HK_LIVE;
         rc = h_import_live(source, hdr, ncol, next, sep, mode, res);
-    } else if (h_find(hdr, ncol, "unix_time") >= 0 && h_find(hdr, ncol, "serial") >= 0 && h_find(hdr, ncol, "ac_kw") >= 0) {
+    } else if (tcol >= 0 && h_find(hdr, ncol, "serial") >= 0 && h_find(hdr, ncol, "ac_kw") >= 0) {
         res->kind = HK_PANELS;
         rc = h_import_panels(source, hdr, ncol, next, sep, mode, res);
     } else {
