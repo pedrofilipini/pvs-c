@@ -54,6 +54,11 @@ demo data, not a real system.
   Linux and macOS, pvsapp uses the system's libcurl and SQLite (on macOS both come with the system).
 * **Live dashboard** with power flow, daily energy, per-panel output, a roof map of your
   panels ([typed in or from a layout file](docs/PANEL_LAYOUT.md)) and every raw PVS variable.
+* **Panel health over time.** Each panel's daily energy against the middle panel, with
+  shade that comes back every year told apart from a panel losing output, and each
+  microinverter's heatsink temperature over time the same way. Roofs with
+  [panels facing different ways](docs/APP.md#roof-faces-panel_groups) compare each panel
+  with its own face, found by itself.
 * **Full history.** Monthly totals from before pvsapp started (SunStrong's export back to
   installation, another site's CSV, or a spreadsheet) are added by dropping the files on the
   dashboard's History tab (or Settings › History on Windows), and combined with pvsapp's own

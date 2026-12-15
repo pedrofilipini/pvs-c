@@ -4,7 +4,7 @@ A phone app for pvsapp. It shows what matters at a glance: how much the panels a
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.7.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.8.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance, and the app can [notify](#notifications) about problems. One phone can
@@ -53,7 +53,9 @@ pvsapp with `/api/mobile/day` (December 2026 or later).
 **Panels:** the roof map from `panel_layout` (see [docs/PANEL_LAYOUT.md](../docs/PANEL_LAYOUT.md)),
 each panel coloured by today's energy, silent panels outlined in red. Tap a panel for its
 details. Below: every panel ranked by today's energy, with its share of the middle panel's (a
-panel well below the others is flagged).
+panel well below the others is flagged). On a roof with panels facing different ways (pvsapp
+0.4.9), each panel is compared with its own face, and the roof colours go by each face's best
+panel ([Roof faces](../docs/APP.md#roof-faces-panel_groups)).
 
 The top bar shows whether the data is live (refreshed every 10 seconds) or, when the collector
 can't be reached, how old the data on screen is. Pull down to refresh.

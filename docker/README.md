@@ -95,7 +95,7 @@ docker rm -f pvsapp
 then the same `docker run` as above. With Compose: `docker compose pull && docker compose up -d`.
 Settings, database and paired phones are in the volume and stay (`docker volume rm` would
 delete them: [back them up](../docs/BACKUP.md#docker) first). Each release is also tagged
-with its version (`ghcr.io/pedrofilipini/pvs-c:0.4.8`), to stay on one or go back to it.
+with its version (`ghcr.io/pedrofilipini/pvs-c:0.4.9`), to stay on one or go back to it.
 
 ## Moving an existing database
 
