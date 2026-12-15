@@ -146,7 +146,7 @@ static void panel_map_load(void)
             if (j != i) m = fmin(m, hypot(g_map[i].x - g_map[j].x, g_map[i].y - g_map[j].y));
         d[i] = isfinite(m) ? m : 1;
     }
-    double near = map_median(d, g_map_n), tol = near * 0.5;
+    double nearest = map_median(d, g_map_n), tol = nearest * 0.5;
     qsort(g_map, (size_t)g_map_n, sizeof *g_map, map_cmp_v);
     static double rowv[MAP_MAX], du[MAP_MAX];
     int rows = 0, ndu = 0;
@@ -176,10 +176,10 @@ static void panel_map_load(void)
                 break;
             }
     }
-    g_map_w = ndu ? map_median(du, ndu) : near;
+    g_map_w = ndu ? map_median(du, ndu) : nearest;
     static double dv[MAP_MAX];
     for (int r = 1; r < rows; r++) dv[r - 1] = rowv[r] - rowv[r - 1];
-    g_map_h = rows > 1 ? map_median(dv, rows - 1) : near;
+    g_map_h = rows > 1 ? map_median(dv, rows - 1) : nearest;
     int cols = 0;
     for (int i = 0; i < g_map_n; i++) {
         g_map[i].col = (int)lround((g_map[i].u - umin) / g_map_w);
