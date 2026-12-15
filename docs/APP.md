@@ -374,6 +374,50 @@ month never replaces a complete one. Grid is net: positive = taken from the grid
 more sent to it than taken. The month in progress is left out of the month-by-month chart
 and marked "so far" in the table.
 
+### Detailed data from another site
+
+Readings and panel reports don't have to come from pvsapp. Data from another monitoring site
+(SunStrong's cloud, say) can be converted into the two CSV forms above. They are the best way
+to fill a time pvsapp wasn't running, because they give days and hours, not just months.
+What to know when converting:
+
+* **Any spacing works.** Rows don't have to be a minute apart: hourly rows are fine, and the
+  charts draw an hourly stretch as a curve, also on a day where it meets pvsapp's own minutes.
+* **Energy comes from the lifetime counters, not from the power columns.** pvsapp works out
+  the energy of a day, month or year as the counter's last value in it minus its last value
+  before it (or its first value inside it, when there is none in the 36 hours before). Each
+  panel's daily energy is worked out the same way from its `lifetime_kwh`. So a file of
+  readings needs `solar_lifetime_kwh` (and `home_lifetime_kwh` and `grid_net_lifetime_kwh` for
+  home use and grid), and a file of panel reports needs `lifetime_kwh`, rising with the energy
+  in each row. Power alone draws the curves but adds no energy.
+* **If the site only has energy per hour, add it up into a counter.** Give each row the total
+  so far. Where the imported stretch meets pvsapp's own readings, start or end the counter at
+  pvsapp's value at that moment. Otherwise the jump between the two counters is counted as
+  energy on the day they meet. Before a long gap where no counter is known, carrying the
+  counter flat across the gap keeps it from being counted.
+* **Check what an hour's label means.** Some sites label an hour by its end: SunStrong's
+  "15:00" is the energy from 14:00 to 15:00. Read the wrong way, every day's energy is
+  shifted by an hour, which shows up as a small difference on the day the file meets
+  pvsapp's own readings. Also check how far behind the hour its counters are read: some
+  sites read their meter several minutes after the hour.
+* **Check the units against a day you know.** Column names aren't always right: SunStrong's
+  `energy_wh` columns hold kWh. Compare one day's total in the file with the same day on the
+  site before importing.
+* **Leave out what the site doesn't have.** A column can be empty or missing (see above).
+  Where there was no consumption meter, give solar only and leave home use and grid empty,
+  rather than 0. Leave out days where everything is 0 because the site had no data.
+* **Panel reports are taken only for panels this system has:** in the PVS's device list, or
+  seen by pvsapp before. A panel that was replaced still counts once pvsapp has seen it, so its
+  older reports can be imported. Rows for unknown serial numbers are left out and counted.
+* **Split large data into one file per year.** A file can hold up to 16 MB and
+  400,000 rows. Several years of hourly reports for a dozen panels is more than that. A file
+  with the same name as one imported before replaces what that one added, so a corrected
+  year can be dropped in again under the same name.
+* **Check the result.** After importing, compare a few days' totals on the History tab, and a
+  few panels' energy per day on the Panels tab, with the site's figures. With the counters
+  joined right they match to the hundredth of a kWh, except on the days the import meets
+  pvsapp's own readings.
+
 ### Silent-panel analysis
 
 The FAQ tab explains any difference between the panels you have and the panels reporting:
