@@ -30,6 +30,17 @@ class ParseTest {
         assertNull(old.daylight)
     }
 
+    @Test fun panelMap() {
+        assertNull(parseSummary(Fixtures.summaryJson()).map)
+        val o = org.json.JSONObject(Fixtures.summaryJson())
+        o.getJSONObject("panels").put("map", org.json.JSONObject().put("w", 87.0).put("h", 139.0)
+            .put("panels", org.json.JSONArray().put(org.json.JSONArray(listOf("99000000000001", 100.5, 200.0, 225.0)))))
+        val m = parseSummary(o.toString()).map
+        assertNotNull(m)
+        assertEquals(87.0, m!!.w, 0.0)
+        assertEquals(MapSpot("99000000000001", 100.5, 200.0, 225.0), m.spots.single())
+    }
+
     @Test fun history() {
         val h = parseHistory(Fixtures.monthlyJson())
         assertTrue(h.months.size > 80)            // the export since 2019 plus own months

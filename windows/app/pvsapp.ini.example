@@ -74,6 +74,11 @@ show_everything = 0
 #
 # Example for 14 panels in four rows, the first row having two panels:
 #   panel_layout = - 12 34 - / 21 43 65 87 / 18 29 30 47 / 52 63 74 96
+# Optional instead: the path of a panel layout file, a .csv whose first line
+# names the columns serial_number, x, y and rotation (degrees), one line per
+# panel, as the SunStrong app's panel map has them. The roof is then drawn as
+# it is laid out, each panel at its place and angle:
+#   panel_layout = /var/lib/pvsapp/panels_layout.csv
 panel_layout =
 
 # History (optional). A folder of CSV files with history (monthly totals, or the

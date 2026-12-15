@@ -137,7 +137,9 @@ private fun DayContent(d: DayDetail, pad: PaddingValues, src: Sources) {
                         Text("On the roof", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Brighter = more energy this day.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
-                        RoofMap(roof, selected) { toggle(it) }
+                        val drawing = d.map
+                        if (drawing != null) RoofDrawing(drawing, d.panels.map { RoofPanel(it.serial, it.kwh, it.kwh != null) }, selected) { toggle(it) }
+                        else RoofMap(roof, selected) { toggle(it) }
                     }
                 }
             }

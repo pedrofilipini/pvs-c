@@ -6,11 +6,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,11 +21,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.pvsc.solar.data.PanelMap
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 /** What the roof map shows for one panel: its energy for the day shown, and whether it reported. */
 data class RoofPanel(val serial: String, val kwh: Double?, val reporting: Boolean)
@@ -52,6 +61,69 @@ fun RoofMap(rows: List<List<RoofSpot?>>, selected: String?, onTap: (String) -> U
                 val spot = row.getOrNull(c)
                 Box(Modifier.weight(1f).aspectRatio(0.62f)) {
                     if (spot != null) PanelTile(spot.panel, maxKwh, spot.panel != null && spot.panel.serial == selected) { spot.panel?.let { onTap(it.serial) } }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The roof as it is laid out (pvsapp's panel_layout is a layout file): each panel at its place and
+ * angle, coloured like [RoofMap]; the numbers stay upright.
+ */
+@Composable
+fun RoofDrawing(map: PanelMap, panels: List<RoofPanel>, selected: String?, onTap: (String) -> Unit) {
+    val pw = map.w * 0.93
+    val ph = map.h * 0.95
+    var x0 = Double.MAX_VALUE; var y0 = Double.MAX_VALUE; var x1 = -Double.MAX_VALUE; var y1 = -Double.MAX_VALUE
+    for (s in map.spots) {
+        val a = Math.toRadians(s.rotation)
+        val ex = abs(pw / 2 * cos(a)) + abs(ph / 2 * sin(a))
+        val ey = abs(pw / 2 * sin(a)) + abs(ph / 2 * cos(a))
+        x0 = min(x0, s.x - ex); x1 = maxOf(x1, s.x + ex); y0 = min(y0, s.y - ey); y1 = maxOf(y1, s.y + ey)
+    }
+    val bw = x1 - x0
+    val bh = y1 - y0
+    val maxKwh = panels.maxOfOrNull { it.kwh ?: 0.0 }?.coerceAtLeast(0.001) ?: 0.001
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio((bw / bh).toFloat().coerceIn(0.7f, 2.5f))) {
+        val k = min(maxWidth.value / bw, maxHeight.value / bh)
+        val ox = (maxWidth.value - bw * k) / 2
+        val oy = (maxHeight.value - bh * k) / 2
+        val shape = RoundedCornerShape((pw * k * 0.08).dp)
+        val base = MaterialTheme.colorScheme.surfaceContainerHigh
+        for (s in map.spots) {
+            val p = panels.firstOrNull { it.serial == s.serial }
+            val silent = p == null || !p.reporting || p.kwh == null
+            val bg = if (silent) base else lerp(base, Pal.solar, 0.25f + 0.75f * (p!!.kwh!! / maxKwh).toFloat().coerceIn(0f, 1f))
+            val ink = if (silent) Pal.critical else if (bg.luminance() > 0.3f) Color(0xFF1C1917) else Color.White
+            val edge = when {
+                p != null && p.serial == selected -> Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), shape)
+                silent -> Modifier.border(BorderStroke(2.dp, Pal.critical), shape)
+                else -> Modifier
+            }
+            Box(
+                Modifier.offset((ox + (s.x - x0 - pw / 2) * k).dp, (oy + (s.y - y0 - ph / 2) * k).dp)
+                    .size((pw * k).dp, (ph * k).dp)
+                    .graphicsLayer { rotationZ = s.rotation.toFloat() }
+                    .clip(shape).background(bg).then(edge)
+                    .clickable(enabled = p != null) { onTap(s.serial) },
+            )
+            val lw = (pw + ph) * k * 0.6   // the label stays upright: room across a tilted panel
+            Box(
+                Modifier.offset((ox + (s.x - x0) * k - lw / 2).dp, (oy + (s.y - y0) * k - lw / 2).dp).size(lw.dp, lw.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (silent) "No data" else num(p!!.kwh!!, 2),
+                        style = if (silent) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                        color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    )
+                    Text(
+                        if (silent) shortSerial(s.serial).takeLast(4) else "kWh",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (silent) MaterialTheme.colorScheme.onSurfaceVariant else ink.copy(alpha = 0.8f), maxLines = 1,
+                    )
                 }
             }
         }

@@ -163,6 +163,12 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .pv.silent::before { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--serious) 14%, transparent) 8px 10px); }
 .pv.silent .v { font-size: 15px; color: var(--text-primary); }
 .pv.empty { visibility: hidden; }
+.roof-map { width: min(100%, 620px); height: auto; max-height: 620px; display: block; overflow: visible; }
+.pvm { cursor: pointer; outline: none; }
+.pvm rect { stroke: rgb(255 255 255 / .18); stroke-width: 1; transition: stroke .12s; }
+.pvm:hover rect, .pvm:focus-visible rect { stroke: var(--text-primary); stroke-width: 3; }
+.pvm.silent rect { stroke: var(--serious); stroke-width: 2.5; }
+.pvm text { pointer-events: none; font-family: inherit; }
 .roof-cap { display: flex; justify-content: space-between; width: min(100%, 620px); margin-top: 10px; color: var(--text-muted); font-size: 11.5px; }
 
 .grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
@@ -655,7 +661,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       </details>
       <details>
         <summary>Is the roof map accurate?</summary>
-        <div class="ans"><p>The roof map is drawn from the roof layout you enter in the app's <b>Settings → Panels</b>: one row of panels per line, each panel given by the last digits of its microinverter serial number, and <code>-</code> for an empty spot. The arrangement (rows, and which panel sits next to which) follows that layout; the roof's orientation and angle are not drawn. A panel the PVS reports that isn't in the layout is shown under "Not placed". The panel map in the SunStrong app is a convenient source for the layout. Without a layout, the map shows the panels in serial order.</p></div>
+        <div class="ans"><p>The roof map is drawn from the roof layout you enter in the app's <b>Settings → Panels</b>: one row of panels per line, each panel given by the last digits of its microinverter serial number, and <code>-</code> for an empty spot. The arrangement (rows, and which panel sits next to which) follows that layout; the roof's orientation and angle are not drawn. A panel the PVS reports that isn't in the layout is shown under "Not placed". The panel map in the SunStrong app is a convenient source for the layout. Without a layout, the map shows the panels in serial order.</p><p>Optionally, <code>panel_layout</code> can instead be the path of a panel layout file (a <code>.csv</code> with each panel's <code>serial_number</code>, <code>x</code>, <code>y</code> and <code>rotation</code>, as the SunStrong app's panel map has them). The map is then drawn as the roof is laid out, each panel at its place and angle, and the rows used elsewhere on the dashboard are worked out from it.</p></div>
       </details>
       <details>
         <summary>What do the colours mean?</summary>
@@ -1872,7 +1878,33 @@ function renderPanelMap() {
       ${spark(PANEL_SERIES[p.sn], { color: fg, h: 26, vmax: Math.max(...Object.values(PANEL_SERIES).flat().map(x => x[1]), 0.05) })}</button>`;
   };
   let h = "";
-  if (pmView === "roof" && ROOF.length) {
+  const MAP = STATE.config.panel_map;
+  if (pmView === "roof" && MAP?.panels?.length) {
+    /* drawn as it is on the roof, from the layout file (panel_layout = …csv): each panel at its
+       position and angle, the spacing of panels and rows giving its size; labels stay upright */
+    const w = MAP.w * 0.93, hh = MAP.h * 0.95, rad = Math.PI / 180;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [, x, y, r] of MAP.panels) {
+      const ex = Math.abs(w / 2 * Math.cos(r * rad)) + Math.abs(hh / 2 * Math.sin(r * rad));
+      const ey = Math.abs(w / 2 * Math.sin(r * rad)) + Math.abs(hh / 2 * Math.cos(r * rad));
+      x0 = Math.min(x0, x - ex); x1 = Math.max(x1, x + ex); y0 = Math.min(y0, y - ey); y1 = Math.max(y1, y + ey);
+    }
+    const pad = 8, fs = Math.max(10, Math.min(w, hh) * 0.2);
+    const shapes = MAP.panels.map(([sn, x, y, r]) => {
+      const p = ps.find(q => q.sn === sn), v = p ? panelMetric(p, today) : null, silent = !p?.inv;
+      const fill = silent ? css("--surface-2") : seqColor(v / vmax), ink = silent ? css("--text-secondary") : inkOn(fill);
+      const val = silent ? "No data" : pmMetric === "today" ? fmt(v, 2) + " kWh" : fmt(v, 0) + " W";
+      return `<g class="pvm${silent ? " silent" : ""}" data-sn="${esc(sn)}" tabindex="0" role="button" aria-label="${esc(sn)}: ${esc(val)}">
+        <title>${esc(sn)} · ${esc(posLabel(sn))}${p?.inv ? " · " + fmt(today[sn], 2) + " kWh today · " + fmt(p.inv.last_report_temperature_c, 0) + " °C" : ""}</title>
+        <rect x="${-w / 2}" y="${-hh / 2}" width="${w}" height="${hh}" rx="${w * 0.06}" transform="translate(${x} ${y}) rotate(${r})" fill="${fill}"/>
+        <text x="${x}" y="${y}" font-size="${fs}" font-weight="700" fill="${ink}" text-anchor="middle">${esc(val)}</text>
+        <text x="${x}" y="${y + fs * 1.15}" font-size="${fs * 0.72}" fill="${ink}" opacity=".8" text-anchor="middle">${shortSn(sn)}</text></g>`;
+    }).join("");
+    const unplaced = ps.filter(p => !MAP.panels.some(m => m[0] === p.sn));
+    h = `<div class="roof-stage"><svg class="roof-map" viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}">${shapes}</svg>
+      <div class="roof-cap"><span>Your roof as it is laid out, from the panel layout file</span><span>${ps.length - unplaced.length} of ${ps.length} placed</span></div></div>`;
+    if (unplaced.length) h += `<div style="margin-top:14px"><div class="note" style="margin-bottom:6px">Not placed on the map</div><div class="roof" style="grid-template-columns:repeat(4,minmax(0,1fr))">${unplaced.map(tile).join("")}</div></div>`;
+  } else if (pmView === "roof" && ROOF.length) {
     const cols = Math.max(...ROOF.map(r => r.length));
     let cells = "";
     for (const row of ROOF) for (let c = 0; c < cols; c++) {
@@ -1900,7 +1932,10 @@ function renderPanelMap() {
     h += `</div>`;
   }
   $("pm-main").innerHTML = h;
-  $("pm-main").querySelectorAll("button[data-sn]").forEach(b => b.onclick = () => openPanel(b.dataset.sn));
+  $("pm-main").querySelectorAll("button[data-sn], g[data-sn]").forEach(b => {
+    b.onclick = () => openPanel(b.dataset.sn);
+    b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(b.dataset.sn); } };
+  });
 
   // side summary
   const rep = ps.filter(p => p.inv), silent = ps.filter(p => !p.inv);

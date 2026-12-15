@@ -44,7 +44,8 @@ static field F[] = {
     { "panel_layout", "", "Roof layout",
       "Optional: draws your roof on the dashboard. One row of panels per line, top row first, "
       "using the last 2 digits of each panel's serial number (the SunStrong app's panel map "
-      "shows them) and - for an empty spot. Leave empty for a simple grid.", K_LAYOUT, P_PANELS, 170, 0 },
+      "shows them) and - for an empty spot. Or the path of a panel layout file (.csv with "
+      "serial_number, x, y, rotation) to draw the roof as it is. Leave empty for a simple grid.", K_LAYOUT, P_PANELS, 170, 0 },
     { "http_port", "8080", "Dashboard port",
       "The dashboard opens at http://localhost:<port>/. Change it only if another program "
       "already uses this port.", K_NUM, P_DASH, 70, 0 },
@@ -200,6 +201,12 @@ static void lines_to_layout(const char *v, char *out, size_t n)
     char buf[1024];
     snprintf(buf, sizeof buf, "%s", v);
     out[0] = 0;
+    {   /* the path of a layout file (SunStrong's panel map, src/pvsapp_map.inc): kept as typed */
+        char *s = buf + strspn(buf, " \t\r\n\"");
+        size_t l = strcspn(s, "\r\n");
+        while (l && (s[l - 1] == ' ' || s[l - 1] == '\t' || s[l - 1] == '"')) l--;
+        if (l > 4 && !_strnicmp(s + l - 4, ".csv", 4)) { snprintf(out, n, "%.*s", (int)l, s); return; }
+    }
     for (char *row = strtok(buf, "\r\n"); row; row = strtok(NULL, "\r\n")) {
         char clean[1024] = "";
         size_t c = 0;

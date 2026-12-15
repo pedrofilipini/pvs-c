@@ -1070,6 +1070,7 @@ static void rollup_now(void) { int64_t t = time(NULL); panel_rollup_range(t, t +
 #include "pvsapp_panels.inc"
 #include "pvsapp_sources.inc"
 #include "pvsapp_livepoll.inc"
+#include "pvsapp_map.inc"
 
 static void *energy_thread(void *u)
 {
@@ -1228,7 +1229,7 @@ static void api_state(sb *b)
     sb_puts(b, "{");
     sb_printf(b, "\"now\":%lld,", (long long)time(NULL));
     sources_json(b, &src, &sol);
-    sb_puts(b, "\"config\":{"); j_kv_s(b, "host", CFG.host, 1); j_kv_s(b, "panel_layout", CFG.panel_layout, 1);
+    sb_puts(b, "\"config\":{"); j_kv_s(b, "host", CFG.host, 1); j_kv_s(b, "panel_layout", layout_grid(), 1); panel_map_json(b, "panel_map");
     sb_printf(b, "\"expected_panels\":%d,\"poll_interval\":%d},", CFG.expected_panels, CFG.poll_interval);
     sb_puts(b, "\"pvs\":{"); j_kv_s(b, "serial", S.serial, 1); j_kv_s(b, "ssid", S.ssid, 1); j_kv_s(b, "lmac", S.lmac, 1);
     sb_printf(b, "\"features\":%d},", S.features);
@@ -1842,6 +1843,7 @@ int main(int argc, char **argv)
 
     if (db_open()) return fail(1, "Cannot open the database %s (see the messages above).", CFG.database);
     hist_token_init();
+    panel_map_load();
     import_history();
 
     refind_init();                    /* the PVS's address found last time, if it moved */

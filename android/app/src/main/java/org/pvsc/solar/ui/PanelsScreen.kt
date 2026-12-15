@@ -77,7 +77,9 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
                         Text("Your roof", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Brighter = more energy today. Tap a panel for details.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
-                        RoofMap(map, selected) { selected = it }
+                        val drawing = s.map
+                        if (drawing != null) RoofDrawing(drawing, s.panels.map { RoofPanel(it.serial, it.todayKwh, it.reporting) }, selected) { selected = it }
+                        else RoofMap(map, selected) { selected = it }
                     }
                 }
             }

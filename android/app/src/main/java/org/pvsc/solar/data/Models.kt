@@ -17,6 +17,15 @@ data class Live(
 /** 10-minute average; [t] is the start of the bucket (unix seconds). */
 data class CurvePoint(val t: Long, val solarKw: Double?, val homeKw: Double?)
 
+/** A panel's place on the roof drawing: its centre (x right, y down) and rotation in degrees. */
+data class MapSpot(val serial: String, val x: Double, val y: Double, val rotation: Double)
+
+/**
+ * The roof as it is laid out, sent only when pvsapp's panel_layout is a layout file: each panel's
+ * place, and the spacing of panels in a row ([w]) and of rows ([h]), which gives a panel's size.
+ */
+data class PanelMap(val w: Double, val h: Double, val spots: List<MapSpot>)
+
 data class Panel(
     val serial: String, val state: String?, val reporting: Boolean,
     val kw: Double?, val todayKwh: Double?, val lastReport: Long?,
@@ -76,6 +85,8 @@ data class Summary(
     val layout: String,
     val panels: List<Panel>,
     val alerts: List<Alert>,
+    /** The roof drawing (pvsapp 0.4.9 with a layout file), else null. */
+    val map: PanelMap? = null,
     val sources: Sources = Sources(),
 )
 
@@ -93,6 +104,16 @@ data class History(val days: List<Period>, val months: List<Period>, val years: 
 private fun JSONObject.d(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeUnless { it.isNaN() }
 private fun JSONObject.l(k: String): Long? = if (!has(k) || isNull(k)) null else optLong(k)
 private fun JSONObject.s(k: String): String? = if (!has(k) || isNull(k)) null else optString(k)
+
+private fun panelMap(pn: JSONObject): PanelMap? {
+    val m = pn.optJSONObject("map") ?: return null
+    val a = m.optJSONArray("panels") ?: return null
+    val spots = (0 until a.length()).mapNotNull { i ->
+        a.optJSONArray(i)?.let { r -> if (r.length() < 4) null else MapSpot(r.getString(0), r.getDouble(1), r.getDouble(2), r.getDouble(3)) }
+    }
+    val w = m.optDouble("w"); val h = m.optDouble("h")
+    return if (spots.isEmpty() || !(w > 0) || !(h > 0)) null else PanelMap(w, h, spots)
+}
 private fun JSONArray.d(i: Int): Double? = if (i >= length() || isNull(i)) null else optDouble(i).takeUnless { it.isNaN() }
 
 private fun energy(o: JSONObject, name: String, key: String): Energy? {
@@ -135,6 +156,7 @@ fun parseSummary(text: String): Summary {
         panelsExpected = pn.optInt("expected"),
         panelsReporting = pn.optInt("reporting"),
         layout = pn.s("layout") ?: "",
+        map = panelMap(pn),
         panels = List(list.length()) { i ->
             list.getJSONObject(i).let {
                 Panel(it.getString("serial"), it.s("state"), it.optBoolean("reporting"), it.d("kw"), it.d("today_kwh"), it.l("last_report"))
@@ -208,6 +230,7 @@ data class DayDetail(
     val panelsExpected: Int,
     val layout: String,
     val panels: List<PanelDay>,
+    val map: PanelMap? = null,
 ) {
     /** As [History.forSources]: no home use without a consumption meter. */
     fun forSources(src: Sources): DayDetail =
@@ -238,6 +261,7 @@ fun parseDay(text: String): DayDetail {
         curve = curve(o.getJSONObject("curve").optJSONArray("rows")),
         panelsExpected = pn.optInt("expected"),
         layout = pn.s("layout") ?: "",
+        map = panelMap(pn),
         panels = (panels + extra).sortedBy { it.serial },
     )
 }

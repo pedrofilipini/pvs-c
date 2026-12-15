@@ -346,7 +346,8 @@ static void api_mobile_summary(sb *b)
     int reporting = 0;
     for (size_t i = 0; i < np; i++) reporting += P[i].reporting;
     sb_printf(b, "\"panels\":{\"expected\":%d,\"registered\":%zu,\"reporting\":%d,", expected, np, reporting);
-    j_kv_s(b, "layout", CFG.panel_layout, 1);
+    j_kv_s(b, "layout", layout_grid(), 1);
+    panel_map_json(b, "map");
     sb_puts(b, "\"list\":[");
     for (size_t i = 0; i < np; i++) {
         sb_puts(b, i ? ",{" : "{");
@@ -468,7 +469,8 @@ static void api_mobile_day(const http_req *r, sb *b, int *status)
     sb_puts(b, "\"curve\":{\"bucket_s\":600,\"columns\":[\"t\",\"solar_kw\",\"home_kw\"],\"rows\":");
     m_curve(b, t0, t1 < now + 1 ? t1 : now + 1);
     sb_printf(b, "},\"panels\":{\"expected\":%d,", expected);
-    j_kv_s(b, "layout", CFG.panel_layout, 1);
+    j_kv_s(b, "layout", layout_grid(), 1);
+    panel_map_json(b, "map");
     sb_puts(b, "\"columns\":[\"serial\",\"kwh\"],\"list\":[");
     for (size_t i = 0; i < np; i++) {
         sb_puts(b, i ? ",[" : "[");

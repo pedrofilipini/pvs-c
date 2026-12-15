@@ -220,6 +220,17 @@ The serial numbers are listed on the dashboard (Panels, Grid view) and by
 reported by the PVS but missing from the layout are shown under "Not placed". Without a
 layout, the roof view shows the panels in serial order.
 
+Optionally, `panel_layout` can instead be the path of a panel layout file: a `.csv` whose
+first line names the columns `serial_number` (or `serial`), `x`, `y` and `rotation` (degrees),
+then one line per panel, with x growing to the right and y downwards (the SunStrong app's panel
+map has them in this form). The dashboard and the Solar app then draw the roof as it is laid
+out, each panel at its place and angle, and pvsapp works out the rows from the positions for the
+row and position labels used elsewhere. The file is read when pvsapp starts.
+
+```ini
+panel_layout = /var/lib/pvsapp/panels_layout.csv
+```
+
 ## Dashboard
 
 | | |
@@ -425,7 +436,7 @@ system in one small request. Shared by all three versions (`src/pvsapp_mobile.in
 | `curve` | 10-minute averages `[t, solar_kw, home_kw]` from local midnight: `today` and `yesterday`, with `today_start` and `yesterday_start`. |
 | `last_24h` | `solar_kwh`, `home_kwh`, `grid_kwh` (net: positive = bought more than sent out) over the last 24 hours, from the meters' lifetime counters, and `from`, when the data starts (later than 24 hours ago if there's less data); `null` without data. Unlike `today`, it doesn't drop to zero at midnight. |
 | `daylight` | `true` while panels are reporting (some panel reported in the last hour) or solar produces at least 0.02 kW: the same rule as the silent panels. The phone's widgets show the night view when it's `false`. |
-| `panels` | `expected`, `registered`, `reporting`, `layout` (`panel_layout`), and `list`: per panel `serial`, `state` (from the PVS's device list), `reporting`, `kw` at the last report, `today_kwh`, `last_report`. A panel whose last report is more than 1 hour older than the newest report of any panel counts as not reporting. Panels report only while the sun is up and all stop together at dusk, so night never makes a panel silent. |
+| `panels` | `expected`, `registered`, `reporting`, `layout` (`panel_layout`, or the rows worked out from a layout file), `map` (only with a layout file: `w` and `h`, the spacing of panels in a row and of rows, and `panels`, each `[serial, x, y, rotation]`), and `list`: per panel `serial`, `state` (from the PVS's device list), `reporting`, `kw` at the last report, `today_kwh`, `last_report`. A panel whose last report is more than 1 hour older than the newest report of any panel counts as not reporting. Panels report only while the sun is up and all stop together at dusk, so night never makes a panel silent. |
 | `alerts` | Most serious first, each with `level` (`critical`, `warning`, `info`), a stable `code`, and `title` and `detail` to show as they are. Codes: `pvs_offline` (no live data for 2 minutes), `panels_silent` (fewer panels reporting than expected), `no_production` (producing under 0.05 kW while yesterday at the same time of day it was over 0.5 kW). |
 
 ### `/api/mobile/day`

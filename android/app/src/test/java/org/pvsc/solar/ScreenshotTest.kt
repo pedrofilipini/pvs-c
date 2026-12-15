@@ -53,6 +53,14 @@ class ScreenshotTest {
     @Test fun history() = shot("history") { HistoryScreen(history, null, PaddingValues()) }
     @Test fun panels() = shot("panels") { PanelsScreen(summary, PaddingValues()) }
     /** right after pvsapp starts its summary has no panels yet: must not crash (it did in 0.3.0) */
+    /** The roof drawn from a layout file: the made-up 16 panels in 4 rows, turned 225 degrees. */
+    @Test fun panelsMap() = captureRoboImage("build/panels-map.png") {
+        val spots = (0 until 16).map { i ->
+            val u = (i % 4) * 87.0; val v = (i / 4) * 139.0; val a = Math.toRadians(225.0)
+            org.pvsc.solar.data.MapSpot(summary.panels[i].serial, 1000 + u * Math.cos(a) - v * Math.sin(a), 600 + u * Math.sin(a) + v * Math.cos(a), 225.0)
+        }
+        PvscTheme { Surface { PanelsScreen(summary.copy(map = org.pvsc.solar.data.PanelMap(87.0, 139.0, spots)), PaddingValues()) } }
+    }
     @Test fun panelsEmpty() = captureRoboImage("build/panels-empty.png") {
         PvscTheme { Surface { PanelsScreen(summary.copy(panels = emptyList()), PaddingValues()) } }
     }
