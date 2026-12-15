@@ -1713,8 +1713,9 @@ function renderDayCurves() {
   const pv = [], net = [], load = [];
   for (const [t, a, b, c] of d.live.rows) { pv.push([t, a]); net.push([t, b]); load.push([t, c]); }
   const metered = load.some(p => p[1] != null && Math.abs(p[1]) >= 0.01);
-  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap: d.live.bucket * 6, area: true }];
-  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap: d.live.bucket * 6 }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap: d.live.bucket * 6 });
+  const gap = gapFor(pv, d.live.bucket * 6);       /* readings added from hourly files come an hour apart */
+  const ser = [{ name: "Solar", color: css("--series-1"), points: pv, gap, area: true }];
+  if (metered) ser.push({ name: "Home", color: css("--series-2"), points: load, gap }, { name: "Grid (+import / −export)", color: css("--series-3"), points: net, gap });
   $("lg-dc").innerHTML = ser.map(s => `<span><span class="swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
   lineChart($("ch-dc"), { series: ser, zeroLine: true, xDomain: [d.start, d.end], xTicks: true });
 
@@ -2235,14 +2236,16 @@ function renderDlgInfo(sn) {
   if (reg) Object.assign(kv, { "First seen": new Date(reg[2]).toLocaleDateString(), "Last seen": new Date(reg[3]).toLocaleString(), "Index positions used": reg[6] });
   $("dlg-kv").innerHTML = Object.entries(kv).map(([k, x]) => `<div><span>${k}</span>${esc(x)}</div>`).join("");
 }
-/* the longest step between a panel's reports that still counts as one curve: at least `min`
-   seconds, longer for reports that come further apart (an hour each in files added from
-   SunStrong), so their curves are neither broken up nor added up as half an hour each */
+/* the longest step between readings or a panel's reports that still counts as one curve: at
+   least `min` seconds, longer for points that come further apart, so curves from files with
+   one point an hour (SunStrong's) are neither broken up nor added up as half an hour each,
+   also on a day where they meet pvsapp's own readings */
 function gapFor(pts, min) {
   const d = [];
   for (let i = 1; i < pts.length; i++) d.push(pts[i][0] - pts[i - 1][0]);
+  const hourly = d.filter(x => x >= 3000 && x <= 4200).length >= 3;
   d.sort((a, b) => a - b);
-  return Math.max(min, d.length ? d[d.length >> 1] * 1.5 : 0);
+  return Math.max(min, d.length ? d[d.length >> 1] * 1.5 : 0, hourly ? 5400 : 0);
 }
 function openPanel(sn) { dlgSn = sn; renderDlgInfo(sn); $("dlg").showModal(); loadDlg(); }
 async function loadDlg() {
