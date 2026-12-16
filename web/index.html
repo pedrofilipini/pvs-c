@@ -1494,7 +1494,9 @@ function renderHealth() {
   if (end < latest) $("health-smooth").textContent += (sw > 1 ? " " : "") + "Showing up to " + end + "; the status and the table's first columns are always for the latest days.";
   /* panels picked with the chips: drawn in colour, the others faded (History's rules: up to 8,
      or 3 in accessibility mode, each keeping its colour until unpicked) */
-  const live = rows.filter(r => r.p.inv), sns = live.map(r => r.p.sn);
+  /* panels with a line: every panel with days in the data, so one that has stopped reporting
+     (a dead microinverter) still shows how it behaved before it failed */
+  const live = rows.filter(r => r.p.inv || litDays.some(x => x.m.has(r.p.sn))), sns = live.map(r => r.p.sn);
   if (!hlSel) {
     try { const v = JSON.parse(localStorage.getItem("hlPanels") || "null"); if (v && Array.isArray(v.sel)) { hlSel = v.sel; hlSel.forEach(s => hlSlot[s] = v.slot?.[s]); } } catch {}
     if (!hlSel || hlSel.some(s => !(hlSlot[s] >= 0 && hlSlot[s] < YEAR_SLOTS.length))) { hlSel = []; hlSlot = {}; }
@@ -1534,7 +1536,8 @@ function renderHealth() {
   const st = Object.fromEntries(rows.map(r => [r.p.sn, r.status]));
   $("lg-hlp").innerHTML = live.map(r => {
     const sn = r.p.sn, on = hlSel.includes(sn), c = on ? css(YEAR_SLOTS[hlSlot[sn]]) : "transparent", rp = roofPos(sn);
-    const mark = st[sn] === "low" || st[sn] === "watch" ? ' <span style="color:var(--serious)">▲</span>' : st[sn] === "seasonal" ? ' <span style="color:var(--text-muted)">◐</span>' : "";
+    const mark = st[sn] === "low" || st[sn] === "watch" ? ' <span style="color:var(--serious)">▲</span>' : st[sn] === "seasonal" ? ' <span style="color:var(--text-muted)">◐</span>'
+      : st[sn] === "silent" ? ' <span style="color:var(--serious)" title="Not reporting any more">✕</span>' : "";
     return `<button class="ychip" data-y="${esc(sn)}" aria-pressed="${on}" title="${esc(sn)} · ${esc(posLabel(sn))}"><i style="background:${c};border-color:${on ? c : "var(--text-muted)"}"></i>${esc(shortSn(sn))}${rp ? `<span class="pos">· R${rp[0] + 1}·${rp[1] + 1}</span>` : ""}${mark}<span style="font-weight:450;color:var(--text-muted)">${r.recent == null ? "–" : fmt(r.recent, 0) + "%"}</span></button>`;
   }).join("") + (live.length ? `<span class="note" style="margin-left:6px">pick panels here, in the table below or by clicking their lines, up to ${maxYears()} in colour ·</span><button class="link" id="hlp-none">Clear</button>` : "");
   if ($("hlp-none")) $("hlp-none").onclick = () => { hlSel = []; hlSlot = {}; saveHlPanels(); renderHealth(); };
@@ -1624,7 +1627,7 @@ function renderTempTrend() {
     renderTempTrend();
   };
   const fd = v => v == null ? "–" : (v > 0.05 ? "+" : v < -0.05 ? "−" : "±") + fmt(Math.abs(v), 1) + " °C";
-  const series = rows.filter(r => r.p.inv && r.vals.some(v => v != null)).map(r => {
+  const series = rows.filter(r => r.vals.some(v => v != null)).map(r => {      /* a silent panel too: its days before it stopped */
     const picked = tmSel.includes(r.p.sn), bad = r.status === "hot" || r.status === "warm";
     return { sn: r.p.sn, name: shortSn(r.p.sn) + (roofPos(r.p.sn) ? ` · R${roofPos(r.p.sn)[0] + 1}·${roofPos(r.p.sn)[1] + 1}` : ""),
       color: picked ? css(YEAR_SLOTS[tmSlot[r.p.sn]]) : bad ? warn : muted, values: rollingAvg(r.vals, days.map(x => x.d), sw),
