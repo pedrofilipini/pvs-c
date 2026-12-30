@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
@@ -79,6 +80,14 @@ class ScreenshotTest {
         SetupScreen("http://192.168.1.20:8080", PaddingValues(), connect = { null }, onDone = {}, appVersion = "0.3.0",
             discover = { flowOf() },
             remote = RemoteInfo("pvsapp on raspberrypi", 0L, listOf("203.0.113.7"), viaInternet = true))
+    }
+    /** The electricity price in Settings, and the card it adds to Now */
+    @Test fun price() = shot("price") {
+        val m = org.pvsc.solar.data.Money("list", true, "", 0.129, 3.12, 61.4, 402.75, 3871.0, org.pvsc.solar.data.Bill(118.2, 61.4, 56.8, 0.0))
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            org.pvsc.solar.ui.MoneyCard(m)
+            org.pvsc.solar.ui.PriceCard(m, paired = true, canChange = true, {}, false, null)
+        }
     }
     @Test fun day() = shot("day") { DayScreen("2026-06-14", listOf("2026-06-14"), { day }, { null }, onDay = {}, onBack = {}, onRetry = {}) }
 

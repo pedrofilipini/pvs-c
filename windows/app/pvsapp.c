@@ -65,11 +65,12 @@ typedef struct {
     char start_with_windows[8]; /* "1" / "0", "" = not chosen yet (settings.c) */
     char admin_password[128];  /* changes to the history from the dashboard need it; empty = they are off */
     int  show_everything;      /* 1 = show every part even when the PVS doesn't measure it (src/pvsapp_sources.inc) */
-    char panel_groups[1024]; /* panels facing different ways, see pvsapp.ini.example (last: CFG is filled in by position) */
+    char panel_groups[1024]; /* panels facing different ways, see pvsapp.ini.example (CFG is filled in by position: add new ones last) */
+    char electricity_price[64]; /* off, average, 0.17 or list (src/pvsapp_prices.inc) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0, "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "pvsapp.log", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0, "", "" };
 
 static char *trim(char *s)
 {
@@ -102,7 +103,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(panel_groups) S(history_dir) S(admin_password) S(remote_address) S(start_with_windows)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(log_file) S(panel_layout) S(panel_groups) S(electricity_price) S(history_dir) S(admin_password) S(remote_address) S(start_with_windows)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp) I(show_everything)
 #undef S
@@ -1740,6 +1741,9 @@ static void api_energy_daily(const http_req *r, sb *b)
 
 /* monthly energy: SunStrong's imported history plus this app's own stored monthly and
  * yearly totals (cached 1 minute) */
+/* what the solar is worth, in dollars */
+#include "pvsapp_money.inc"
+
 static sb g_monthly_cache;
 static int64_t g_monthly_at;
 
@@ -1771,6 +1775,8 @@ static void api_energy_monthly(sb *b)
     sb_puts(&out, ",\"own_years_columns\":[\"year\",\"solar_kwh\",\"home_kwh\",\"first\",\"last\"],\"own_years\":");
     q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT year, solar_kwh, home_kwh, first_ts, last_ts FROM energy_yearly ORDER BY year",
               NULL, 0, NULL, 0);
+    sb_puts(&out, ",");
+    money_json(&out);
     sb_puts(&out, "}");
     sb_free(&g_monthly_cache);
     g_monthly_cache = out;
@@ -1933,7 +1939,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
 {
     (void)u;
     if (strncmp(r->path, "/api/", 5)) return; /* static file */
-    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13)) {    /* only the history import takes POST */
+    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13) && strcmp(r->path, "/api/prices")) {    /* only these take POST */
         resp->status = 405;
         sb_puts(&resp->body, "{\"error\":\"use GET\"}");
         return;
@@ -1946,6 +1952,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strncmp(r->path, "/api/history/", 13)) api_history_admin(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/energy/daily")) api_energy_daily(r, &resp->body);
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
+    else if (!strcmp(r->path, "/api/prices")) api_prices(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body, http_query_int(r, "days", 366));
     else if (!strcmp(r->path, "/api/diagnostics")) api_diagnostics(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
@@ -2026,6 +2033,42 @@ int settings_remote_built = 0;
 
 /* settings.h: Show everything as it is now (a paired phone may have changed it) */
 int settings_show_everything_now(void) { return CFG.show_everything; }
+
+/* settings.h: the electricity price as it is now, and a check of a price list's text */
+void settings_price_now(char *out, size_t n)
+{
+    if (g_price_error[0] || !g_price_loaded)         /* leave a mistake visible */
+        snprintf(out, n, "%s", CFG.electricity_price);
+    else money_setting(out, n);
+}
+
+int settings_price_check(const char *setting, char *err, size_t n)
+{
+    double v;
+    return price_setting(setting, &v, err, n) < 0 ? -1 : 0;
+}
+
+int settings_price_list_check(const char *text, char *err, size_t n)
+{
+    static price_list L;
+    return price_list_parse(text, &L, err, n);
+}
+
+char *settings_price_list_now(void)
+{
+    APP_LOCK(&g_state_lock);
+    char *t = g_price_loaded && g_prices_text ? strdup(g_prices_text) : NULL;
+    APP_UNLOCK(&g_state_lock);
+    return t;
+}
+
+void settings_price_list_saved(void)
+{
+    if (!g_dbw) return;
+    APP_LOCK(&g_dbw_lock);
+    db_exec(g_dbw, "DELETE FROM app_settings WHERE name = 'price_list'");
+    APP_UNLOCK(&g_dbw_lock);
+}
 
 /* settings.h: the History tab's "Import files..." */
 int settings_import_file(const char *path, char *msg, size_t n)
@@ -2205,6 +2248,8 @@ int main(int argc, char **argv)
     if (db_open()) return fail(1, "Cannot open the database (see the log for the reason).");
     hist_token_init();
     panel_map_load();
+    money_load(cfg);
+    settings_load();
     import_history();
     {   /* did the previous run stop cleanly? (running = 1 is cleared by every clean stop) */
         char was[8], alive[32];

@@ -241,6 +241,7 @@ Stopping is always clean: pending readings are saved first (`Stopping: final com
 | `remote_port`, `remote_upnp`, `remote_address` | `51820`, `1`, (empty) | WireGuard's UDP port; ask the router to forward it (UPnP, PCP or NAT-PMP) and to let it in over IPv6; a fixed public name or address instead of the one the router reports |
 | `history_dir` | (empty) | A folder of CSV files with [monthly history](../docs/APP.md#adding-history), imported at every start (readable by pvsapp). Files can also be added on the dashboard's History tab. |
 | `show_everything` | `0` | `1` = show home use, the grid and the panel pages even when [your PVS doesn't measure them](#when-your-pvs-doesnt-measure-everything) |
+| `electricity_price` | `off` | What your solar is worth in dollars: `average` (U.S.), a price per kWh such as `0.17`, or `list` for your own [price list](../docs/APP.md#electricity-price-electricity_price) (`sudo nano /usr/local/pvsapp/electricity_prices.txt`, or *History › Prices…* on the dashboard) |
 
 After any change: `sudo launchctl kickstart -k system/com.pvsapp.collector`.
 

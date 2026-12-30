@@ -5,6 +5,7 @@
  *
  *   build\test_unit.exe      -> prints PASS/FAIL per check, exit code 0 if all pass */
 #include "pvs.h"
+#include "pvsapp_prices.inc"     /* pvsapp's electricity prices: only calculation */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,6 +133,82 @@ int main(void)
     CHECK(pvs_json_to_pystr(pvs_json_get(pvs_json_at(vals, 4), "value")) == NULL, "null -> None");
     pvs_json_free(j);
     CHECK(pvs_json_parse("{\"a\":1,}", 8) == NULL, "trailing comma rejected");
+
+    /* --- electricity prices (pvsapp_prices.inc) --- */
+    {
+        static price_list L;
+        char err[256] = "";
+        double v, carry = 0;
+        int known;
+#define NEAR(a, b) ((a) - (b) < 0.005 && (b) - (a) < 0.005)
+        CHECK(price_setting("", &v, err, sizeof err) == PRICE_OFF && price_setting(" Average ", &v, err, sizeof err) == PRICE_AVERAGE
+              && price_setting("list", &v, err, sizeof err) == PRICE_LIST, "price settings");
+        CHECK(price_setting("$0,17", &v, err, sizeof err) == PRICE_ONE && NEAR(v * 100, 17), "one price");
+        CHECK(price_setting("17", &v, err, sizeof err) == -1 && strstr(err, "0.17"), "cents refused: %s", err);
+        CHECK(price_setting("nan", &v, err, sizeof err) == -1 && price_setting("-1", &v, err, sizeof err) == -1
+              && price_setting("0.1.2", &v, err, sizeof err) == -1, "not a price");
+        CHECK(price_us_average(2023) == 0.16 && price_us_average(2010) == price_us_average(2016)
+              && price_us_average(2050) == price_us_average(2026), "U.S. average");
+
+        /* use by tiers, charges on every kWh, a monthly charge and a credit per kWh produced */
+        const char *city = "\xEF\xBB\xBF# city\r\n[2026-07-01]\r\nmonthly = $12.00\r\nup to 400 kWh = 0.05\r\nup to 1000 = 0.06\r\n"
+            "Up  to 2000 = 0.08\r\nabove 2000 = 0.12 ; the rest\r\nper_kwh = 0.04\r\nper_kwh = 0.01\r\nper_kwh = 0.02\r\n"
+            "solar = 0.13\r\n\r\n[2025-01]\r\nprice = 0.10\r\n";
+        CHECK(!price_list_parse(city, &L, err, sizeof err) && L.n == 2 && !strcmp(L.set[0].from, "2025-01-01"), "price list: %s", err);
+        const price_set *p = price_for(&L, "2026-10", &known);
+        CHECK(p == &L.set[1] && known && p->n == 4 && p->detailed && p->solar_set, "prices from 2026-07");
+        price_month r = price_calc(p, 400, 900, &carry);
+        CHECK(r.has_bill && NEAR(r.charges, 125) && NEAR(r.credit, 52) && NEAR(r.bill, 73) && carry == 0, "bill %.4f", r.bill);
+        r = price_calc(p, 1500, 900, &carry);
+        CHECK(NEAR(r.bill, 0) && NEAR(r.credit, 125) && NEAR(carry, 70) && NEAR(r.earned, 195), "credit left over %.4f", carry);
+        r = price_calc(p, 0, 900, &carry);
+        CHECK(NEAR(r.bill, 55) && carry == 0 && r.earned == 0 && NEAR(r.rate * 100, 13), "credit used later %.4f", r.bill);
+        CHECK(NEAR(price_energy(p, 2500), 400 * .05 + 600 * .06 + 1000 * .08 + 500 * .12 + 2500 * .07), "all tiers");
+        CHECK(!price_calc(p, 100, -1, &carry).has_bill && !price_calc(p, 100, 100, NULL).has_bill, "no bill without home use");
+        {   /* line by line: the same total, unreached tiers left out, names from the comments */
+            price_line l[PRICE_TIERS + PRICE_EXTRAS];
+            double sum = 0;
+            int k = price_lines(p, 900, l);
+            for (int i = 0; i < k; i++) sum += l[i].amount;
+            double none = 0;
+            CHECK(NEAR(sum, price_calc(p, 0, 900, &none).charges), "lines add up: %g", sum);
+            CHECK(l[0].kind == 't' && l[0].to == 400 && l[1].from == 400 && NEAR(l[1].kwh, 500) && l[2].kind == 'k' && l[k - 1].kind == 'm', "lines in order");
+            CHECK(price_lines(p, 0, l) == 1 + p->nextra && l[0].kwh == 0, "nothing used: one tier");
+            CHECK(price_lines(p, 2500, l) == 4 + p->nextra && l[3].to == 0 && NEAR(l[3].kwh, 500), "last tier has no end");
+        }
+        CHECK(price_for(&L, "2026-06", &known) == &L.set[0] && known, "older prices");
+        CHECK(price_for(&L, "2020-01", &known) == &L.set[0] && !known, "before the first date");
+        r = price_calc(&L.set[0], 300, 500, &carry);
+        CHECK(!r.has_bill && NEAR(r.earned, 30), "one price has no bill");
+
+        /* solar worth what it replaces: the dearest kWh first */
+        CHECK(!price_list_parse("up to 100 = 0.10\nabove 100 = 0.20\nmonthly = 5\nsolar = same\n", &L, err, sizeof err), "same: %s", err);
+        carry = 0;
+        r = price_calc(L.set, 150, 200, &carry);
+        CHECK(NEAR(r.earned, 25) && NEAR(r.charges, 35) && NEAR(r.bill, 10), "same %.4f %.4f", r.earned, r.bill);
+        r = price_calc(L.set, 250, 200, &carry);
+        CHECK(NEAR(r.earned, 35) && NEAR(r.bill, 5) && NEAR(carry, 5), "same, more than used %.4f %.4f", r.bill, carry);
+
+        {   /* names: from comments, cut at whole characters; too many lines are refused */
+            static char many[2000];
+            CHECK(!price_list_parse("price = 0.1\nper_kwh = 0.01 # power supply \r\nmonthly = 5\nper_kwh = 0.02 ; ## a # b\n"
+                                    "monthly = 1 # 1234567890123456789012345678901234567890123456\xC3\xA9\n", &L, err, sizeof err), "names: %s", err);
+            CHECK(L.set->nextra == 4 && !strcmp(L.set->extra[0].name, "power supply") && !L.set->extra[1].name[0] && !strcmp(L.set->extra[2].name, "a # b")
+                  && strlen(L.set->extra[3].name) == 46 && NEAR(L.set->per_kwh * 100, 3) && L.set->monthly == 6, "names of charges");
+            strcpy(many, "price = 0.1\n");
+            for (int i = 0; i <= PRICE_EXTRAS; i++) strcat(many, "monthly = 1\n");
+            CHECK(price_list_parse(many, &L, err, sizeof err) == -1 && strstr(err, "line 18"), "too many charges: %s", err);
+        }
+        static const char *bad[] = { "", "# only this\n", "monthly = 5\n", "price = 17\n", "price = 0.1\nprice = 0.2\n", "price\n", "cost = 1\n",
+            "[2026-13]\nprice = 0.1\n", "[2026-02-30]\nprice = 0.1\n", "[soon]\nprice = 0.1\n", "[2026-01-01]\nprice = 0.1\n[2026-01]\nprice = 0.2\n",
+            "up to 300 = 0.1\nup to 200 = 0.2\n", "up to 300 = 0.1\nabove 400 = 0.2\n", "above 300 = 0.2\n", "price = 0.1\nup to 300 = 0.1\n",
+            "up to 300 = 0.1\nabove 300 = 0.2\nup to 500 = 0.3\n", "[2026-01]\n[2027-01]\nprice = 0.1\n", "price = x\n" };
+        for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+            err[0] = 0;
+            CHECK(price_list_parse(bad[i], &L, err, sizeof err) == -1 && err[0], "bad list %zu accepted", i);
+        }
+        CHECK(!price_list_parse("[2024-02-29]\nprice = 0.1", &L, err, sizeof err), "leap day: %s", err);
+    }
 
     /* --- errors / probe exception set --- */
     CHECK(pvs_err_is_endpoint_probe(PVS_ERR_KEY) && pvs_err_is_endpoint_probe(PVS_ERR_AUTHENTICATION), "probe exceptions");

@@ -31,6 +31,16 @@ extern int settings_remote_built;
  * (src/pvsapp_remote.inc), so the checkbox shows that rather than what pvsapp.ini says */
 int settings_show_everything_now(void);
 
+/* The same for the electricity price ("off", "average", "0.17" or "list"), and checks of what
+ * was typed: 0 = fine, -1 = not, with the reason in err (src/pvsapp_prices.inc) */
+void settings_price_now(char *out, size_t n);
+int  settings_price_check(const char *setting, char *err, size_t n);
+int  settings_price_list_check(const char *text, char *err, size_t n);
+/* the price list in use (it can be one saved on the dashboard), malloc'd, or NULL = read the
+ * file; and: the file was just written here, so it counts from now on */
+char *settings_price_list_now(void);
+void  settings_price_list_saved(void);
+
 /* Import one CSV file of monthly history into the database now (defined by pvsapp.c, with
  * src/pvsapp_history.inc). Returns 0 and a short summary in msg, or -1 and the reason. */
 int settings_import_file(const char *path, char *msg, size_t n);

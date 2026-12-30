@@ -319,6 +319,7 @@ static void api_mobile_summary(sb *b)
     j_kv_n(b, "lifetime_solar_kwh", sol.lifetime_kwh, 1);
 
     /* ---- energy ---- */
+    money_summary(b, today.ok ? today.solar : PVS_NONE, yday.ok ? yday.solar : PVS_NONE, kyday);
     m_energy_json(b, "today", "date", kday, today, 1);
     m_energy_json(b, "yesterday", "date", kyday, yday, 1);
     m_energy_json(b, "this_month", "month", kmonth, month, 1);

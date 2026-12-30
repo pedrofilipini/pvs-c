@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.pvsc.solar.data.Alert
+import org.pvsc.solar.data.Money
 import org.pvsc.solar.data.Summary
 import kotlin.math.abs
 
@@ -55,6 +56,7 @@ fun NowScreen(s: Summary, contentPadding: PaddingValues, onPanels: () -> Unit) {
         item { TodayCard(s) }
         if (s.sources.showPanels) item { PanelsCard(s, onPanels) }
         item { TotalsCard(s) }
+        s.money?.takeIf { it.on }?.let { m -> item { MoneyCard(m) } }
     }
 }
 
@@ -267,9 +269,47 @@ private fun TotalsCard(s: Summary) {
     }
 }
 
+/** What the solar is worth, shaped like [TotalsCard], and the estimated bill when pvsapp has a price list. */
 @Composable
-private fun TotalColumn(label: String, value: Double?, modifier: Modifier) {
-    val (n, unit) = kwhParts(value)
+fun MoneyCard(m: Money) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            val small = MaterialTheme.typography.bodySmall
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Pal.solar))
+                Spacer(Modifier.width(6.dp))
+                Text("What your solar is worth", style = MaterialTheme.typography.labelMedium, color = muted)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                NumberColumn("Today", usd(m.today), null, Modifier.weight(1f))
+                VerticalDivider(Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                NumberColumn("This month", usd(m.thisMonth), null, Modifier.weight(1f))
+                VerticalDivider(Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                NumberColumn("This year", usd(m.thisYear), null, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            if (m.total != null) Text("${usd(m.total)} all together", style = small, color = muted)
+            m.bill?.let { b ->
+                Spacer(Modifier.height(10.dp))
+                Text("Bill so far this month: about ${usd(b.bill)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${usd(b.charges)} in charges, ${usd(b.credit)} solar credit, before taxes" +
+                        if (b.carry >= 0.005) ". ${usd(b.carry)} of credit is left for later months." else "",
+                    style = small, color = muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TotalColumn(label: String, value: Double?, modifier: Modifier) =
+    kwhParts(value).let { (n, unit) -> NumberColumn(label, n, unit, modifier) }
+
+@Composable
+private fun NumberColumn(label: String, n: String, unit: String?, modifier: Modifier) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicText(
@@ -278,6 +318,6 @@ private fun TotalColumn(label: String, value: Double?, modifier: Modifier) {
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
         )
-        Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (unit != null) Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

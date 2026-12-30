@@ -200,4 +200,44 @@ func main() {
 		fail("Show everything didn't change back")
 	}
 	log.Printf("Show everything from the phone: on/off at home and through the tunnel, replays and other keys refused (left %v)", was)
+
+	// the electricity price, the same way: any valid price, nothing else; left as it was found
+	price := func() string {
+		var s struct {
+			Money struct {
+				Setting string `json:"setting"`
+			} `json:"money"`
+		}
+		if err := getJSON(*base+"/api/mobile/summary", &s); err != nil {
+			fail("summary: %v", err)
+		}
+		return s.Money.Setting
+	}
+	pricePath := func(v string, t int64) string {
+		mac, _ := tunnel.PairMac(priv, pr.ServerPublicKey, fmt.Sprintf("setting\nelectricity_price\n%s\n%d", v, t))
+		return fmt.Sprintf("/api/mobile/setting?name=electricity_price&value=%s&t=%d&pub=%s&mac=%s", v, t, url.QueryEscape(pub), url.QueryEscape(mac))
+	}
+	wasPrice := price()
+	if wasPrice == "" {
+		log.Print("electricity price: not in this pvsapp")
+		return
+	}
+	for i, v := range []string{"17", "free", "1.2.3"} {
+		if getJSON(*base+pricePath(v, now+3+int64(i)), &ok) == nil {
+			fail("the price %q was accepted", v)
+		}
+	}
+	for i, v := range []string{"0.123", "average", wasPrice} {
+		b := *base
+		if i == 1 {
+			b = tun
+		}
+		if err := getJSON(b+pricePath(v, now+6+int64(i)), &ok); err != nil || !ok.OK {
+			fail("set the electricity price to %s: %v", v, err)
+		}
+		if got := price(); got != v {
+			fail("the electricity price is %q instead of %q", got, v)
+		}
+	}
+	log.Printf("electricity price from the phone: set at home and through the tunnel, wrong ones refused (left %s)", wasPrice)
 }

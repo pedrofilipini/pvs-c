@@ -1139,7 +1139,7 @@ static int h_password_ok(const http_req *r, sb *b, int *status)
 {
     if (!CFG.admin_password[0]) {
         *status = 403;
-        sb_puts(b, "{\"error\":\"Adding and removing history on the dashboard is off. To turn it on, set " H_WHERE_PW ".\",\"password_set\":false}");
+        sb_puts(b, "{\"error\":\"Changes on the dashboard are off. To turn them on, set " H_WHERE_PW ".\",\"password_set\":false}");
         return 0;
     }
     char pw[300] = "";

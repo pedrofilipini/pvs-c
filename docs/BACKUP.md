@@ -19,9 +19,10 @@ Pick your version:
 
 | File | What's in it | Without it |
 |---|---|---|
-| `pvs_data.db` | **Your whole history**: every reading, the energy totals, the history you added, your paired phones | Everything starts again from today |
+| `pvs_data.db` | **Your whole history**: every reading, the energy totals, the history you added, your paired phones, electricity prices saved on the dashboard | Everything starts again from today |
 | `pvs_data.db-wal`, `pvs_data.db-shm` | The newest readings, not yet moved into `pvs_data.db` (only while pvsapp runs, or after it stopped abruptly) | You may lose the last few minutes (hours with pvsapp 0.4.8 and older on Windows: see below) |
 | `pvsapp.ini` | Your settings: the PVS address, password, dashboard password, roof layout | You set pvsapp up again (a few minutes) |
+| `electricity_prices.txt` | Your electricity price list, if you made one in this file (one saved on the dashboard is in `pvs_data.db`) | You type it again from your bills |
 | `pvsapp-remote.key` | The key of *Away from home* (only if you use it) | Every paired phone must be paired again |
 | Your history folder | The CSV files in `history_dir` (only if you set one) | Their data is also in the database: keep the files if you want the originals |
 
@@ -106,7 +107,7 @@ the server), in a terminal or over SSH:
 
 ```bash
 sudo systemctl stop pvsapp
-sudo tar czf ~/pvsapp-backup-$(date +%F).tar.gz /opt/pvsapp/pvsapp.ini /var/lib/pvsapp
+sudo tar czf ~/pvsapp-backup-$(date +%F).tar.gz /opt/pvsapp/pvsapp.ini $(ls /opt/pvsapp/electricity_prices.txt 2>/dev/null) /var/lib/pvsapp
 sudo systemctl start pvsapp
 sudo chown $USER: ~/pvsapp-backup-*.tar.gz
 ls -lh ~/pvsapp-backup-*.tar.gz
@@ -147,7 +148,7 @@ are in `/usr/local/var/pvsapp/`. In the **Terminal** (Applications › Utilities
 
 ```bash
 sudo launchctl bootout system/com.pvsapp.collector
-sudo tar czf ~/Desktop/pvsapp-backup-$(date +%F).tar.gz /usr/local/pvsapp/pvsapp.ini /usr/local/var/pvsapp
+sudo tar czf ~/Desktop/pvsapp-backup-$(date +%F).tar.gz /usr/local/pvsapp/pvsapp.ini $(ls /usr/local/pvsapp/electricity_prices.txt 2>/dev/null) /usr/local/var/pvsapp
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.pvsapp.collector.plist
 sudo chown $USER ~/Desktop/pvsapp-backup-*.tar.gz
 ```

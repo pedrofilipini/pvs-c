@@ -68,6 +68,12 @@ demo data, not a real system.
   notices, leaves home use and the grid out (or takes solar from the panels added up) and
   switches back by itself when clamps are fitted. *Show everything* (pvsapp.ini, Windows
   Settings, or the phone app) shows every part anyway.
+* **What your solar is worth.** Set your electricity price, or use the U.S. average, and the
+  dashboard and the phone app show it in dollars. With a
+  [price list](docs/APP.md#electricity-price-electricity_price) (prices by use, fees, solar credit,
+  dated changes) pvsapp also estimates each month's bill, charge by charge, and the prices can be
+  edited on the dashboard with its password.
+  [Example with real prices](docs/price-templates/austin-energy.txt). Off by default.
 * **Works without the live stream.** Some PVS firmware won't turn on its live stream for the
   owner account; pvsapp then reads the live values every 5 s instead, so everything still works.
 * **Silent-panel detection.** pypvs only sees a microinverter after it has sent data, so a

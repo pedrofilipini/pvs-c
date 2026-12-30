@@ -87,13 +87,14 @@ typedef struct {
     char history_dir[MAX_PATH]; /* folder of monthly-history CSV files, read at start (pvsapp_history.inc) */
     char admin_password[128];  /* changes to the history from the dashboard need it; empty = they are off */
     int  show_everything;      /* 1 = show every part even when the PVS doesn't measure it (src/pvsapp_sources.inc) */
-    char panel_groups[1024]; /* panels facing different ways, see pvsapp.ini.example (last: CFG is filled in by position) */
+    char panel_groups[1024]; /* panels facing different ways, see pvsapp.ini.example (CFG is filled in by position: add new ones last) */
+    char electricity_price[64]; /* off, average, 0.17 or list (src/pvsapp_prices.inc) */
 } config_t;
 
 /* expected_panels 0 = take the count from the PVS's device list. Keys only the
  * Windows version uses (log_file) are ignored, so one pvsapp.ini
  * works for both. */
-static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0, "" };
+static config_t CFG = { "", "ssm_owner", "", "pvs_data.db", "127.0.0.1", "", "", 8080, 0, 10, 10, 30, 0, 51820, 1, "", "", "", 0, "", "" };
 
 static char *trim(char *s)
 {
@@ -126,7 +127,7 @@ static int load_config(const char *path)
         char *k = trim(l), *v = trim(eq + 1);
 #define S(name) if (!pvs_stricmp(k, #name)) { snprintf(CFG.name, sizeof CFG.name, "%s", v); continue; }
 #define I(name) if (!pvs_stricmp(k, #name)) { CFG.name = atoi(v); continue; }
-        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(panel_groups) S(remote_address) S(history_dir) S(admin_password)
+        S(host) S(user) S(password) S(database) S(http_bind) S(web_root) S(panel_layout) S(panel_groups) S(electricity_price) S(remote_address) S(history_dir) S(admin_password)
         I(http_port) I(expected_panels) I(poll_interval) I(commit_interval) I(compact_after_days)
         I(remote_access) I(remote_port) I(remote_upnp) I(show_everything)
 #undef S
@@ -1512,6 +1513,9 @@ static void api_energy_daily(const http_req *r, sb *b)
 
 /* monthly energy: SunStrong's imported history plus this app's own stored monthly and
  * yearly totals (cached 1 minute) */
+/* what the solar is worth, in dollars */
+#include "pvsapp_money.inc"
+
 static sb g_monthly_cache;
 static int64_t g_monthly_at;
 
@@ -1543,6 +1547,8 @@ static void api_energy_monthly(sb *b)
     sb_puts(&out, ",\"own_years_columns\":[\"year\",\"solar_kwh\",\"home_kwh\",\"first\",\"last\"],\"own_years\":");
     q_rows_on(g_dbw, &g_dbw_lock, &out, "SELECT year, solar_kwh, home_kwh, first_ts, last_ts FROM energy_yearly ORDER BY year",
               NULL, 0, NULL, 0);
+    sb_puts(&out, ",");
+    money_json(&out);
     sb_puts(&out, "}");
     sb_free(&g_monthly_cache);
     g_monthly_cache = out;
@@ -1705,7 +1711,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
 {
     (void)u;
     if (strncmp(r->path, "/api/", 5)) return; /* static file */
-    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13)) {    /* only the history import takes POST */
+    if (strcmp(r->method, "GET") && strncmp(r->path, "/api/history/", 13) && strcmp(r->path, "/api/prices")) {    /* only these take POST */
         resp->status = 405;
         sb_puts(&resp->body, "{\"error\":\"use GET\"}");
         return;
@@ -1718,6 +1724,7 @@ static void handler(const http_req *r, http_resp *resp, void *u)
     else if (!strncmp(r->path, "/api/history/", 13)) api_history_admin(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/energy/daily")) api_energy_daily(r, &resp->body);
     else if (!strcmp(r->path, "/api/energy/monthly")) api_energy_monthly(&resp->body);
+    else if (!strcmp(r->path, "/api/prices")) api_prices(r, &resp->body, &resp->status);
     else if (!strcmp(r->path, "/api/panels/health")) api_panels_health(&resp->body, http_query_int(r, "days", 366));
     else if (!strcmp(r->path, "/api/diagnostics")) api_diagnostics(&resp->body);
     else if (!strcmp(r->path, "/api/mobile/summary")) api_mobile_summary(&resp->body);
@@ -1872,6 +1879,8 @@ int main(int argc, char **argv)
     if (db_open()) return fail(1, "Cannot open the database %s (see the messages above).", CFG.database);
     hist_token_init();
     panel_map_load();
+    money_load(cfg);
+    settings_load();
     import_history();
 
     refind_init();                    /* the PVS's address found last time, if it moved */

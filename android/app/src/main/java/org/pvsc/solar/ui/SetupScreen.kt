@@ -1,5 +1,6 @@
 package org.pvsc.solar.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -49,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import org.pvsc.solar.data.Found
 import org.pvsc.solar.data.PairingProblem
+import org.pvsc.solar.data.Money
 import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.normalizeAddress
 import kotlinx.coroutines.flow.Flow
@@ -94,6 +98,11 @@ fun SetupScreen(
     onShowEverything: (Boolean) -> Unit = {},
     changingShowEverything: Boolean = false,
     showEverythingError: String? = null,
+    /** the collector's electricity price (null: not known yet, or its pvsapp is older) */
+    money: Money? = null,
+    onPrice: (String) -> Unit = {},
+    changingPrice: Boolean = false,
+    priceError: String? = null,
 ) {
     var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -297,6 +306,8 @@ fun SetupScreen(
                 if (showEverythingError != null) Text(showEverythingError, style = MaterialTheme.typography.bodySmall, color = Pal.warning)
             }
         }
+        if (current != null && sources != null)
+            PriceCard(money, paired = remote != null, canChange = remote != null && sources.phoneCanChange && money != null, onPrice, changingPrice, priceError)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Give that computer a fixed address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -353,5 +364,80 @@ fun SetupScreen(
         }
         Spacer(Modifier.height(8.dp))
         Text("Version $appVersion", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A price per kWh as typed ("0.17", "$0.17", "0,17"), as pvsapp takes it; null when it isn't one. */
+fun priceTyped(s: String): String? =
+    s.trim().removePrefix("$").trim().replace(',', '.').takeIf { t -> t.length <= 12 && Regex("""\d*\.?\d+""").matches(t) && t.toDouble() > 0 && t.toDouble() <= 5 }
+
+/**
+ * The electricity price, one for the collector and everything that shows its data: no money, the
+ * U.S. average, one price typed here, or the price list on the collector (which is made there).
+ */
+@Composable
+internal fun PriceCard(money: Money?, paired: Boolean, canChange: Boolean, onPrice: (String) -> Unit, changing: Boolean, error: String?) {
+    val now = money?.setting ?: "off"
+    val oneNow = now !in listOf("off", "average", "list")
+    // "one price" is only picked here until a price is saved
+    var typing by rememberSaveable(now) { mutableStateOf(oneNow) }
+    var text by rememberSaveable(now) { mutableStateOf(if (oneNow) now else "") }
+    val small = MaterialTheme.typography.bodySmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Electricity price", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (changing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+            Text(
+                "Shows what your solar is worth in dollars. The price is kept on the collector, so the dashboard and other phones follow.",
+                style = small, color = muted,
+            )
+            val enabled = canChange && !changing
+            @Composable
+            fun choice(label: String, selected: Boolean, onClick: () -> Unit) = Row(
+                Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = enabled)
+                Spacer(Modifier.width(10.dp))
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+            }
+            choice("Don't show money", !typing && now == "off") { typing = false; if (now != "off") onPrice("off") }
+            choice("U.S. average price", !typing && now == "average") { typing = false; if (now != "average") onPrice("average") }
+            choice("My price per kWh", typing) { typing = true }
+            if (typing) {
+                val value = priceTyped(text)
+                val save = { if (value != null && enabled) onPrice(value) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = text, onValueChange = { text = it }, singleLine = true, enabled = enabled,
+                        label = { Text("Dollars per kWh") }, placeholder = { Text("0.17") }, prefix = { Text("$") },
+                        isError = text.isNotBlank() && value == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { save() }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Button(onClick = save, enabled = enabled && value != null && value != now) { Text("Save") }
+                }
+                if (text.isNotBlank() && value == null) Text("Type the price in dollars: 17 cents is 0.17.", style = small, color = Pal.warning)
+            }
+            if (money?.hasList == true) choice("My price list", !typing && now == "list") { typing = false; if (now != "list") onPrice("list") }
+            val note = when {
+                !paired -> "Only a phone paired for away from home can change this (see below)."
+                !canChange ->
+                    "The collector can't take this from the phone (its pvsapp is older, or away from home is off there). " +
+                        "Set electricity_price in pvsapp.ini, or on Windows use pvsapp's Settings."
+                !money!!.hasList ->
+                    "Does your price depend on how much you use, or do you get a fixed credit for solar? Make a price list on the collector " +
+                        "(the dashboard's FAQ explains how), and it can be chosen here."
+                else -> null
+            }
+            if (note != null) Text(note, style = small, color = muted)
+            if (!money?.error.isNullOrEmpty()) Text("In pvsapp.ini: ${money?.error}", style = small, color = Pal.warning)
+            if (error != null) Text(error, style = small, color = Pal.warning)
+        }
     }
 }

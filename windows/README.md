@@ -90,6 +90,17 @@ To show everything anyway, tick **Show everything** on the **Dashboard** tab of 
 or turn on **Settings › Show everything** in the Solar app on a phone paired for away from
 home (it works at once). Whichever was changed last counts.
 
+### See what your solar is worth
+
+In **Settings**, on the **Electricity** tab, choose the U.S. average price, type one price per
+kWh, or fill in the price list from your bill (prices that depend on use, other charges, the
+monthly charge, the solar credit; an example is next to the box), then click **Save and
+restart**. The dashboard and the phone app then show dollars, and with a price list an estimate
+of each month's bill. The list is kept in `electricity_prices.txt` next to `pvsapp.ini`.
+The dashboard's *History* tab then shows every charge of a month (click it), and **Prices…** there
+changes the list with the dashboard password.
+[How it is worked out](../docs/APP.md#electricity-price-electricity_price).
+
 ### See your data on the phone away from home
 
 The download includes remote access for the Solar phone app (since 0.3.0):

@@ -163,7 +163,8 @@ static int r_load_key(char *priv, size_t n)
 
 /* ---- settings a paired phone may change: GET /api/mobile/setting ----
  *
- * Only show_everything for now (src/pvsapp_sources.inc), the phone app's Settings switch.
+ * show_everything (0 or 1, src/pvsapp_sources.inc) and electricity_price (off, average, 0.17
+ * or list, src/pvsapp_prices.inc), both in the phone app's Settings.
  * Only a phone added for Away from home may change it: it signs the request with the key it
  * and pvsapp share since pairing (X25519 of its private key and pvsapp's public key, see
  * remote/tunnel PairMac), so nobody else on the network can, and the key never travels. The
@@ -176,11 +177,105 @@ static int r_load_key(char *priv, size_t n)
  * pvsapp may not be able to write its pvsapp.ini (Linux: /opt/pvsapp, read-only for the
  * service), so the phone's choice is kept in the database (app_settings) with what pvsapp.ini
  * said at the time. When pvsapp.ini says something else later (edited by hand, or the Windows
- * Settings window), pvsapp.ini wins again: the last change wins. */
+ * Settings window), pvsapp.ini wins again: the last change wins. The price list saved on the
+ * dashboard (/api/prices) is kept the same way, next to what electricity_prices.txt said. */
 #define R_SET_WINDOW_S 300
 
 static int g_ini_show_everything;          /* what pvsapp.ini says */
+static char g_ini_price[64];
 
+/* the same electricity_price? (0.10 = 0.1; the column's type makes a number of it) */
+static int settings_price_same(const char *a, const char *b)
+{
+    double x, y;
+    char err[256];
+    int m = price_setting(a, &x, err, sizeof err);
+    return m >= 0 && m == price_setting(b, &y, err, sizeof err) ? x - y < 1e-6 && y - x < 1e-6 : !strcmp(a, b);
+}
+
+/* keep a setting changed while running, with what its file says now */
+static int settings_store(const char *name, const char *value, const char *ini_value)
+{
+    char when[32];
+    int ok = 0;
+    iso_from_unix(time(NULL), when, sizeof when, 1);
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *st = prep(g_dbw, "INSERT OR REPLACE INTO app_settings(name, value, ini_value, changed_at) VALUES(?4, ?1, ?2, ?3)");
+    if (st) {
+        bind_s(st, 1, value);
+        bind_s(st, 2, ini_value);
+        bind_s(st, 3, when);
+        bind_s(st, 4, name);
+        ok = sqlite3_step(st) == SQLITE_DONE;
+        sqlite3_finalize(st);
+        db_exec(g_dbw, "COMMIT");              /* on the disk when the answer says it was saved */
+        db_exec(g_dbw, "BEGIN");
+    }
+    APP_UNLOCK(&g_dbw_lock);
+    return ok;
+}
+
+/* the price list saved on the dashboard, unless electricity_prices.txt was changed since */
+static void settings_load_list(void)
+{
+    char *text = NULL, err[256];
+    int have = 0, same = 0;
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *st = prep(g_dbw, "SELECT value, ini_value FROM app_settings WHERE name = 'price_list'");
+    if (st) {
+        if (sqlite3_step(st) == SQLITE_ROW) {
+            const char *v = (const char *)sqlite3_column_text(st, 0);
+            have = 1;
+            text = strdup(v ? v : "");
+            v = (const char *)sqlite3_column_text(st, 1);
+            same = !strcmp(v ? v : "", g_prices_file ? g_prices_file : "");
+        }
+        sqlite3_finalize(st);
+    }
+    if (have && !same) db_exec(g_dbw, "DELETE FROM app_settings WHERE name = 'price_list'");
+    APP_UNLOCK(&g_dbw_lock);
+    price_list *L = have && same && text ? malloc(sizeof *L) : NULL;
+    if (have && !same) LOG_INFO("Electricity prices: " PRICE_FILE " was changed since the dashboard's list was saved, so the file counts");
+    else if (L && price_list_parse(text, L, err, sizeof err)) LOG_WARN("Electricity prices saved on the dashboard: %s", err);
+    else if (L) {
+        money_use_list(L, text);
+        LOG_INFO("Electricity prices: the list saved on the dashboard (%d date(s))", L->n);
+        if (!money_set(CFG.electricity_price, err, sizeof err)) g_price_error[0] = 0;   /* `list` without a file works now */
+    }
+    free(L);
+    free(text);
+}
+
+static void settings_load_price(void)
+{
+    snprintf(g_ini_price, sizeof g_ini_price, "%s", CFG.electricity_price);
+    char value[64] = "", ini_value[64] = "", err[256];
+    int have = 0;
+    APP_LOCK(&g_dbw_lock);
+    sqlite3_stmt *st = prep(g_dbw, "SELECT value, ini_value FROM app_settings WHERE name = 'electricity_price'");
+    if (st) {
+        if (sqlite3_step(st) == SQLITE_ROW) {
+            const char *v = (const char *)sqlite3_column_text(st, 0);
+            have = 1;
+            snprintf(value, sizeof value, "%s", v ? v : "");
+            v = (const char *)sqlite3_column_text(st, 1);
+            snprintf(ini_value, sizeof ini_value, "%s", v ? v : "");
+        }
+        sqlite3_finalize(st);
+    }
+    int same = settings_price_same(ini_value, g_ini_price);
+    if (have && !same) db_exec(g_dbw, "DELETE FROM app_settings WHERE name = 'electricity_price'");
+    APP_UNLOCK(&g_dbw_lock);
+    if (!have) return;
+    if (!same) LOG_INFO("Electricity price: pvsapp.ini was changed since a phone or the dashboard set it, so pvsapp.ini counts");
+    else if (money_set(value, err, sizeof err)) LOG_WARN("Electricity price set from a phone or the dashboard (%s): %s", value, err);
+    else {
+        g_price_error[0] = 0;
+        LOG_INFO("Electricity price: %s (set from a phone or the dashboard)", value);
+    }
+}
+
+/* at startup, after money_load and before the web server, so no answer has the old values */
 static void settings_load(void)
 {
     g_ini_show_everything = CFG.show_everything;
@@ -199,6 +294,8 @@ static void settings_load(void)
     if (have && ini_value != CFG.show_everything)
         db_exec(g_dbw, "DELETE FROM app_settings WHERE name = 'show_everything'");
     APP_UNLOCK(&g_dbw_lock);
+    settings_load_list();
+    settings_load_price();
     if (!have) return;
     if (ini_value != CFG.show_everything)
         LOG_INFO("Show everything: pvsapp.ini was changed since the phone set it, so pvsapp.ini says (%s)",
@@ -222,7 +319,7 @@ static int settings_phone_can_change(void)
 static void api_mobile_setting(const http_req *r, sb *b, int *status)
 {
 #ifdef PVS_REMOTE
-    char name[32] = "", value[8] = "", pub[64] = "", mac[96] = "", ts[24] = "";
+    char name[32] = "", value[24] = "", err[256], pub[64] = "", mac[96] = "", ts[24] = "";
     http_query_str(r, "name", name, sizeof name);
     http_query_str(r, "value", value, sizeof value);
     http_query_str(r, "pub", pub, sizeof pub);
@@ -232,7 +329,8 @@ static void api_mobile_setting(const http_req *r, sb *b, int *status)
         r_error(b, status, 409, "Remote access is off in pvsapp, and only phones added for Away from home can change settings.");
         return;
     }
-    if (strcmp(name, "show_everything") || (strcmp(value, "0") && strcmp(value, "1"))) {
+    int price = !strcmp(name, "electricity_price");
+    if (!price && (strcmp(name, "show_everything") || (strcmp(value, "0") && strcmp(value, "1")))) {
         r_error(b, status, 400, "unknown setting");
         return;
     }
@@ -273,18 +371,22 @@ static void api_mobile_setting(const http_req *r, sb *b, int *status)
     APP_UNLOCK(&g_state_lock);
     if (!fresh) { r_error(b, status, 403, "This request was already used."); return; }
 
+    if (price && money_set(value, err, sizeof err)) { r_error(b, status, 400, err); return; }
     int v = value[0] == '1';
-    char when[32];
-    iso_from_unix(time(NULL), when, sizeof when, 1);
-    APP_LOCK(&g_dbw_lock);
-    if ((st = prep(g_dbw, "INSERT OR REPLACE INTO app_settings(name, value, ini_value, changed_at) VALUES('show_everything', ?1, ?2, ?3)"))) {
-        sqlite3_bind_int64(st, 1, v);
-        sqlite3_bind_int64(st, 2, g_ini_show_everything);
-        bind_s(st, 3, when);
-        sqlite3_step(st);
-        sqlite3_finalize(st);
+    settings_store(name, value, price ? g_ini_price : g_ini_show_everything ? "1" : "0");
+    if (price) {
+        char now[32];
+        g_price_error[0] = 0;
+        money_setting(now, sizeof now);
+        LOG_INFO("Electricity price set to %s from the phone \"%s\"", now, phone);
+        APP_LOCK(&g_cache_lock);
+        g_monthly_at = 0;                      /* the amounts change at once */
+        APP_UNLOCK(&g_cache_lock);
+        sb_puts(b, "{\"ok\":true,");
+        j_kv_s(b, "electricity_price", now, 0);
+        sb_puts(b, "}");
+        return;
     }
-    APP_UNLOCK(&g_dbw_lock);
     if (CFG.show_everything != v) LOG_INFO("Show everything turned %s from the phone \"%s\"", v ? "on" : "off", phone);
     CFG.show_everything = v;
     sb_printf(b, "{\"ok\":true,\"show_everything\":%s}", v ? "true" : "false");
@@ -294,10 +396,90 @@ static void api_mobile_setting(const http_req *r, sb *b, int *status)
 #endif
 }
 
+/* ---- the price list on the dashboard: /api/prices ----
+ *
+ * GET: the list in use, for the History tab's form. POST: a new list (the text of an
+ * electricity_prices.txt) that counts at once, with the token of /api/history/imports and
+ * admin_password, like the other changes on the dashboard. From away from home it can only be
+ * read: remote/tunnel lets nothing but GET through. */
+static char g_hist_token[48];                                      /* pvsapp_history.inc */
+static int h_password_ok(const http_req *r, sb *b, int *status);   /* pvsapp_history.inc */
+
+static void prices_save(const http_req *r, sb *b, int *status)
+{
+    char t[64], err[256];
+    if (!r_host_ok(r->host)) { r_error(b, status, 403, "Open the dashboard by its address or .local name to change the prices."); return; }
+    if (!http_query_str(r, "token", t, sizeof t) || strcmp(t, g_hist_token)) { r_error(b, status, 403, "missing or wrong token: reload the page"); return; }
+    if (!h_password_ok(r, b, status)) return;
+    if (!r->body || !r->body_len || r->body_len > 60000 || memchr(r->body, 0, r->body_len)) { r_error(b, status, 400, "This is not a price list."); return; }
+    char *text = malloc(r->body_len + 1);
+    price_list *L = malloc(sizeof *L);
+    if (!text || !L) r_error(b, status, 500, "Out of memory.");
+    else {
+        memcpy(text, r->body, r->body_len);
+        text[r->body_len] = 0;
+        if (price_list_parse(text, L, err, sizeof err)) r_error(b, status, 400, err);
+        else if (!settings_store("price_list", text, g_prices_file ? g_prices_file : "") || !settings_store("electricity_price", "list", g_ini_price))
+            r_error(b, status, 500, "The prices could not be saved in the database.");
+        else {
+            money_use_list(L, text);
+            money_set("list", err, sizeof err);
+            g_price_error[0] = 0;
+            LOG_INFO("Electricity prices: a new list was saved on the dashboard (%d date(s))", L->n);
+            APP_LOCK(&g_cache_lock);
+            g_monthly_at = 0;                  /* the amounts change at once */
+            APP_UNLOCK(&g_cache_lock);
+            sb_puts(b, "{\"ok\":true}");
+        }
+    }
+    free(text);
+    free(L);
+}
+
+static void api_prices(const http_req *r, sb *b, int *status)
+{
+    if (!strcmp(r->method, "POST")) { prices_save(r, b, status); return; }
+    price_list *L = money_list();
+    if (!L) { r_error(b, status, 500, "Out of memory."); return; }
+    char v[32];
+    money_setting(v, sizeof v);
+    sb_puts(b, "{");
+    j_kv_s(b, "setting", v, 1);
+    sb_printf(b, "\"password_set\":%s,\"dates\":[", CFG.admin_password[0] ? "true" : "false");
+    for (int i = 0; i < L->n; i++) {
+        const price_set *p = &L->set[i];
+        sb_puts(b, i ? ",{" : "{");
+        j_kv_s(b, "from", p->from, 1);
+        sb_puts(b, "\"tiers\":[");
+        for (int k = 0; k < p->n; k++) {       /* [up to, price]; the last one has no end */
+            sb_puts(b, k ? ",[" : "[");
+            sb_json_num(b, k == p->n - 1 ? PVS_NONE : p->upto[k]);
+            sb_puts(b, ",");
+            sb_json_num(b, p->rate[k]);
+            sb_puts(b, "]");
+        }
+        for (int m = 0; m < 2; m++) {
+            sb_puts(b, m ? "],\"monthly\":[" : "],\"per_kwh\":[");
+            for (int k = 0, n = 0; k < p->nextra; k++) {
+                if (p->extra[k].monthly != m) continue;
+                sb_puts(b, n++ ? ",[" : "[");
+                sb_json_str(b, p->extra[k].name);
+                sb_puts(b, ",");
+                sb_json_num(b, p->extra[k].v);
+                sb_puts(b, "]");
+            }
+        }
+        sb_puts(b, "],");
+        j_kv_n(b, "solar", p->solar_set ? p->solar : PVS_NONE, 0);
+        sb_puts(b, "}");
+    }
+    sb_puts(b, "]}");
+    free(L);
+}
+
 /* call once the database is open */
 static void remote_start(void)
 {
-    settings_load();
 #ifdef PVS_REMOTE
     pvs_remote_random(24, R.token, sizeof R.token);
     if (!CFG.remote_access) { snprintf(R.error, sizeof R.error, "off"); return; }

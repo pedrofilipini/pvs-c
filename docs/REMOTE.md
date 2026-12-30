@@ -300,8 +300,8 @@ developer account (decided 2026-12-07); iPhone users use the dashboard in Safari
 ## Security summary
 
 * Only paired phones can complete a WireGuard handshake; others get silence.
-* The tunnel reaches one thing: the dashboard, read-only apart from the Show everything switch
-  a paired phone signs with its key.
+* The tunnel reaches one thing: the dashboard, read-only apart from two settings (Show
+  everything and the electricity price), which a paired phone signs with its key.
 * Keys: the server's private key stays on the server; each phone's stays on the phone.
 * `remote_access = off` (the default) opens nothing.
 * The official wireguard-go is used on both sides, so the earlier concern about the less

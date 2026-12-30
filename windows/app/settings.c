@@ -22,9 +22,9 @@
 #define WM_FW_FIXED    (WM_APP + 22)   /* wParam = result, lParam = malloc'd message */
 
 enum { ID_TABS = 200, ID_FIND, ID_TEST, ID_SAVE, ID_CANCEL, ID_BIND, ID_STATUS, ID_AWAY, ID_FWSTATUS, ID_FWFIX, ID_STARTUP,
-       ID_IMPORT, ID_IMPSTATUS, ID_BROWSE, ID_HINT = 300 };
-enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_HIST, P_ADV, N_PAGES };
-enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST, K_ADMIN, K_CHECK };
+       ID_IMPORT, ID_IMPSTATUS, ID_BROWSE, ID_PRICEMODE, ID_PRICELIST, ID_HINT = 300 };
+enum { P_PVS, P_PANELS, P_DASH, P_AWAY, P_HIST, P_PRICE, P_ADV, N_PAGES };
+enum { K_TEXT, K_NUM, K_LAYOUT, K_BIND, K_AWAY, K_START, K_HIST, K_ADMIN, K_CHECK, K_PRICE };
 
 typedef struct {
     const char *key, *def, *label, *hint;
@@ -76,15 +76,20 @@ static field F[] = {
       "router's forward points at this computer's address: reserve it in the router first.", K_AWAY, P_AWAY, 0, 0 },
     /* the History tab, below the folder: changes to the history from the dashboard */
     { "admin_password", "", "Password",
-      "The dashboard asks for this password to add or remove history files, and to add or remove "
-      "phones (Away from home), so guests on your Wi-Fi can't. Empty: adding history there is off, "
-      "and anyone who can open the dashboard can add a phone. Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
+      "The dashboard asks for this password to add or remove history files, to save electricity "
+      "prices, and to add or remove phones, so guests on your Wi-Fi can't. Empty: adding history "
+      "and saving prices there are off, and anyone who can open the dashboard can add a phone. Import files... above always works.", K_ADMIN, P_HIST, 200, 0 },
     /* a checkbox (K_CHECK: label = its text, value "1" / "0"), on the Dashboard tab */
     { "show_everything", "0", "Show everything, even what my PVS doesn't measure",
       "Without this, pvsapp leaves out what your PVS can't measure: home use and the grid when "
       "it has no consumption meter (current clamps), the panel pages when it has no per-panel "
       "data. Solar comes from the panels added up when the production meter reads nothing. A phone "
       "paired for away from home can switch this too (the app's Settings).", K_CHECK, P_DASH, 0, 0 },
+    /* the Electricity tab: off / average / a price per kWh / list, and the price list's file */
+    { "electricity_price", "off", NULL,
+      "The dashboard and the phone app then show what your solar is worth in dollars. The U.S. "
+      "average is each year's official average for homes, built into pvsapp. A phone paired for away "
+      "from home can switch this too (the app's Settings).", K_PRICE, P_PRICE, 90, 0 },
     /* a checkbox in the footer, on every tab; "" = not chosen yet (asked once) */
     { "start_with_windows", "", NULL, NULL, K_START, -1, 0, 0 },
 };
@@ -95,6 +100,8 @@ static HWND g_w, g_owner, g_tabs, g_status, g_btn_find, g_btn_test, g_btn_save, 
 static int g_fw_kind, g_fw_busy;               /* colour of the firewall line; a check or fix is running */
 static int g_imp_kind;                         /* colour of the import result line */
 static HWND g_imp_status;
+static HWND g_price_mode, g_price_list;         /* the Electricity tab */
+static char *g_price_orig;                     /* the price list as read, to write it only when changed */
 static HFONT g_font, g_font_bold, g_font_mono;
 static int g_dpi = 96, g_busy, g_status_kind;     /* 0 neutral, 1 good, 2 problem */
 static char g_bind_orig[64], g_start_orig[8];   /* as read; g_start_orig "" = never chosen */
@@ -106,6 +113,10 @@ static int g_nctl;
 #define S(x) MulDiv((x), g_dpi, 96)
 
 void settings_init(const settings_opts *o) { g_o = *o; }
+
+static field *fld(const char *key);
+static void get_text(HWND h, char *buf, size_t n);
+static void show_page(int page);
 
 /* ------------------------------------------------------------------ */
 /* pvsapp.ini                                                         */
@@ -184,6 +195,90 @@ static int write_ini(char vals[][1024])
     if (fclose(out)) { DeleteFileA(tmp); return -1; }
     if (!MoveFileExA(tmp, g_o.ini_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(tmp); return -1; }
     return 0;
+}
+
+/* the price list: electricity_prices.txt next to pvsapp.ini (src/pvsapp_money.inc) */
+static void price_path(char *out, size_t n)
+{
+    size_t k = strlen(g_o.ini_path);
+    while (k && g_o.ini_path[k - 1] != '/' && g_o.ini_path[k - 1] != '\\') k--;
+    snprintf(out, n, "%.*selectricity_prices.txt", (int)k, g_o.ini_path);
+}
+
+/* its text (or the list saved on the dashboard) with \r\n line ends, for the edit box;
+ * malloc'd, "" when there is none */
+static char *price_read(void)
+{
+    char path[MAX_PATH + 32];
+    price_path(path, sizeof path);
+    char *raw = calloc(1, 65537), *out = calloc(1, 131074), *now = settings_price_list_now();
+    if (!raw || !out) { free(raw); free(now); return out; }
+    FILE *f = now ? NULL : fopen(path, "rb");
+    if (now) snprintf(raw, 65537, "%s", now);
+    if (f) { raw[fread(raw, 1, 65536, f)] = 0; fclose(f); }
+    free(now);
+    char *o = out;
+    for (const char *p = strncmp(raw, "\xEF\xBB\xBF", 3) ? raw : raw + 3; *p; p++) {
+        if (*p == '\r') continue;
+        if (*p == '\n') *o++ = '\r';
+        *o++ = *p;
+    }
+    free(raw);
+    return out;
+}
+
+/* written like pvsapp.ini: to a temporary file, then swapped in; an emptied box removes it */
+static int price_write(const char *text)
+{
+    char path[MAX_PATH + 32], tmp[MAX_PATH + 40];
+    price_path(path, sizeof path);
+    if (!*text) return DeleteFileA(path) || GetLastError() == ERROR_FILE_NOT_FOUND ? 0 : -1;
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return -1;
+    size_t n = strlen(text);
+    int ok = fwrite(text, 1, n, f) == n;
+    if (fclose(f)) ok = 0;
+    if (ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 0;
+    DeleteFileA(tmp);
+    return -1;
+}
+
+/* only the chosen way's box can be typed in; the list stays readable */
+static void price_enable(void)
+{
+    int mode = (int)SendMessageA(g_price_mode, CB_GETCURSEL, 0, 0);
+    EnableWindow(fld("electricity_price")->edit, mode == 2);
+    SendMessageA(g_price_list, EM_SETREADONLY, mode != 3, 0);
+}
+
+/* the Electricity tab's values: the setting into `val`, the list into *list (malloc'd).
+ * 0 = fine; -1 = a mistake, shown to the user */
+static int price_collect(char *val, size_t n, char **list)
+{
+    int mode = (int)SendMessageA(g_price_mode, CB_GETCURSEL, 0, 0);
+    char one[64], err[256] = "", m[400];
+    HWND at = fld("electricity_price")->edit;
+    get_text(at, one, sizeof one);
+    int len = GetWindowTextLengthA(g_price_list);
+    *list = calloc(1, (size_t)len + 1);
+    if (!*list) return -1;
+    GetWindowTextA(g_price_list, *list, len + 1);
+    if (strspn(*list, " \t\r\n") == strlen(*list)) (*list)[0] = 0;
+    snprintf(val, n, "%s", mode == 1 ? "average" : mode == 2 ? one : mode == 3 ? "list" : "off");
+    if (mode == 2) {
+        if (!one[0]) snprintf(err, sizeof err, "type the price of one kWh in dollars, for example 0.17");
+        else settings_price_check(one, err, sizeof err);
+    } else if (mode == 3 && settings_price_list_check(*list, err, sizeof err)) at = g_price_list;
+    if (!err[0]) return 0;
+    TabCtrl_SetCurSel(g_tabs, P_PRICE);
+    show_page(P_PRICE);
+    snprintf(m, sizeof m, at == g_price_list ? "The price list has a mistake:\n\n%s" : "Electricity price:\n\n%s", err);
+    MessageBoxA(g_w, m, "Settings", MB_OK | MB_ICONWARNING);
+    SetFocus(at);
+    free(*list);
+    *list = NULL;
+    return -1;
 }
 
 /* "- 12 34 - / 21 43 65 87" <-> one row per line */
@@ -531,6 +626,7 @@ static void save(void)
             snprintf(vals[i], 1024, "%s", IsDlgButtonChecked(g_w, 1000 + i) == BST_CHECKED ? "1" : "0");
             continue;
         }
+        if (f->kind == K_PRICE) continue;      /* below: it can have a mistake to show */
         if (f->kind == K_START) {     /* "" until the user chose: then asked below */
             snprintf(vals[i], 1024, "%s", g_start_touched || g_start_orig[0]
                      ? (IsDlgButtonChecked(g_w, ID_STARTUP) == BST_CHECKED ? "1" : "0") : "");
@@ -563,6 +659,17 @@ static void save(void)
         SetFocus(fld("http_port")->edit);
         return;
     }
+    char *list;
+    if (price_collect(vals[fld("electricity_price") - F], 1024, &list)) return;
+    int changed = strcmp(list, g_price_orig ? g_price_orig : "") != 0;
+    if (changed && !price_write(list)) settings_price_list_saved();
+    else if (changed) {
+        free(list);
+        MessageBoxA(g_w, "Could not write electricity_prices.txt next to pvsapp.ini.\n\nIs the folder read-only?",
+                    "Settings", MB_OK | MB_ICONERROR);
+        return;
+    }
+    free(list);
     field *st = fld("start_with_windows");
     char *start = vals[st - F];
     if (!start[0])                    /* never chosen (the first setup): ask now, once */
@@ -655,6 +762,7 @@ static void build(HWND w, const char *note)
     char vals[NF][1024];
     read_ini(g_o.ini_path, vals);
     snprintf(vals[fld("show_everything") - F], 1024, "%d", settings_show_everything_now());
+    settings_price_now(vals[fld("electricity_price") - F], 1024);
     snprintf(g_bind_orig, sizeof g_bind_orig, "%s", vals[fld("http_bind") - F]);
     snprintf(g_start_orig, sizeof g_start_orig, "%s", vals[fld("start_with_windows") - F]);
     g_start_touched = 0;
@@ -721,6 +829,38 @@ static void build(HWND w, const char *note)
             page_y[f->page] = y + hint_at(f->hint, x0, y, 470, ID_HINT + i, f->page) + 8;
             continue;
         }
+        if (f->kind == K_PRICE) {      /* the Electricity tab */
+            static const char *way[] = { "Don't show money", "U.S. average price", "One price per kWh", "Price list" };
+            add("STATIC", "Electricity price", 0, x0, y + 4, 120, 20, -1, f->page, NULL);
+            g_price_mode = add("COMBOBOX", "", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, x0 + 124, y, 180, 200, ID_PRICEMODE, f->page, NULL);
+            for (int k = 0; k < 4; k++) SendMessageA(g_price_mode, CB_ADDSTRING, 0, (LPARAM)way[k]);
+            const char *v = vals[i];
+            int mode = !v[0] || !_stricmp(v, "off") ? 0 : !_stricmp(v, "average") ? 1 : !_stricmp(v, "list") ? 3 : 2;
+            SendMessageA(g_price_mode, CB_SETCURSEL, (WPARAM)mode, 0);
+            add("STATIC", "$", 0, x0 + 316, y + 4, 12, 20, -1, f->page, NULL);
+            f->edit = add("EDIT", mode == 2 ? v : "", WS_TABSTOP | ES_AUTOHSCROLL, x0 + 330, y, f->width, 26, 1000 + i, f->page, NULL);
+            SendMessageA(f->edit, EM_SETLIMITTEXT, 12, 0);
+            add("STATIC", "per kWh", 0, x0 + 426, y + 4, 60, 20, -1, f->page, NULL);
+            y += 34;
+            y += hint_at(f->hint, x0, y, 470, ID_HINT + i, f->page) + 10;
+            add("STATIC", "Price list", 0, x0, y, 470, 20, -1, f->page, g_font_bold);
+            y += 24;
+            y += hint_at("For prices that depend on use, with other charges or a solar credit, as on your bill. "
+                "Start each change of prices with its date. pvsapp then also estimates each month's bill, before taxes.",
+                x0, y, 470, ID_HINT + 72, f->page) + 6;
+            free(g_price_orig);
+            g_price_orig = price_read();
+            g_price_list = add("EDIT", g_price_orig ? g_price_orig : "", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+                               x0, y, 250, 196, ID_PRICELIST, f->page, g_font_mono);
+            add("STATIC", "Example (dollars):", 0, x0 + 264, y, 206, 18, ID_HINT + 73, f->page, NULL);
+            add("STATIC", "[2026-07-01]\nmonthly = 12\nup to 400 = 0.05\nup to 1000 = 0.06\nabove 1000 = 0.08\n"
+                "per_kwh = 0.07\nsolar = 0.13", 0, x0 + 264, y + 20, 206, 112, ID_HINT + 74, f->page, g_font_mono);
+            hint_at("solar = 0.13: credit per kWh made.\nsolar = same: worth the same as the electricity you buy.",
+                    x0 + 264, y + 136, 206, ID_HINT + 75, f->page);
+            page_y[f->page] = y + 204;
+            price_enable();
+            continue;
+        }
         if (f->kind == K_CHECK) {
             add("BUTTON", f->label, WS_TABSTOP | BS_AUTOCHECKBOX, x0, y, 480, 24, 1000 + i, f->page, NULL);
             CheckDlgButton(w, 1000 + i, atoi(vals[i]) ? BST_CHECKED : BST_UNCHECKED);
@@ -773,7 +913,7 @@ static void build(HWND w, const char *note)
     g_tabs = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
                              S(20), S(y0), S(520), S(tab_h), w, (HMENU)(INT_PTR)ID_TABS, GetModuleHandleA(NULL), NULL);
     SendMessageA(g_tabs, WM_SETFONT, (WPARAM)g_font, TRUE);
-    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Away from home", "History", "Advanced" };
+    const char *names[N_PAGES] = { "Your PVS", "Panels", "Dashboard", "Away from home", "History", "Electricity", "Advanced" };
     for (int p = 0; p < N_PAGES; p++) {
         TCITEMA it = { TCIF_TEXT, 0, 0, (char *)names[p], 0, 0, 0 };
         TabCtrl_InsertItem(g_tabs, p, &it);
@@ -813,6 +953,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         case ID_FWFIX: fw_start(1); break;
         case ID_IMPORT: import_files(); break;
         case ID_BROWSE: browse_folder(); break;
+        case ID_PRICEMODE: if (HIWORD(wp) == CBN_SELCHANGE) price_enable(); break;
         case ID_AWAY:                 /* pairing a phone needs the dashboard on the network */
             if (IsDlgButtonChecked(h, ID_AWAY) == BST_CHECKED) CheckDlgButton(h, ID_BIND, BST_CHECKED);
             break;

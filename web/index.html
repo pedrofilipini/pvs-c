@@ -128,6 +128,15 @@ button.link { background: none; border: 0; color: var(--series-1); cursor: point
 .drop.over { border-color: var(--accent, #d97706); background: var(--surface-2); color: var(--text-secondary); }
 #hi-out p { margin: 10px 0 0; } #hi-out .bad { color: var(--critical); font-weight: 600; }
 .hi-ask { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.pr-set { margin: 0 0 12px; padding: 10px 14px 12px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.pr-set legend { font-weight: 600; padding: 0 6px; } .pr-set h4 { margin: 12px 0 6px; font-size: 13px; }
+.pr-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 6px; }
+.pr-row input, .pr-row select { font: inherit; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); min-width: 0; width: 92px; }
+.pr-row input[data-name] { flex: 1 1 130px; max-width: 220px; } .pr-row input[type=date] { width: 150px; } .pr-row select { width: auto; max-width: 100%; }
+.pr-row .w { min-width: 74px; } .pr-row .u { white-space: nowrap; } .pr-row .u input { margin: 0 4px; }
+#pr-form:not([hidden]) { margin-bottom: 16px; } #mh-bills .bl-t, #mh-bills td.num { white-space: nowrap; }
+.bl-t { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; } .bl-t::before { content: "▸ "; color: var(--text-muted); } .bl-t[aria-expanded=true]::before { content: "▾ "; }
+.bl td { padding-top: 0 !important; } .bl table { width: auto; min-width: min(100%, 420px); } .bl tr.sum td { font-weight: 600; }
 .hi-ask p { margin: 0 0 8px !important; } .hi-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .hi-row input { font: inherit; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); min-width: 0; flex: 1 1 160px; max-width: 260px; }
 #hi-card.locked .drop, #hi-card.locked label[for="hi-file"] { display: none; }
@@ -461,6 +470,14 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
       <div class="week" id="week"></div>
     </section>
 
+    <section class="card" id="money-card" hidden>
+      <div class="card-h">
+        <div class="t"><h2>What your solar is worth</h2><p class="sub" id="mo-sub"></p></div>
+      </div>
+      <div class="hkpis" id="mo-kpis" style="margin-bottom:0;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+      <p class="note" id="mo-err" style="margin-bottom:0" hidden></p>
+    </section>
+
     <section class="card" id="panels-card">
       <div class="card-h">
         <div class="t"><h2>Panels</h2><p class="sub" id="panels-sub">Each tile is one panel and its microinverter. Click one for its detail and history.</p></div>
@@ -558,7 +575,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
     </section>
     <section class="card">
       <div class="card-h">
-        <div class="t"><h2 id="e-title">Energy per year</h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from the files added on the History tab (such as SunStrong's monthly export).</p></div>
+        <div class="t"><h2><span id="e-title">Energy per year</span></h2><p class="sub">Solar produced vs. energy the home used, from the production and consumption meters. Months before this app ran come from the files added on the History tab (such as SunStrong's monthly export).</p></div>
         <div class="ctrls"><button class="btn-sm" id="e-csv" title="Download every day of the chart as a CSV file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button><div class="seg" id="e-unit"><button data-v="day">Days</button><button data-v="month">Months</button><button data-v="year" aria-pressed="true">Years</button></div></div>
       </div>
       <div class="ebar">
@@ -571,6 +588,19 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
         <div class="ctrls" style="margin-bottom:6px"><b style="font-size:13.5px" id="e-chg-t">Change vs. a year earlier</b><span class="note" id="e-chg-note"></span></div>
         <div class="chart" id="ch-chg"></div>
       </div>
+    </section>
+    <section class="card" id="mh-card" hidden>
+      <div class="card-h">
+        <div class="t"><h2><span id="mh-title">What solar was worth per month</span></h2><p class="sub" id="mh-sub"></p></div>
+        <div class="ctrls"><div class="seg" id="mh-unit"><button data-v="month" aria-pressed="true">Months</button><button data-v="year">Years</button></div><button class="btn-sm" id="mh-edit">Prices…</button></div>
+      </div>
+      <div id="pr-form" hidden></div>
+      <p class="note" id="pr-out" aria-live="polite" hidden></p>
+      <div class="ebar" id="mh-bar">
+        <div class="pager"><button class="iconbtn" id="mh-prev" title="Earlier" aria-label="Earlier">‹</button><span id="mh-range"></span><button class="iconbtn" id="mh-next" title="Later" aria-label="Later">›</button></div>
+      </div>
+      <div class="chart" id="ch-mh"></div>
+      <div id="mh-bills" style="margin-top:14px"></div>
     </section>
     <section class="card">
       <div class="card-h">
@@ -698,6 +728,19 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
         <summary>How often does the data update?</summary>
         <div class="ans"><p>Whole-system power (solar, home, grid) streams from the PVS about once a second and this page refreshes every 3 seconds. Each microinverter only reports every 5 minutes, so per-panel values lag a little behind. Daily energy refreshes every minute. On a PVS whose production meter measures nothing, solar is the panels added up, so it updates every few minutes too.</p></div>
       </details>
+      <details id="faq-money">
+        <summary>How much money does my solar save?</summary>
+        <div class="ans">
+          <p>pvsapp can show it, here and in the phone app, once it knows your electricity price. Choose one of these in the Windows app's <b>Settings → Electricity</b>, in the phone app's <b>Settings</b> (on a phone paired for away from home), or as <code>electricity_price</code> in <code>pvsapp.ini</code>:</p>
+          <ul>
+            <li><b>The U.S. average</b> (<code>average</code>): each year's official average price for homes, built into pvsapp. Nothing is looked up online.</li>
+            <li><b>One price per kWh</b> (such as <code>0.17</code>): your bill's total divided by its kWh is a good start.</li>
+            <li><b>A price list</b> (<code>list</code>): the file <code>electricity_prices.txt</code> next to <code>pvsapp.ini</code>, with prices that depend on how much you use, other charges, the monthly charge, your solar credit, and the date of every change. pvsapp then also estimates each month's bill. On the History tab, click a month to see each charge, and <b>Prices…</b> to look at the list or change it with the dashboard password. <a href="https://github.com/pedrofilipini/pvs-c/blob/main/docs/price-templates/austin-energy.txt" target="_blank" rel="noopener">An example with a real utility's prices</a> (Austin Energy).</li>
+          </ul>
+          <p><b>How it is worked out.</b> If your utility credits a fixed amount for every kWh your panels make, solar is worth that credit. Otherwise it is worth the electricity you didn't have to buy, the most expensive kWh first. Credit beyond a month's charges is kept for later months, and months before your first dated prices get no bill.</p>
+          <p><b>Not covered yet:</b> prices that change by the hour (peak times) or season, and credit only for the energy sent to the grid. With such a plan, use one average price. Taxes are not included.</p>
+        </div>
+      </details>
     </div>
   </section>
 </main>
@@ -723,6 +766,7 @@ table.heat.narrow tr.ytot td { font-weight: 650; border-top: 1px solid var(--bor
 "use strict";
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const usd = (v, d = 2) => v == null || isNaN(v) ? "–" : (v <= -0.005 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmt = (v, d = 2) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 const kW = v => v == null ? "–" : (Math.abs(v) < 1 ? fmt(v * 1000, 0) + "<small>W</small>" : fmt(v, 2) + "<small>kW</small>");
 const ago = t => { if (!t) return "never"; const s = Date.now() / 1000 - t; if (s < 90) return Math.round(s) + " s ago"; if (s < 5400) return Math.round(s / 60) + " min ago"; if (s < 172800) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " days ago"; };
@@ -879,7 +923,7 @@ function placeTip(tip, ev, r) {
 }
 
 /* grouped vertical bars */
-function barChart(el, { cats, series, height = 250, unit = "kWh", extra, label, title }) {
+function barChart(el, { cats, series, height = 250, unit = "kWh", extra, label, title, value = v => `${fmt(v, 1)} ${unit}` }) {
   label = label || (c => new Date(c + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }));
   title = title || (c => new Date(c + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
   if (!cats.length) { el.innerHTML = '<div class="empty">No daily data yet.</div>'; return; }
@@ -908,7 +952,7 @@ function barChart(el, { cats, series, height = 250, unit = "kWh", extra, label, 
     const hit = ev.target.closest(".hit"); if (!hit) return;
     const i = +hit.dataset.i, r = svg.getBoundingClientRect();
     hls.forEach((h, k) => h.setAttribute("opacity", k === i ? 1 : 0));
-    tip.innerHTML = `<b>${title(cats[i])}</b>` + series.map(s => `<div class="r"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${fmt(s.values[i], 1)} ${unit}</span></div>`).join("") + (extra ? extra(i) : "");
+    tip.innerHTML = `<b>${title(cats[i])}</b>` + series.map(s => `<div class="r"><span><span class="swatch" style="background:${s.color}"></span> ${s.name}</span><span>${value(s.values[i])}</span></div>`).join("") + (extra ? extra(i) : "");
     tip.style.display = "block"; placeTip(tip, ev, r);
   });
   svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hls.forEach(h => h.setAttribute("opacity", 0)); });
@@ -1000,7 +1044,8 @@ async function loadMonthly() {
   if (TAB === "history") renderHistory();
   if (TAB === "history") renderDaily();
   if (TAB === "history") renderDayCurves();
-  if (TAB === "overview") renderWeek();
+  if (TAB === "history") renderMoneyHistory();
+  if (TAB === "overview") { renderWeek(); renderMoney(); }
 }
 function monthRows() {
   const map = new Map();
@@ -1739,10 +1784,10 @@ function showTab(t) {
   renderTab();
 }
 function renderTab() {
-  if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); }
+  if (TAB === "overview") { renderKpis(); renderLive(); renderWeek(); renderPanelMap(); if (MONTHLY) renderMoney(); }
   else if (TAB === "panels") { renderRank(); renderTemps(); renderMultiples(); loadHealth().catch(console.error); }
   else if (TAB === "history") {
-    if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); }
+    if (!MONTHLY) loadMonthly().catch(console.error); else { renderHistory(); renderDaily(); renderMoneyHistory(); }
     /* today is still filling in: read it again when the shown copy is over a minute old */
     if (!DC || (DC.end > Date.now() / 1000 && Date.now() / 1000 - DC.at > 60)) loadDayCurves().catch(console.error); else renderDayCurves();
     if (!HIMP) loadImports();
@@ -1814,7 +1859,7 @@ async function loadState() {
   $("banner").innerHTML = !s.config.host ? `<div class="banner"><b>Looking for your PVS on the local network…</b> ${esc(err || "")} Showing stored history meanwhile.</div>`
     : !s.collector.updated_at && err ? `<div class="banner"><b>Can't read the PVS yet.</b> ${esc(err)} – retrying.</div>` : !s.collector.updated_at ? `<div class="banner">Connecting to the PVS at ${esc(s.config.host)}… showing stored history meanwhile.</div>` : "";
   applySources();
-  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); }
+  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); renderMoney(); }
   $("pan-empty").innerHTML = s.collector.updated_at && !allPanels().length
     ? `<div class="banner"><b>The PVS hasn't listed any panels.</b> Per-panel data needs microinverters that are registered on the PVS. Systems with one central (string) inverter only report total production, and a replacement PVS may need its installer to register the panels again. Solar production and the other tiles still work. If your system has no per-panel inverters, set <code>expected_panels = 0</code> in <code>pvsapp.ini</code> and restart the app.</div>` : "";
   if (TAB === "panels") { renderTemps(); if (HEALTH && !$("tb-health").innerHTML) renderHealth(); }   /* health data may arrive before the panel list */
@@ -2332,10 +2377,192 @@ function dayLines(solar, home, cS, cH) {
   return line(solar, cS, "Solar") + line(home, cH, "Home");
 }
 
+/* ---------------- what solar is worth ---------------- */
+/* pvsapp works out every month (src/pvsapp_money.inc): its amounts, and the worth of one kWh of
+   its solar, which also prices that month's days. null = no money (electricity_price is off) */
+function moneyData() {
+  const m = MONTHLY?.money;
+  if (!m || m.mode === "off") return null;
+  if (!m.byMonth) {
+    m.byMonth = new Map(m.months.map(([k, rate, earned, charges, credit, bill, carry, lines]) => [k, { k, rate, earned, charges, credit, bill, carry, lines }]));
+    m.byYear = new Map(m.years.map(([k, earned]) => [k, { k, earned }]));
+  }
+  return m;
+}
+/* the worth of a day's, month's or year's solar; null = not known */
+function worth(k, kwh) {
+  const m = moneyData();
+  if (!m || kwh == null) return null;
+  if (k.length === 10) { const x = m.byMonth.get(k.slice(0, 7)); return x || k.slice(0, 7) === todayKey().slice(0, 7) ? kwh * (x ? x.rate : m.rate) : null; }
+  return (k.length === 7 ? m.byMonth : m.byYear).get(k)?.earned ?? null;
+}
+const perKwh = v => usd(v, Math.abs(v * 100 - Math.round(v * 100)) < 1e-6 ? 2 : 4) + " per kWh";
+function moneyHow(m) {
+  return m.mode === "average" ? `At the U.S. average price of electricity for homes, now ${perKwh(m.rate)}.`
+       : m.mode === "price" ? `At ${perKwh(m.rate)}.`
+       : `At the prices in your price list, now ${perKwh(m.rate)} of solar.`;
+}
+const moneyTile = (label, value, foot) => `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div><div class="foot">${foot}</div></div>`;
+function billFoot(b) {
+  return `${usd(b.charges)} in charges, ${usd(b.credit)} solar credit` + (b.carry > 0.004 ? `, ${usd(b.carry)} credit kept` : "");
+}
+function renderMoney() {
+  const m = moneyData(), err = MONTHLY?.money?.error;
+  $("money-card").hidden = !m && !err;
+  $("mo-err").hidden = !err;
+  $("mo-err").textContent = err ? `Electricity price: ${err}.` : "";
+  $("mo-sub").textContent = m ? moneyHow(m) + (m.byMonth.get(todayKey().slice(0, 7))?.bill != null ? " The bill is an estimate, before taxes." : "") : "The electricity price in the settings can't be used, so no money is shown.";
+  $("mo-kpis").innerHTML = "";
+  if (!m) return;
+  const k = todayKey(), mt = (DAILY?.meter || []).find(r => r[0] === k) || (MONTHLY.own_days || []).find(r => r[0] === k);
+  const c = m.byMonth.get(k.slice(0, 7)), y = m.byYear.get(k.slice(0, 4)), first = [...m.byYear.keys()][0];
+  const kwh = v => v == null ? "&nbsp;" : fmt(v, v < 100 ? 1 : 0) + " kWh of solar";
+  const mk = MONTHLY && monthRows().find(r => r.m === k.slice(0, 7));
+  $("mo-kpis").innerHTML = moneyTile("Today", usd(worth(k, mt?.[1])), kwh(mt?.[1]))
+    + moneyTile("This month", usd(c?.earned), kwh(mk?.solar))
+    + moneyTile("This year", usd(y?.earned), k.slice(0, 4) + ", up to today")
+    + (c?.bill != null ? moneyTile("Bill so far this month", usd(c.bill), billFoot(c)) : "")
+    + moneyTile("All together", usd(m.total, m.total >= 1000 ? 0 : 2), first ? "since " + first : "&nbsp;");
+}
+let mhUnit = "month", mhPage = 0;
+/* a bill line by line, from pvsapp's own calculation */
+function billLines(r) {
+  const n = v => v.toLocaleString(undefined, { maximumFractionDigits: 1 }), row = (a, b, c, d, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td>${a}</td><td class="num">${b}</td><td class="num">${c}</td><td class="num">${d}</td></tr>`;
+  const price = v => "$" + v.toFixed(5).replace(/0{1,3}$/, ""), tiers = r.lines.filter(l => l[0] === "t"), one = tiers.length === 1 && !tiers[0][6];
+  let out = "";
+  for (const [kind, name, kwh, rate, amount, from, to] of r.lines) {
+    if (kind === "s") continue;
+    const label = kind === "t" ? (one ? "Electricity" : !from ? `First ${n(to)} kWh` : to ? `From ${n(from)} to ${n(to)} kWh` : `Above ${n(from)} kWh`)
+      : esc(name || (kind === "m" ? "Monthly charge" : "Other charge per kWh"));
+    out += row(label, kind === "m" ? "" : n(kwh), kind === "m" ? "" : price(rate), usd(amount));
+  }
+  out += row("Charges", "", "", usd(r.charges), "sum");
+  const s = r.lines.find(l => l[0] === "s"), before = r.credit + r.carry - r.earned;
+  out += row("Solar credit", n(s[2]), price(s[3]), usd(-r.earned));
+  if (before > 0.011) out += row("Credit from earlier months", "", "", usd(-before));
+  if (r.carry > 0.004) out += row("Credit kept for later months", "", "", "+" + usd(r.carry));
+  return `<table><tr><th></th><th class="num">kWh</th><th class="num">Price</th><th class="num">Amount</th></tr>${out}${row("Estimated bill", "", "", usd(r.bill), "sum")}</table>`;
+}
+const mhOpen = new Set();                      /* the bills shown line by line: the clicked ones */
+function renderMoneyHistory() {
+  const m = moneyData();
+  $("mh-card").hidden = !m || !m.months.length;
+  if ($("mh-card").hidden) return;
+  const month = mhUnit === "month", cur = month ? todayKey().slice(0, 7) : todayKey().slice(0, 4);
+  /* months without data stay as gaps, like the energy chart */
+  const list = [];
+  if (month) {
+    for (let [y, mo] = m.months[0][0].split("-").map(Number), k; (k = y + "-" + String(mo).padStart(2, "0")) <= cur; mo === 12 ? (y++, mo = 1) : mo++) list.push(m.byMonth.get(k) || { k });
+  } else for (const y of m.byYear.values()) list.push(y);
+  const n = 24, pages = month ? Math.max(1, Math.ceil(list.length / n)) : 1;
+  mhPage = Math.max(0, Math.min(mhPage, pages - 1));
+  const end = month ? Math.min(list.length, Math.max(n, list.length - mhPage * n)) : list.length;
+  const rows = list.slice(month ? Math.max(0, end - n) : 0, end), name = k => month ? monthName(k) : k;
+  $("mh-bar").style.display = pages > 1 ? "" : "none";
+  $("mh-prev").disabled = mhPage >= pages - 1;
+  $("mh-next").disabled = mhPage <= 0;
+  $("mh-range").textContent = rows.length ? name(rows[0].k) + " – " + name(rows.at(-1).k) : "";
+  $("mh-title").textContent = `What solar was worth per ${mhUnit}`;
+  $("mh-sub").textContent = moneyHow(m) + (m.mode === "average" ? " Every year counts with its own average." : m.mode === "price" ? " The same price is used for every month." : " Every month counts with the prices that were valid then.");
+  barChart($("ch-mh"), {
+    cats: rows.map(r => r.k), series: [{ name: "Solar", color: css("--series-1"), values: rows.map(r => r.earned ?? null) }], unit: "$", value: v => usd(v),
+    label: month ? c => new Date(c + "-15T12:00").toLocaleDateString(undefined, { month: "short", year: "2-digit" }) : c => c, title: name,
+    extra: i => { const r = rows[i]; return (r.bill != null ? `<div class="r"><span>Estimated bill</span><span>${usd(r.bill)}</span></div>` : "") + (r.k === cur ? `<div class="muted">so far</div>` : ""); },
+  });
+  const bills = month ? rows.filter(r => r.bill != null).reverse() : [];
+  const kept = bills.some(r => r.carry > 0.004);
+  $("mh-edit").textContent = m.mode === "list" ? "Prices…" : "Enter my prices…";
+  $("mh-bills").innerHTML = !bills.length ? "" : `<div class="scroll"><table><tr><th>Month</th><th class="num">Charges</th><th class="num">Solar credit</th><th class="num">Estimated bill</th>${kept ? `<th class="num">Credit kept</th>` : ""}</tr>`
+    + bills.map(r => `<tr><td><button class="bl-t" data-bill="${r.k}" aria-expanded="${mhOpen.has(r.k)}" title="Show or hide each charge">${monthName(r.k)}${r.k === cur ? " (so far)" : ""}</button></td><td class="num">${usd(r.charges)}</td><td class="num">${usd(-r.credit)}</td><td class="num"><b>${usd(r.bill)}</b></td>${kept ? `<td class="num">${usd(r.carry)}</td>` : ""}</tr>` + (mhOpen.has(r.k) && r.lines ? `<tr class="bl"><td colspan="${kept ? 5 : 4}">${billLines(r)}</td></tr>` : "")).join("")
+    + `</table></div><p class="note" style="margin-bottom:0">Estimated from the energy pvsapp measured and your price list, before taxes. Your utility's billing days rarely match the calendar month. Click a month to see each charge; the lines are rounded, so they can differ from the total by a cent.</p>`;
+  $("mh-bills").querySelectorAll("[data-bill]").forEach(b => b.onclick = () => {
+    const k = b.dataset.bill;
+    mhOpen.has(k) ? mhOpen.delete(k) : mhOpen.add(k);
+    renderMoneyHistory();
+    $("mh-bills").querySelector(`[data-bill="${k}"]`)?.focus();
+  });
+}
+
+/* ---- the price list as a form: anyone can look, saving needs the dashboard's password ---- */
+let PR = null;                                 /* the dates being edited, newest first, as typed */
+async function openPrices() {
+  $("pr-out").hidden = true;
+  try {
+    const r = await fetch("/api/prices"), j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    const t = v => v == null ? "" : String(v);
+    PR = { on: j.password_set, dates: j.dates.map(d => ({ from: d.from, tiers: d.tiers.map(x => x.map(t)), per_kwh: d.per_kwh.map(x => x.map(t)), monthly: d.monthly.map(x => x.map(t)), solar: d.solar == null ? null : t(d.solar) })).reverse() };
+    if (!PR.dates.length) PR.dates.push({ from: "", tiers: [["", ""]], per_kwh: [], monthly: [], solar: null });
+    renderPrices();
+  } catch (e) { $("pr-out").hidden = false; $("pr-out").textContent = `Couldn't read the prices: ${e.message}`; }
+}
+function closePrices() { PR = null; $("pr-form").hidden = true; $("pr-form").innerHTML = ""; }
+function renderPrices() {
+  const inp = (path, v, label, more = "") => `<input data-p="${path}" value="${esc(v)}" aria-label="${label}" inputmode="decimal" autocomplete="off" ${more}>`;
+  const del = (path, what) => `<button class="btn-sm" type="button" data-del="${path}" aria-label="Remove ${what}" title="Remove">✕</button>`;
+  $("pr-form").hidden = false;
+  $("pr-form").innerHTML = `<form>${PR.dates.map((d, i) => {
+    const last = d.tiers.length - 1;
+    const extra = (kind, unit) => d[kind].map((x, k) => `<div class="pr-row"><span class="u">$${inp(`${i}.${kind}.${k}.1`, x[1], "Price in dollars")}${unit}</span> <input data-name data-p="${i}.${kind}.${k}.0" value="${esc(x[0])}" maxlength="40" placeholder="Name" aria-label="Name of this charge"> ${del(`${i}.${kind}.${k}`, "this charge")}</div>`).join("");
+    return `<fieldset class="pr-set"><legend>${d.from ? "From " + esc(periodName(d.from)) : "From the beginning"}</legend>
+      <div class="pr-row"><label>These prices start on <input type="date" data-p="${i}.from" value="${esc(d.from)}"></label>${PR.dates.length > 1 ? del(String(i), "these prices") : ""}</div>
+      <h4>Electricity, by how much is used in a month</h4>
+      ${d.tiers.map((x, k) => `<div class="pr-row">${!last ? `<span class="w">Every kWh</span>` : k < last ? `<span class="u">Up to${inp(`${i}.tiers.${k}.0`, x[0], "kWh per month")}kWh</span>` : `<span class="w">Above that</span>`}<span class="u">$${inp(`${i}.tiers.${k}.1`, x[1], "Price in dollars")}per kWh</span> ${last ? del(`${i}.tiers.${k}`, "this price") : ""}</div>`).join("")}
+      <button class="btn-sm" type="button" data-add="${i}.tiers">Add a step</button>
+      <h4>Other charges on every kWh</h4>${extra("per_kwh", "per kWh")}<button class="btn-sm" type="button" data-add="${i}.per_kwh">Add a charge</button>
+      <h4>Fixed charges</h4>${extra("monthly", "per month")}<button class="btn-sm" type="button" data-add="${i}.monthly">Add a charge</button>
+      <h4>Solar</h4><div class="pr-row"><select data-solar="${i}" aria-label="What solar is worth"><option value="same"${d.solar == null ? " selected" : ""}>Lowers the electricity I pay for</option><option value="credit"${d.solar != null ? " selected" : ""}>Credit for every kWh produced</option></select>${d.solar != null ? `<span class="u">$${inp(`${i}.solar`, d.solar, "Solar credit in dollars")}per kWh</span>` : ""}</div>
+    </fieldset>`; }).join("")}
+    <p class="note">Prices are in dollars: 17 cents is 0.17. A change in the middle of a month counts from the next one.</p>
+    ${PR.on ? "" : `<p class="note">These prices can't be saved here until a dashboard password is set: <code>admin_password</code> in pvsapp.ini, or on Windows pvsapp's Settings, <b>History</b> tab.</p>`}
+    <div class="hi-row"><button class="btn-sm" type="submit"${PR.on ? "" : " disabled"}>Save…</button><button class="btn-sm" type="button" id="pr-new">My prices changed: add a date</button><button class="btn-sm" type="button" id="pr-close">Close without saving</button></div>
+    </form><div id="pr-ask" aria-live="polite"></div>`;
+  const f = $("pr-form"), at = p => { const s = p.split("."), k = s.pop(); return [s.reduce((o, x) => o[x], PR.dates), k]; };
+  f.querySelectorAll("[data-p]").forEach(e => e.oninput = () => { const [o, k] = at(e.dataset.p); o[k] = e.value; });
+  f.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const [o, k] = at(b.dataset.del); o.splice(+k, 1); renderPrices(); });
+  f.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { const [o, k] = at(b.dataset.add); o[k].push(["", ""]); renderPrices(); });
+  f.querySelectorAll("[data-solar]").forEach(s => s.onchange = () => { PR.dates[s.dataset.solar].solar = s.value === "credit" ? "" : null; renderPrices(); });
+  $("pr-new").onclick = () => { PR.dates.unshift({ ...structuredClone(PR.dates[0]), from: todayKey().slice(0, 8) + "01" }); renderPrices(); f.scrollIntoView({ block: "start" }); };
+  $("pr-close").onclick = closePrices;
+  f.querySelector("form").onsubmit = e => { e.preventDefault(); savePrices(); };
+}
+/* the form as an electricity_prices.txt; throws what is missing */
+function pricesText() {
+  const out = [];
+  for (const d of [...PR.dates].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0)) {
+    const when = d.from ? `From ${periodName(d.from)}` : "From the beginning";
+    const price = v => { v = v.trim(); if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(v)) throw new Error(`${when}: ${v ? `"${v}" is not a price` : "a price is missing"}. Type dollars, such as 0.17.`); return v; };
+    const limit = v => { v = v.trim(); if (!/^\d+(\.\d+)?$/.test(v)) throw new Error(`${when}: ${v ? `"${v}" is not a number of kWh` : "a number of kWh is missing"}. Type it without commas, such as 300.`); return v; };
+    const name = v => v.trim() ? "  # " + v.trim() : "", last = d.tiers.length - 1;
+    if (d.from) out.push(`[${d.from}]`);
+    if (!last) out.push(`price = ${price(d.tiers[0][1])}`);
+    else d.tiers.forEach((x, k) => out.push(k < last ? `up to ${limit(x[0])} = ${price(x[1])}` : `above ${limit(d.tiers[k - 1][0])} = ${price(x[1])}`));
+    for (const [n, v] of d.per_kwh) out.push(`per_kwh = ${price(v)}${name(n)}`);
+    for (const [n, v] of d.monthly) out.push(`monthly = ${price(v)}${name(n)}`);
+    out.push(`solar = ${d.solar == null ? "same" : price(d.solar)}`, "");
+  }
+  return out.join("\n");
+}
+async function savePrices() {
+  const ask = $("pr-ask"), bad = t => { ask.innerHTML = `<p class="bad">${esc(t)}</p>`; };
+  let text;
+  try { text = pricesText(); } catch (e) { return bad(e.message); }
+  ask.innerHTML = "";
+  let res;
+  try { res = await histPost("/api/prices?", text, { where: ask, why: "Saving the prices needs the dashboard's password (the one for adding history and phones)." }); }
+  catch (e) { return bad(`Couldn't save the prices: ${e.message}`); }
+  if (!res.r) { if (res.error) bad(res.error); return; }
+  if (!res.r.ok) return bad((res.j.error || "Couldn't save the prices.").replace(/^line \d+: /, ""));
+  closePrices();
+  $("pr-out").hidden = false;
+  $("pr-out").textContent = "Saved. All the amounts now use these prices.";
+  loadMonthly();
+}
+
 /* ---------------- overview: daily energy ---------------- */
 async function loadEnergy() {
   DAILY = await api("/api/energy/daily?days=120");
-  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); }
+  if (TAB === "overview") { renderKpis(); renderPanelMap(); renderWeek(); renderMoney(); }
   if (TAB === "history" && eUnit === "day") renderDaily();
   if (TAB === "history") renderDayCurves();
   if (TAB === "panels") renderRank();
@@ -2408,10 +2635,12 @@ function renderDaily() {
   if (eUnit === "year") opts.label = opts.title = c => c;
   const note = i => {
     const r = rows[i], bits = [];
+    const w = worth(r.k, r.solar);
     if (r.k === curK) bits.push({ day: "so far today", month: "so far this month", year: "so far this year" }[eUnit]);
     if (eUnit === "month" && r.solar != null) bits.push(r.src === "own" ? "measured by this app" : "SunStrong export");
     if (eUnit === "year" && r.months != null) bits.push(`${r.months} month${r.months === 1 ? "" : "s"} with data`);
-    return bits.length ? `<div class="muted">${bits.join(" · ")}</div>` : "";
+    return (w != null && eCmp !== "home" ? `<div class="r"><span>Solar was worth</span><span>${usd(w)}</span></div>` : "")
+      + (bits.length ? `<div class="muted">${bits.join(" · ")}</div>` : "");
   };
 
   /* comparisons need data from a year earlier; days only exist since this app started */
@@ -2914,6 +3143,7 @@ seg("pm-view", v => { pmView = v; try { localStorage.setItem("pmView", v); } cat
 seg("pm-metric", v => { pmMetric = v; renderPanelMap(); });
 seg("h-metric", v => { hMetric = v; renderHistory(); });
 seg("e-unit", v => { eUnit = v; ePage = 0; renderDaily(); });
+seg("mh-unit", v => { mhUnit = v; mhPage = 0; renderMoneyHistory(); });
 seg("e-cmp", v => { eCmp = v; renderDaily(); });
 seg("dc-rng", v => { dcDays = +v; loadDayCurves().catch(console.error); });
 $("dc-date").onchange = e => e.target.value && dcGo(e.target.value);
@@ -2998,13 +3228,17 @@ async function askPassword(why, where) {
    twice: check, then add). Returns {r, j}, or {r: null} when the person cancelled. */
 async function histPost(path, body, act) {
   if (!HIMP?.token) await loadImports();
-  if (!HIMP?.token) { $("hi-out").innerHTML = `<p class="bad">${esc(HIMP?.error || "Can't change the history here.")}</p>`; return { r: null }; }
-  let pw = act.pw || await askPassword(HIMP.platform === "windows" ? "Adding and removing history needs the password set in pvsapp's Settings (History tab)." : "Adding and removing history needs the password set in pvsapp.ini (admin_password).");
+  if (!HIMP?.token) {
+    const error = HIMP?.error || "Can't change this here.";
+    if (!act.where) $("hi-out").innerHTML = `<p class="bad">${esc(error)}</p>`;
+    return { r: null, error };
+  }
+  let pw = act.pw || await askPassword(act.why ? act.why : HIMP.platform === "windows" ? "Adding and removing history needs the password set in pvsapp's Settings (History tab)." : "Adding and removing history needs the password set in pvsapp.ini (admin_password).", act.where);
   for (;;) {
     if (!pw) { act.cancelled = true; return { r: null }; }
     const r = await fetch(`${path}&token=${encodeURIComponent(HIMP.token)}`, { method: "POST", headers: { "Content-Type": "text/csv", "X-Pvsapp-Password": encodeURIComponent(pw) }, body });
     const j = await r.json().catch(() => ({ error: `the collector answered ${r.status}` }));
-    if (r.status === 403 && j.need_password) { pw = await askPassword(j.error); continue; }
+    if (r.status === 403 && j.need_password) { pw = await askPassword(j.error, act.where); continue; }
     if (r.ok) act.pw = pw;
     if (r.status === 403 && j.password_set === false) { HIMP.password_set = false; renderImports(); }
     return { r, j };
@@ -3076,6 +3310,9 @@ document.querySelector('label[for="hi-file"]').onkeydown = e => { if (e.key === 
   d.addEventListener("drop", e => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) importFiles(f); });
 }
 $("p-csv").onclick = () => DAILY && csvPanels();
+$("mh-edit").onclick = () => PR ? closePrices() : openPrices();
+$("mh-prev").onclick = () => { mhPage++; renderMoneyHistory(); };
+$("mh-next").onclick = () => { mhPage = Math.max(0, mhPage - 1); renderMoneyHistory(); };
 $("e-prev").onclick = () => { ePage++; renderDaily(); };
 $("e-next").onclick = () => { ePage = Math.max(0, ePage - 1); renderDaily(); };
 /* redraw on width changes only: phone browsers fire resize when their address bar slides in and out while scrolling */

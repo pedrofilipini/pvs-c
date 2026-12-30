@@ -1,0 +1,30 @@
+# Example price list for pvsapp: Austin Energy (Austin, Texas), homes inside the city.
+# Published prices from 1 October 2026, before taxes. Prices change: check them against your
+# own bill or the utility's current rates (austinenergy.com) before using them.
+#
+# To use it: save it as electricity_prices.txt next to pvsapp.ini, set
+# electricity_price = list in pvsapp.ini, and restart pvsapp.
+# For another utility, put the prices of your own bill in the same places.
+
+[2026-10-01]                # the date these prices started
+monthly = 17.35             # Customer charge
+
+# electricity, by how much the home uses in a month
+up to 300 = 0.04872         # the first 300 kWh
+up to 900 = 0.05395         # the next 600
+up to 2000 = 0.07901        # the next 1,100
+above 2000 = 0.11428        # the rest
+
+# other charges on every kWh; the text after # is the name shown on the dashboard
+per_kwh = 0.03912           # Power supply
+per_kwh = 0.01097           # Community benefit
+per_kwh = 0.01799           # Regulatory
+
+# credit for every kWh the panels make, used at home or not
+# (solar = same if yours only lowers the electricity you pay for)
+solar = 0.1289
+
+# When the prices change, add another part below with its date and keep this one, so the
+# older months keep their prices:
+# [2027-10-01]
+# monthly = ...

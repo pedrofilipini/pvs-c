@@ -1,10 +1,14 @@
 package org.pvsc.solar.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
+import org.pvsc.solar.ui.priceTyped
+import org.pvsc.solar.ui.usd
 
 /** Reads the made-up site in Fixtures, which uses exactly pvsapp's format. */
 class ParseTest {
@@ -69,6 +73,37 @@ class ParseTest {
         // a year's solar is the sum of its months
         val y2020 = h.months.filter { it.key.startsWith("2020") }.sumOf { it.solarKwh ?: 0.0 }
         assertEquals(y2020, h.years.first { it.key == "2020" }.solarKwh!!, 0.001)
+    }
+
+    /** pvsapp's "money": the amounts as they are, a day priced with its month's rate; absent = off */
+    @Test fun money() {
+        assertNull(parseSummary(Fixtures.summaryJson()).money)
+        assertTrue(parseHistory(Fixtures.monthlyJson()).months.all { it.worth == null })
+        val m = parseSummary(
+            JSONObject(Fixtures.summaryJson()).put("money", JSONObject("""{"mode":"list","setting":"list","has_list":true,"error":"","rate":0.13,
+                "today":2.5,"yesterday":null,"this_month":14.1,"this_year":455.51,"total":1952.05,"bill":{"charges":84.83,"credit":14.1,"bill":70.73,"carry":0}}""")).toString()
+        ).money!!
+        assertTrue(m.on && m.hasList)
+        assertEquals(14.1, m.thisMonth!!, 1e-9)
+        assertEquals(70.73, m.bill!!.bill, 1e-9)
+        assertFalse(Money().on)
+        val h = parseHistory(
+            JSONObject(Fixtures.monthlyJson()).put("money", JSONObject("""{"months":[["2026-05",0.12,80.5,null,null,null,null],["2026-06",0.1,40,90,40,50,0]],"years":[["2026",120.5]]}""")).toString()
+        )
+        val day = h.days.last()
+        assertEquals(day.solarKwh!! * 0.1, day.worth!!, 1e-9)
+        assertEquals(50.0, h.months.last { it.key == "2026-06" }.bill!!, 1e-9)
+        assertNull(h.months.last { it.key == "2026-05" }.bill)
+        assertEquals(120.5, h.years.last().worth!!, 1e-9)
+    }
+
+    @Test fun priceAsTyped() {
+        assertEquals("0.17", priceTyped(" $0,17 "))
+        assertEquals(".17", priceTyped(".17"))
+        listOf("", "17", "0", "0.1.2", "-1", "abc", "1e-1").forEach { assertNull(it, priceTyped(it)) }
+        assertEquals("$14.10", usd(14.1))
+        assertEquals("$1,952", usd(1952.05))
+        assertEquals("–", usd(null))
     }
 
     @Test fun day() {

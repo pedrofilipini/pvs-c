@@ -366,6 +366,10 @@ private fun SelectedPeriod(p: Period, soFar: Boolean, showHome: Boolean = true) 
         Text(kwh(p.solarKwh), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
         Text("  produced", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
     }
+    if (p.worth != null) Text(
+        "Worth ${usd(p.worth)}" + if (p.bill != null) " · estimated bill ${usd(p.bill)}" else "",
+        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+    )
     val g = p.gridKwh
     val line = when {
         p.solarKwh == null && p.homeKwh == null -> "No data: the collector wasn't running"

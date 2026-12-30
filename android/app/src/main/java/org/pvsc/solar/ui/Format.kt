@@ -32,6 +32,13 @@ fun kwhParts(v: Double?): Pair<String, String> = when {
 /** Energy with its unit: "7.6 kWh", "532 kWh", "23.0 MWh". */
 fun kwh(v: Double?): String = if (v == null) "–" else kwhParts(v).let { (n, u) -> "$n $u" }
 
+/** Money: "$14.10", "$1,952" from $1,000 up. */
+fun usd(v: Double?): String = when {
+    v == null -> "–"
+    abs(v) >= 1000 -> (if (v < 0) "−$" else "$") + num(abs(v), 0)
+    else -> (if (v <= -0.005) "−$" else "$") + num(abs(v), 2)
+}
+
 fun pct(frac: Double): String = "${(frac * 100).roundToInt()}%"
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */

@@ -65,6 +65,19 @@ expected_panels = 0
 # whichever was changed last, here or on the phone, counts.
 show_everything = 0
 
+# What your solar is worth, in dollars, on the dashboard and in the phone app:
+#   off      = no money (the default)
+#   average  = the U.S. average price for homes, each year with its own (built in)
+#   0.17     = one price per kWh, in dollars
+#   list     = the price list in electricity_prices.txt, next to this file:
+#              prices that depend on use, other charges, a solar credit, and the
+#              date of every change; pvsapp then also estimates each month's bill.
+#              How to write one: docs/APP.md, "Electricity price".
+# A phone paired for away from home can also change this (the app's Settings);
+# whichever was changed last, here or on the phone, counts. The list can also be
+# written on the dashboard (History > Prices...), with the password below.
+electricity_price = off
+
 # Roof map shown on the dashboard (optional).
 # Rows are separated by "/", panels within a row by spaces. Each panel is the
 # last digits of its microinverter serial number; use enough digits to be
@@ -103,7 +116,8 @@ history_dir =
 
 # The dashboard password. Anyone on your home network can open the dashboard; this
 # keeps them from changing things there: adding and removing history (History >
-# Add your history) and adding and removing phones (System > Away from home > Add a
+# Add your history), saving electricity prices (History > Prices...) and adding and
+# removing phones (System > Away from home > Add a
 # phone). Set one if guests use your Wi-Fi (docs/PASSWORD.md). Empty = adding
 # history there is off (the history_dir folder above still works), and anyone who
 # can open the dashboard can pair a phone.

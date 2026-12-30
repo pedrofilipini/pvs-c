@@ -11,9 +11,10 @@ dashboard **change** something, though, and those can be put behind a password, 
 | **Add a phone** (*System › Away from home*): makes the pairing QR code | Anyone on your network | Only who knows the password |
 | **Remove** a paired phone | Anyone on your network | Only who knows the password |
 | Adding and removing history files (*History › Add your history*) | Off | Only who knows the password |
+| Saving electricity prices (*History › Prices…*) | Off | Only who knows the password |
 
 Without a password nothing changes: *Add a phone* works with one click, as it always has. The
-password is asked for each time you add or remove something, and never stored in the browser.
+password is asked for each time you add, remove or save something, and never stored in the browser.
 A phone that is already paired keeps working: the password is only needed to add or remove
 one. The phone app itself never asks for it.
 

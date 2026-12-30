@@ -108,10 +108,39 @@ data class Summary(
     val sources: Sources = Sources(),
     /** Faces of the roof, when there is more than one (pvsapp 0.4.9). */
     val groups: PanelGroups? = null,
+    /** What the solar is worth and the price behind it; null from an older pvsapp. */
+    val money: Money? = null,
 )
 
+/** This month's bill so far, estimated from the price list; [carry]: credit left for later months. */
+data class Bill(val charges: Double, val credit: Double, val bill: Double, val carry: Double)
+
+/**
+ * The electricity price set in pvsapp and what the solar is worth with it, in dollars (pvsapp's
+ * "money", src/pvsapp_money.inc). [setting] as in pvsapp.ini: "off", "average", "0.17" or "list";
+ * [hasList]: pvsapp has a price list, so "list" can be chosen; [error]: what is wrong with the
+ * setting in pvsapp.ini. The amounts are null while the price is off.
+ */
+data class Money(
+    val setting: String = "off",
+    val hasList: Boolean = false,
+    val error: String = "",
+    val rate: Double? = null,
+    val today: Double? = null,
+    val thisMonth: Double? = null,
+    val thisYear: Double? = null,
+    val total: Double? = null,
+    val bill: Bill? = null,
+) {
+    val on: Boolean get() = setting != "off"
+}
+
 /** One bar of the history: a day ("2026-12-05"), month ("2026-12") or year ("2026"). */
-data class Period(val key: String, val solarKwh: Double?, val homeKwh: Double?) {
+data class Period(
+    val key: String, val solarKwh: Double?, val homeKwh: Double?,
+    /** what the solar was worth, and a month's estimated bill, in dollars (null: no electricity price) */
+    val worth: Double? = null, val bill: Double? = null,
+) {
     val gridKwh: Double? get() = if (solarKwh != null && homeKwh != null) homeKwh - solarKwh else null
 }
 
@@ -208,6 +237,19 @@ fun parseSummary(text: String): Summary {
                 phoneCanChange = it.optBoolean("phone_can_change", false),
             )
         } ?: Sources(),
+        money = o.optJSONObject("money")?.let {
+            Money(
+                setting = it.optString("setting", "off"),
+                hasList = it.optBoolean("has_list", false),
+                error = it.optString("error"),
+                rate = it.d("rate"),
+                today = it.d("today"),
+                thisMonth = it.d("this_month"),
+                thisYear = it.d("this_year"),
+                total = it.d("total"),
+                bill = it.optJSONObject("bill")?.let { b -> Bill(b.optDouble("charges"), b.optDouble("credit"), b.optDouble("bill"), b.optDouble("carry")) },
+            )
+        },
     ).let { s ->
         // no home line without a consumption meter (an older pvsapp sends the PVS's, which is wrong then)
         if (s.sources.showHome) s
@@ -243,7 +285,15 @@ fun parseHistory(text: String): History {
         val home = ms.mapNotNull { it.homeKwh }
         Period(y, if (solar.isEmpty()) null else solar.sum(), if (home.isEmpty()) null else home.sum())
     }
-    return History(days.sortedBy { it.key }, months.values.toList(), years.sortedBy { it.key })
+    // months: [month, rate, earned, charges, credit, bill, carry]; a day is priced with its month's rate
+    val money = o.optJSONObject("money")
+    val byMonth = money?.optJSONArray("months")?.let { a -> List(a.length()) { a.getJSONArray(it) }.associateBy { it.getString(0) } }.orEmpty()
+    val byYear = money?.optJSONArray("years")?.let { a -> List(a.length()) { a.getJSONArray(it) }.associate { it.getString(0) to it.d(1) } }.orEmpty()
+    return History(
+        days.sortedBy { it.key }.map { d -> byMonth[d.key.take(7)]?.d(1)?.let { rate -> d.copy(worth = d.solarKwh?.times(rate)) } ?: d },
+        months.values.map { m -> byMonth[m.key]?.let { m.copy(worth = it.d(2), bill = it.d(5)) } ?: m },
+        years.sortedBy { it.key }.map { it.copy(worth = byYear[it.key]) },
+    )
 }
 
 /** One panel's power through a day: 10-minute averages, [t] = start of the bucket (unix seconds). */

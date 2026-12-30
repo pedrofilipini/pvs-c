@@ -78,7 +78,8 @@ Stopping commits pending rows to the database first.
 | **Panels** | Number of panels; roof layout, one row of panels per line. Rainy and very cloudy days are drawn in panel health too, but its status goes by sunny days only. **Panel temperature over time**: the hottest each microinverter's heatsink got every day, against the middle panel of its face, with the same allowances as panel health (faces, the same time in earlier years), and a status: OK, Warm (5+ °C warmer than usual), Hot (10+ °C, or 85 °C reached); **Temperature by panel**: every microinverter's heatsink temperature over 24 h, 3 or 7 days, like Power by panel. Click a row in either table to colour its line in the chart. |
 | **Dashboard** | Port; *Let phones and other computers on my network open the dashboard* (`http_bind = 0.0.0.0`). |
 | **Away from home** | *Let the Solar phone app reach this computer when I'm away from home* (`remote_access`; ticking it also ticks the Dashboard tab's network option, which pairing needs), and whether Windows Firewall lets phones in, with **Allow through Windows Firewall** (see [Windows Firewall](#windows-firewall)). |
-| **History** | **Import files…** adds CSV files to the History tab right away (one or several at once; the result says what each added, or why a file couldn't be read). A folder imported at every start (`history_dir`), with **Browse…**. **Changes on the dashboard**: the password (`admin_password`) that adding and removing files on the dashboard asks for; empty = that is off. See [Adding history](#adding-history). |
+| **History** | **Import files…** adds CSV files to the History tab right away (one or several at once; the result says what each added, or why a file couldn't be read). A folder imported at every start (`history_dir`), with **Browse…**. **Changes on the dashboard**: the password (`admin_password`) that adding and removing files, and saving electricity prices, on the dashboard asks for; empty = that is off. See [Adding history](#adding-history). |
+| **Electricity** | What your solar is worth in dollars: no money, the U.S. average, one price per kWh, or a price list (`electricity_price`, and the list's file `electricity_prices.txt`; see [Electricity price](#electricity-price-electricity_price)). Mistakes in the list are pointed out before saving. |
 | **Advanced** | Database file, log file, login user, poll and save intervals, compaction age. |
 | *(bottom of every tab)* | **Start with Windows**: start pvsapp in the tray when you sign in (`start_with_windows`; see [Start with Windows](#start-with-windows)). |
 
@@ -187,9 +188,10 @@ take effect at the next start.
 | `poll_interval` | `10` | Seconds between device polls (minimum 2). |
 | `commit_interval` | `10` | Seconds between database commits. |
 | `history_dir` | *(empty)* | Folder of CSV files with history (energy totals, readings or panel reports), imported at every start and shown on the History tab; see [Adding history](#adding-history). Files can also be added without it (dashboard, or Settings on Windows). |
-| `admin_password` | *(empty)* | The dashboard password: asked for to add or remove history files (*History › Add your history*) and to add or remove phones (*System › Away from home*). Empty = adding history there is off, and anyone who can open the dashboard can add a phone. On Windows, set it in Settings › History › *Changes on the dashboard*. See [PASSWORD.md](PASSWORD.md). |
+| `admin_password` | *(empty)* | The dashboard password: asked for to add or remove history files (*History › Add your history*), to save electricity prices (*History › Prices…*) and to add or remove phones (*System › Away from home*). Empty = adding history and saving prices there are off, and anyone who can open the dashboard can add a phone. On Windows, set it in Settings › History › *Changes on the dashboard*. See [PASSWORD.md](PASSWORD.md). |
 | `compact_after_days` | `30` | Live data older than this is compacted to the first and last reading of each minute; see [Database size](#database-size). `0` keeps every reading. |
 | `start_with_windows` | *(empty)* | `1` = start pvsapp in the tray when you sign in to Windows, `0` = don't; empty = not chosen yet (pvsapp asks once). See [Start with Windows](#start-with-windows). Windows version only. |
+| `electricity_price` | `off` | What solar is worth in dollars: `off`, `average`, a price per kWh such as `0.17`, or `list`; see [Electricity price](#electricity-price-electricity_price). |
 | `remote_access` | `0` | `1` = Away from home for the phone app; see [Remote access](#remote-access). |
 | `remote_port` | `51820` | UDP port for WireGuard (Away from home). |
 | `remote_upnp` | `1` | `1` = ask the router to forward `remote_port` (UPnP, else PCP / NAT-PMP) and to let it in over IPv6 (UPnP pinhole); `0` = forward it by hand. |
@@ -269,6 +271,90 @@ The faces are worked out again every 6 hours. The log says when they change (*Pa
 (auto): Earlier panels 6, Later panels 6*), and Panel health lists them with each face's
 "half its energy by" time.
 
+### Electricity price (`electricity_price`)
+
+With a price, the dashboard and the phone app show what your solar is worth in dollars. Off by
+default. Three ways to set it, and nothing is ever looked up online:
+
+| `electricity_price` | Meaning |
+|---|---|
+| `off` | No money anywhere. |
+| `average` | The U.S. average price for homes, each year with its own (EIA, *Electric Power Monthly*, table 5.3; built into pvsapp from 2016 on. Earlier years use 2016, later ones the newest year pvsapp has). |
+| `0.17` | One price per kWh in dollars, for every month. |
+| `list` | Your own price list, in the file `electricity_prices.txt` next to `pvsapp.ini`. |
+
+On the dashboard, **Prices…** (or **Enter my prices…**) on *History › What solar was worth* shows
+the price list as a form; see [below](#prices-on-the-dashboard). On Windows, *Settings ›
+Electricity* has all of these, with the price list in a box. In the phone app, *Settings › Electricity price* on a phone paired for away from home can choose between them
+and set a single price (the list itself is written on the dashboard or the collector). Whichever was changed last
+counts.
+
+**The price list** is for prices that depend on how much you use, with other charges or a solar
+credit. One part per date the prices changed:
+
+```ini
+[2025-01-01]
+price = 0.12              # one price for every kWh
+
+[2026-07-01]
+monthly = 12              # Customer charge
+up to 400 = 0.05          # the first 400 kWh of a month
+up to 1000 = 0.06         # the next 600
+up to 2000 = 0.08
+above 2000 = 0.12         # the rest
+per_kwh = 0.04            # Fuel
+per_kwh = 0.01            # City fee
+per_kwh = 0.02            # Grid
+solar = 0.13              # credit for every kWh your panels make
+```
+
+A complete one to start from, with a real utility's prices:
+[Austin Energy](price-templates/austin-energy.txt) (prices from October 2026).
+
+* Everything is in dollars: 17 cents is `0.17`. `#` starts a comment.
+* `per_kwh` lines are other charges on every kWh, and `monthly` lines are fixed charges; several
+  add up (16 of them per date at most). The comment after one is its name in the list of charges.
+* Each part needs `price`, or `up to` and `above` lines. The rest is optional.
+* `solar = same` (also without a `solar` line) means solar is worth the electricity it replaces;
+  a number is a fixed credit for every kWh produced, whether you use it or send it out.
+* A month uses the prices valid on its first day, so a change in the middle of a month counts
+  from the next one. Months before the first date use the first prices, and get no bill.
+* The file is read when pvsapp starts, not while it runs. A mistake is named in the log and on the dashboard, and
+  no money is shown until it's fixed.
+
+<a name="prices-on-the-dashboard"></a>**Prices on the dashboard.** When money is shown, *History › What solar was worth* has:
+
+* **Each charge.** Click a month in the table of estimated bills to see it line by line: the kWh
+  in every step, the other charges, the monthly charge, and the solar credit.
+* **Prices…**, the price list as a form. Anyone who can open the dashboard can look at it. Saving
+  asks for the [dashboard password](PASSWORD.md) every time; without one set, nothing can be saved
+  there. *My prices changed: add a date* copies the newest prices to a new date, so the older
+  months keep theirs. The new amounts count at once, without a restart, and the price is set to
+  `list`.
+
+It works on your home network; from away from home the dashboard can't be changed. pvsapp keeps a
+list saved there in its database and leaves `electricity_prices.txt` as it is (on Linux and macOS
+the service can't write next to `pvsapp.ini`). If you edit that file later, the file counts again
+from the next start. Comments that aren't the name of a charge are not kept.
+
+**How it is worked out** (`src/pvsapp_prices.inc`), per calendar month, from the stored
+[energy totals](#energy-totals) and [added history](#adding-history):
+
+* *What solar is worth.* With a fixed credit: the credit × every kWh produced. Otherwise: what
+  the home's use would have cost, minus what it cost with solar, so the most expensive kWh are
+  saved first; what's made beyond the home's use counts at the lowest price. When home use isn't
+  measured, every kWh counts at the lowest price. A day counts at its month's average.
+* *The estimated bill*, for months with a price list that has more than a plain `price`, measured
+  from their first day, with home use. With a fixed credit: charges on **all** the home's use plus the monthly
+  charge, minus the credit. With `solar = same`: the credit can't pay the monthly charge. Credit
+  beyond that is kept for later months, never paid out.
+* Example with the prices above: 900 kWh used and 400 kWh produced are $125 in charges and a
+  $52 credit, so a bill of $73.
+
+Not covered yet: prices by the hour (peak times) or by season, and credit only for the energy
+sent to the grid. With such a plan, use one average price. Taxes aren't included, and a
+utility's billing days rarely match the calendar month.
+
 ## Dashboard
 
 | | |
@@ -289,8 +375,8 @@ data on its own, for trying out changes.
 
 | Tab | Contents |
 |---|---|
-| **Overview** | The header chip says how fresh the data is: **Live** (the live stream), **Live · every 5 s** (the PVS refuses the stream; pvsapp reads the live values every 5 s), **Connected · every few min** (no meter measures, so solar is the panels' reports), amber while connecting, and red **No contact since …** only when pvsapp can't read the PVS. Current solar production with a capacity gauge, home use, grid import/export, energy today, panels online and lifetime production; power-flow chart (6 h to 30 days); the last 7 days as rings (outer: solar, inner: home use, a full ring = the week's highest value, with kWh and net to the grid; solar only when home use isn't shown); panel map with a *Roof* / *Grid* toggle, coloured by power now or energy today. |
-| **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records. **Through the day**: solar, home use and the grid as curves for the days you pick (1, 3, 7 or 30 days ending on a date chosen with the date box or ‹ ›), with their totals; days without readings link to the nearest days that have some. **Each panel**: every panel's power on the same days as grey lines, with up to eight panels picked out in colour (three in accessibility mode, remembered by the browser; click a panel chip or its line, point at a line to see which panel it is), each panel's energy on those days, and a table of the picked panels (energy, % of the middle panel, peak). Both parts have a **CSV** button that saves the picked days in full detail (see below). Then an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Adding history](#adding-history). |
+| **Overview** | The header chip says how fresh the data is: **Live** (the live stream), **Live · every 5 s** (the PVS refuses the stream; pvsapp reads the live values every 5 s), **Connected · every few min** (no meter measures, so solar is the panels' reports), amber while connecting, and red **No contact since …** only when pvsapp can't read the PVS. Current solar production with a capacity gauge, home use, grid import/export, energy today, panels online and lifetime production; power-flow chart (6 h to 30 days); the last 7 days as rings (outer: solar, inner: home use, a full ring = the week's highest value, with kWh and net to the grid; solar only when home use isn't shown); with an [electricity price](#electricity-price-electricity_price), what your solar is worth today, this month, this year and all together, and this month's estimated bill; panel map with a *Roof* / *Grid* toggle, coloured by power now or energy today. |
+| **History** | Monthly energy since the system was installed: totals, last month and last year each against the same period a year before, records. **Through the day**: solar, home use and the grid as curves for the days you pick (1, 3, 7 or 30 days ending on a date chosen with the date box or ‹ ›), with their totals; days without readings link to the nearest days that have some. **Each panel**: every panel's power on the same days as grey lines, with up to eight panels picked out in colour (three in accessibility mode, remembered by the browser; click a panel chip or its line, point at a line to see which panel it is), each panel's energy on those days, and a table of the picked panels (energy, % of the middle panel, peak). Both parts have a **CSV** button that saves the picked days in full detail (see below). Then an energy chart per year (shown first), month or day (30 days or 24 months at a time, with ‹ › to page back through all of them), showing solar and home use, or solar or home against the same period a year earlier. Under it, a chart of the % change vs. a year earlier: solar and home side by side, or (in the "vs last year" modes) that one in green (up) or orange (down); the period in progress is left out. Daily comparisons need a year of stored days; until then the chart says when they start and links to months. With an [electricity price](#electricity-price-electricity_price), what solar was worth per month or year, and with a price list a table of estimated bills: click a month to see each charge. **Prices…** there shows the price list as a form, and saves changes with the dashboard password. Then each month compared across years (click a year chip, or the year's line, to colour up to eight years, or three in accessibility mode, remembered by the browser; point at a year or a line to pick it out; the other years stay as grey context), and a table of every month. Solar, home or grid. See [Adding history](#adding-history). |
 | **Panels** | Energy today and temperature per panel, side by side in the same panel order (most energy first), so each row is one panel; panel health over time (each panel's daily energy as a % of the median panel, or of its own face's median panel on a roof with more than one face, see [Roof faces](#roof-faces-panel_groups), sunny days only, gaps marked) with a table per panel: last 7 days' share, change since the start, lifetime kWh and lifetime vs median, and a status: OK, Watch (fell 5+ points or under 92%), Low (under 85%) or Silent; one small chart per panel on a shared scale, which makes a weak or failing panel stand out. |
 | **System** | PVS gateway (firmware, uptime, CPU, RAM, flash), collector status, the **Phone app** card (a QR code that opens the phone app with this collector's address, see [Phone app](#phone-app)), both meters, and a searchable list of every PVS variable (the Wi-Fi password is hidden). |
 | **FAQ** | Silent-panel analysis and answers to common questions. |
@@ -493,7 +579,7 @@ All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state
 | `/api/history/live?hours=24[&end=<unix>]` | `[t, pv_kw, net_kw, load_kw]` averaged into about 720 buckets, plus `latest`, `earliest`, `prev_latest`. With `&per_minute=1`: one row a minute, `[t, pv_kw, net_kw, load_kw, pv_kwh, net_kwh, load_kwh]`: the minute's average power and the meters' lifetime counters at its last reading, at most 31 days per request. |
 | `/api/history/panels?hours=24[&end=…][&serial=…][&full=1]` | Per-panel 5-minute readings `[serial, t, ac_kw, dc_v, dc_a, temp_c, lte_kwh]` (DC and temperature only with `serial`). With `full=1`: every panel with all values, `[…, dc_kw, ac_v, ac_a, freq_hz]` added, placed by measurement time. |
 | `/api/panels/health` | Per-panel energy per local day for the last year: `[day, serial, kWh, lifetime kWh at the day's last report]` (cached 10 minutes). |
-| `/api/energy/monthly` | Monthly kWh: the imported SunStrong history (`history`), and this app's stored months and years (`own`, `own_years`, and every stored day as `own_days`, each with the first and last reading time). Cached 1 minute. |
+| `/api/energy/monthly` | Monthly kWh: the imported SunStrong history (`history`), and this app's stored months and years (`own`, `own_years`, and every stored day as `own_days`, each with the first and last reading time). `money` (`src/pvsapp_money.inc`): `mode` (`off`, `average`, `price`, `list`), `setting` (as in `pvsapp.ini`), `has_list`, `error`, and unless off `rate` (dollars per kWh of solar this month), `total`, `months` (`[month, rate, earned, charges, credit, bill, carry, lines]`, the last five `null` without a bill; `lines`: `[kind, name, kWh, price, amount, tier from, tier to]` for each charge, `kind` being `t` (a step of use; `tier to` 0 = no end), `k` (another charge per kWh) or `m` (per month), and then `s`, the month's solar) and `years` (`[year, earned]`). A day is worth its solar × its month's `rate`. Cached 1 minute. |
 | `/api/energy/daily?days=120` | Daily kWh from `energy_daily` (`meter`: day, solar, home, first and last reading time), and per panel (cached 5 minutes). |
 | `/api/diagnostics` | Panel registry and the energy cross-check figures. |
 | `/api/vars` | Every `/sys` variable, read live (cached 30 seconds). |
@@ -501,13 +587,15 @@ All endpoints return JSON, for example `curl.exe http://localhost:8080/api/state
 | `/api/mobile/summary` | Everything the phone app's main screen needs in one request (~8 KB): see below. |
 | `/api/mobile/day?date=YYYY-MM-DD` | One local day in detail, for the phone app's day screen: see below. |
 | `/api/mobile/pair` | What the dashboard's Phone app card shows: `addresses` (this computer's addresses on the local network), `port`, `name` (as announced on the network), `local_only` (`true` when `http_bind` lets only this computer in), `apk` (`true` when `web/solar.apk` exists: the phone page then offers that copy next to the GitHub download). |
-| `/api/mobile/setting?name=show_everything&value=0\|1&t=&pub=&mac=` | Turns Show everything on or off, for the app's Settings switch (`src/pvsapp_remote.inc`). Only from a phone paired for away from home: `mac` is HMAC-SHA256 of `setting\nshow_everything\n<value>\n<t>` with a key from X25519 of the phone's private key and pvsapp's public key (`remote/tunnel` `PairMac`), so the key never travels. `t` (Unix time) must be within 5 minutes and newer than that phone's last request. Kept in the database (`app_settings`) with what `pvsapp.ini` said then; when `pvsapp.ini` changes later, it counts again. Answers `{"ok":true,"show_everything":…}`, else 403/409 with `error`. `sources.phone_can_change` says whether the collector takes it (remote access running). |
+| `/api/mobile/setting?name=&value=&t=&pub=&mac=` | Changes a setting from the app's Settings (`src/pvsapp_remote.inc`): `show_everything` (`0` or `1`) or `electricity_price` (`off`, `average`, a price such as `0.17`, or `list`). Only from a phone paired for away from home: `mac` is HMAC-SHA256 of `setting\n<name>\n<value>\n<t>` with a key from X25519 of the phone's private key and pvsapp's public key (`remote/tunnel` `PairMac`), so the key never travels. `t` (Unix time) must be within 5 minutes and newer than that phone's last request. Kept in the database (`app_settings`) with what `pvsapp.ini` said then; when `pvsapp.ini` changes later, it counts again. Answers `{"ok":true,"show_everything":…}`, else 403/409 with `error`. `sources.phone_can_change` says whether the collector takes it (remote access running). |
 | `/api/mobile/endpoints[?pub=]` | Remote access: `port` and `endpoints`, the home's public names/addresses for phones (IPv4, then the computer's public IPv6 addresses). With `pub` (the phone's public key) the phone's `last_seen` is set to now: the app sends it, so a phone used only at home isn't flagged as gone. Also answered through the tunnel, so phones learn a new address. `remote` (on or off) and `server_public_key` let the app see whether its pairing is with this collector. |
 | `/api/remote/status` | Remote access state for the dashboard's *Away from home* card: `built`, `enabled`, `running`, `port`, `error`, `endpoints`, `not_public` (CGNAT), `tunnel` (WireGuard peers with last handshake and traffic; `upnp`: the port forward, with `method` UPnP, PCP or NAT-PMP; `ipv6`: this computer's public IPv6 `addresses` and those the router's firewall `opened`), `phones` (`[public_key, tunnel_ip, name, paired_at, last_seen]`), and the `token` the two calls below need. |
 | `/api/remote/invite?token=` | Makes a one-time pairing code (`secret`, valid `valid_s` = 600 s). |
 | `/api/remote/pair?pub=&name=&mac=` | Called by the phone app on the home network: pairs the phone's public key when `mac` = HMAC-SHA256(code, key). Returns `server_public_key`, `tunnel_ip`, `port`, `endpoints`. |
 | `/api/remote/remove?token=&pub=` | Removes a paired phone; it is cut off at once. |
 | `/api/history/imports` | The added history files: `sources` (`[file, kind, count, first, last, imported at]`, one row per file and kind: `months`, `years`, `readings`, `panel_reports`), `folder` (`history_dir`), `password_set`, and the `token` the two calls below need. |
+| `/api/prices` | The price list in use, for the form: `setting`, `password_set`, and `dates`: for each, `from` (`""` = from the beginning), `tiers` (`[up to, price]`, the last with `null`), `per_kwh` and `monthly` (`[name, price]`) and `solar` (`null` = `same`). |
+| `POST /api/prices?token=` | Saves the request body, the text of an `electricity_prices.txt`, as the price list, and sets the price to `list`. Needs the token of `/api/history/imports` and the `X-Pvsapp-Password` header, like an import. A list with a mistake is refused (`error`) and nothing changes. |
 | `POST /api/history/import?token=&name=&mode=` | Imports the request body (a CSV file, at most 16 MB) as the file `name`. Needs the `X-Pvsapp-Password` header (`admin_password`, percent-encoded); 5 wrong passwords in 15 minutes lock changes for 15 minutes. `mode`: `check` (only count, change nothing), `keep` (default: where another file has the same times, keep its rows) or `replace` (use this file's). Returns `kind` (`energy`, `readings`, `panel_reports`), `added`, `months`, `years`, `first`, `last`, and what was left out: `measured` (pvsapp has it), `kept`, `replaced`, `future`, `invalid`, `unknown` (panels this system doesn't have), `skipped_incomplete`; `conflicts` lists the other files with the same times (`source`, `count`). Or `error`. |
 | `POST /api/history/remove?token=&source=` | Needs the password too. Removes everything one file added. Returns `removed` and `readings`, `panel_reports`, `months`, `years`. |
 
@@ -525,6 +613,7 @@ system in one small request. Shared by all three versions (`src/pvsapp_mobile.in
 | `capacity_kw`, `lifetime_solar_kwh` | Panels × panel watts (from the model name, e.g. `SPR-X22-360-…` = 360 W), and the production meter's lifetime counter (every panel's counter added up when solar comes from the panels, or when the meter is newer than the panels: see `solar.lifetime_source`). |
 | `sources`, `solar` | What the PVS measures (`src/pvsapp_sources.inc`): `production_meter`, `consumption_meter`, `panels` (`true` when it measures / has them; a meter without current clamps reads 0 forever), `solar`: `meter` or `panels`, `show_everything` (from `pvsapp.ini`, or the app's Settings switch), `phone_can_change` (a paired phone may switch it: `/api/mobile/setting`), `known` (`false` before the first poll). With `solar` = `panels`, `live.solar_kw`, `curve` and the solar energy come from adding up the panels' reports, and `status.state` is `ok` while polls arrive even without the live stream. Without a consumption meter `home_kw`, `grid_kw`, the curve's `home_kw` and every `home_kwh` / `grid_kwh` are `null`. `solar` repeats the solar figures: `source`, `kw`, `lifetime_kwh`, `lifetime_source`, `at`. `lifetime_source` is `panels` when `lifetime_kwh` is every panel's counter added up: without a production meter, or when the panels' total is more than 10 % ahead of the meter's (a meter fitted or replaced after the panels counts only from then on). `/api/state` carries the same two objects. |
 | `today`, `yesterday`, `this_month`, `this_year` | `solar_kwh`, `home_kwh`, `grid_kwh` from the energy totals (see [Energy totals](#energy-totals)); `null` if there's no data. |
+| `money` | The [electricity price](#electricity-price-electricity_price) and what solar is worth, in dollars: `mode`, `setting`, `has_list`, `error` as in `/api/energy/monthly`; unless off also `rate`, `today`, `yesterday`, `this_month`, `this_year`, `total`, and `bill`: this month's `charges`, `credit`, `bill` and `carry` so far, or `null`. |
 | `curve` | 10-minute averages `[t, solar_kw, home_kw]` from local midnight: `today` and `yesterday`, with `today_start` and `yesterday_start`. |
 | `last_24h` | `solar_kwh`, `home_kwh`, `grid_kwh` (net: positive = bought more than sent out) over the last 24 hours, from the meters' lifetime counters, and `from`, when the data starts (later than 24 hours ago if there's less data); `null` without data. Unlike `today`, it doesn't drop to zero at midnight. |
 | `daylight` | `true` while panels are reporting (some panel reported in the last hour) or solar produces at least 0.02 kW: the same rule as the silent panels. The phone's widgets show the night view when it's `false`. |
@@ -609,8 +698,9 @@ says this copy was built without remote access. To turn it on:
    `remote_peers.last_seen`.
 
 Only that UDP port is reachable from outside, and only paired phones get an answer. Through the
-tunnel the dashboard is read-only and pairing is refused. The one change a paired phone can make,
-at home or through the tunnel, is Show everything (`/api/mobile/setting`, signed with its key).
+tunnel the dashboard is read-only and pairing is refused. The only changes a paired phone can make,
+at home or through the tunnel, are Show everything and the electricity price
+(`/api/mobile/setting`, signed with its key).
 
 The key (`pvsapp-remote.key`, next to the database) and the paired phones (`remote_peers` in
 the database) survive updates and reinstalls, so phones stay paired. **Several collectors:**

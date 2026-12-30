@@ -146,15 +146,15 @@ class RemoteTunnel private constructor(private val t: org.pvsc.solar.tunnel.remo
  * even when it only ever connects at home (the dashboard points out phones not seen for a month).
  */
 /**
- * /api/mobile/setting to turn Show everything on or off on the collector, signed with the key
- * this phone and pvsapp share since pairing (pvsapp checks it; the key never travels).
+ * /api/mobile/setting to change a setting on the collector ("show_everything": "1" or "0";
+ * "electricity_price": "off", "average", "0.17" or "list"), signed with the key this phone and
+ * pvsapp share since pairing (pvsapp checks it; the key never travels).
  */
-fun showEverythingPath(r: RemoteConfig, on: Boolean, nowS: Long = System.currentTimeMillis() / 1000): String {
+fun settingPath(r: RemoteConfig, name: String, value: String, nowS: Long = System.currentTimeMillis() / 1000): String {
     val pub = org.pvsc.solar.tunnel.remote.Remote.publicKey(r.privateKey)
-    val v = if (on) "1" else "0"
-    val mac = org.pvsc.solar.tunnel.remote.Remote.pairMac(r.privateKey, r.serverPublicKey, "setting\nshow_everything\n$v\n$nowS")
+    val mac = org.pvsc.solar.tunnel.remote.Remote.pairMac(r.privateKey, r.serverPublicKey, "setting\n$name\n$value\n$nowS")
     fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
-    return "/api/mobile/setting?name=show_everything&value=$v&t=$nowS&pub=${enc(pub)}&mac=${enc(mac)}"
+    return "/api/mobile/setting?name=$name&value=${enc(value)}&t=$nowS&pub=${enc(pub)}&mac=${enc(mac)}"
 }
 
 fun endpointsPath(r: RemoteConfig): String {

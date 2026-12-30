@@ -85,6 +85,11 @@ leaves out what it can't know: home use and the grid, or the panel pages. `show_
 shows every part anyway, or the Solar app's **Settings › Show everything** on a phone paired for
 away from home. See [the Linux version](../linux/README.md#when-your-pvs-doesnt-measure-everything).
 
+**What your solar is worth** in dollars: set `electricity_price` to `average` (U.S.), a price per
+kWh such as `0.17`, or `list` for a [price list](../docs/APP.md#electricity-price-electricity_price)
+in `/data/electricity_prices.txt`. Once money is shown, the dashboard's *History › Prices…* can
+also write the list, with the dashboard password.
+
 ## Updating
 
 ```bash

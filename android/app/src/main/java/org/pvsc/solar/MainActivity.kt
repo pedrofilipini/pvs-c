@@ -185,6 +185,10 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 onShowEverything = { vm.setShowEverything(it) },
                 changingShowEverything = vm.changingShowEverything,
                 showEverythingError = vm.showEverythingError,
+                money = vm.summary?.money,
+                onPrice = { vm.setElectricityPrice(it) },
+                changingPrice = vm.changingPrice,
+                priceError = vm.priceError,
             )
         }
         return

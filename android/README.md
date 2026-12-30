@@ -37,6 +37,8 @@ follow [several places](#several-places), such as your home and a relative's.
 * **Panels:** how many are reporting, one dot per panel. Tap for the Panels tab.
 * **Solar produced this month, this year and since install**, each with its unit (kWh, or MWh
   from 10,000 kWh up).
+* **What your solar is worth** in dollars, once an [electricity price](#what-your-solar-is-worth)
+  is set.
 
 **History:** days, months or every year as bars (solar) with a blue mark for home use. It opens
 on the latest 30 days or 24 months. Tap the dates to pick the **first** and the **last** day (up
@@ -108,6 +110,23 @@ whichever was changed last counts.
   Settings.
 * When your PVS measures everything, the switch is there but changes nothing you see (the app
   says so).
+
+## What your solar is worth
+
+With an electricity price, **Now** gets a card with what your solar is worth today, this month
+and this year, and **History** shows it for the day, month or year you pick. With a price list on
+the collector, both also show the month's estimated bill.
+
+<img src="docs/screenshots/price.png" width="260" alt="The money card and the electricity price in Settings">
+
+*Settings › Electricity price*: no money (the default), the U.S. average, your own price per kWh,
+or the price list, when the collector has one. The list itself is written on the dashboard
+(*History › Prices…*, with its password) or the collector (Windows: *Settings › Electricity*;
+otherwise a file), because it has more to it. Each charge of a bill is on the dashboard too: see
+[docs/APP.md](../docs/APP.md#electricity-price-electricity_price). Like Show everything, the price is
+kept **on the collector**, so the dashboard and other phones follow, and only a phone paired for
+[away from home](#away-from-home) can change it. A collector whose pvsapp doesn't have it yet
+shows no money, and Settings says so.
 
 ## Home-screen widgets
 
@@ -247,7 +266,7 @@ search:
 **What to do: pair the phone with the QR code.** On the dashboard, open *System › Away from
 home*, click **Add a phone**, scan the code with the phone's camera and tap **Set up in the Solar
 app**, then confirm in the app. It connects at once, and the phone is paired as well, so the app
-also works away from home and can use the Show everything switch. (Away from home must be on
+also works away from home and can use the Show everything switch and set the electricity price. (Away from home must be on
 in pvsapp, see [Away from home](#away-from-home). Without it, the QR code at the top of the
 System tab connects the phone without pairing it; typing the address works too.)
 
@@ -257,7 +276,8 @@ run on the computer with pvsapp, checks that pvsapp answers the search.
 
 Pairing isn't what makes the connection work (at home the app connects to an unpaired pvsapp
 as well): the address in the code is. Pairing adds away from home and the
-[Show everything](#when-your-pvs-doesnt-measure-everything) switch.
+[Show everything](#when-your-pvs-doesnt-measure-everything) switch and the
+[electricity price](#what-your-solar-is-worth).
 
 The app needs **pvsapp with `/api/mobile/summary`** (December 2026 or later). With an older pvsapp
 it says so. Telling places apart (see [Several places](#several-places)) needs pvsapp from 7 December 2026 or later (release 0.3.0 as
@@ -284,8 +304,9 @@ home is still in use from pvsapp 0.4.0 on.
 
 The phone makes its own key, which never leaves it (the app is excluded from backups). The
 tunnel runs only while the app is on screen, and for a few seconds during a
-[widget](#home-screen-widgets) update; it reaches the dashboard read-only (the one change a
-paired phone can make is [Show everything](#when-your-pvs-doesnt-measure-everything)). Settings shows
+[widget](#home-screen-widgets) update; it reaches the dashboard read-only (the only changes a
+paired phone can make are [Show everything](#when-your-pvs-doesnt-measure-everything) and the
+[electricity price](#what-your-solar-is-worth)). Settings shows
 whether it is set up and can stop it; remove the phone on the dashboard too.
 
 **Each place pairs on its own** (see [Several places](#several-places)). If Away from home is

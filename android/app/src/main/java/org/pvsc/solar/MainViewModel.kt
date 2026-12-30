@@ -32,7 +32,7 @@ import org.pvsc.solar.data.PairingProblem
 import org.pvsc.solar.data.pairingProblem
 import org.pvsc.solar.data.parseEndpointsInfo
 import org.pvsc.solar.data.endpointsPath
-import org.pvsc.solar.data.showEverythingPath
+import org.pvsc.solar.data.settingPath
 import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
 import org.pvsc.solar.data.Profile
@@ -370,6 +370,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showEverythingError by mutableStateOf<String?>(null)
         private set
 
+    /** The same for the electricity price */
+    var changingPrice by mutableStateOf(false)
+        private set
+    var priceError by mutableStateOf<String?>(null)
+        private set
+
+    /** Changes a setting on the collector; returns what went wrong, null if it worked. */
+    private suspend fun changeSetting(r: RemoteConfig, name: String, value: String): String? = try {
+        val path = withContext(Dispatchers.Default) { settingPath(r, name, value) }
+        fetch(path)
+        refresh()
+        null
+    } catch (e: ServerError) {
+        e.message
+    } catch (e: TooOldException) {
+        "The collector's pvsapp is too old for this setting. Update pvsapp on the collector."
+    } catch (e: Exception) {
+        "Can't reach your collector. Try again in a moment."
+    }
+
     /** Turns Show everything on or off on the collector: for the dashboard and every phone. */
     fun setShowEverything(on: Boolean) {
         val r = remote ?: return
@@ -377,20 +397,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         changingShowEverything = true
         showEverythingError = null
         viewModelScope.launch {
-            try {
-                val path = withContext(Dispatchers.Default) { showEverythingPath(r, on) }
-                fetch(path)
-                refresh()
-                Widgets.redrawAll(getApplication())
-            } catch (e: ServerError) {
-                showEverythingError = e.message
-            } catch (e: TooOldException) {
-                showEverythingError = "The collector's pvsapp is too old for this switch. Update pvsapp on the collector."
-            } catch (e: Exception) {
-                showEverythingError = "Can't reach your collector. Try again in a moment."
-            } finally {
-                changingShowEverything = false
-            }
+            showEverythingError = changeSetting(r, "show_everything", if (on) "1" else "0")
+            if (showEverythingError == null) Widgets.redrawAll(getApplication())
+            changingShowEverything = false
+        }
+    }
+
+    /** Sets the electricity price on the collector ("off", "average", "0.17" or "list"), likewise. */
+    fun setElectricityPrice(value: String) {
+        val r = remote ?: return
+        if (changingPrice) return
+        changingPrice = true
+        priceError = null
+        viewModelScope.launch {
+            priceError = changeSetting(r, "electricity_price", value)
+            changingPrice = false
+            if (priceError == null) loadHistory()
         }
     }
 
