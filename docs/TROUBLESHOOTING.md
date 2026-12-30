@@ -14,6 +14,7 @@ diagnosis at the end.
 | *Not all panels reporting* | At night every panel is silent. In daylight, the silent ones are listed on the dashboard (*Panels*) and in the Windows window. |
 | *Cannot reach PVS ... Retrying* in the log | Wrong address, the PVS is off, or it's on another network. After 3 minutes pvsapp [looks for the same PVS](APP.md#when-the-pvss-address-changes) on the network by itself. |
 | The phone says *Can't reach* | At home: the phone must be on the same Wi-Fi as the computer running pvsapp. Away: see *System › Away from home* on the dashboard. |
+| The phone app says *Can't read your PVS* | You chose to read the PVS directly ([Without pvsapp](../android/README.md#without-pvsapp)): that works only on the home Wi-Fi. At home, the router may have given the PVS a new address: *Settings › Find my PVS*. To go back to pvsapp: *Settings › Use pvsapp again*. |
 | The phone app doesn't find or connect to pvsapp | Pair the phone with the QR code: dashboard › *System › Away from home › **Add a phone***, scan it with the phone's camera, tap **Set up in the Solar app**. The code carries pvsapp's address, so the app connects at once (and also works away from home). Usually the router blocks only the app's search (mesh Wi-Fi, guest networks, *client isolation*); once connected, the app keeps the address. See [the phone app's README](../android/README.md#the-app-doesnt-find-pvsapp-but-the-qr-code-works). |
 
 ## pvsapp's log

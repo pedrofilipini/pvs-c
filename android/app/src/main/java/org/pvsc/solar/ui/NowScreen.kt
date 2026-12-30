@@ -53,6 +53,11 @@ fun NowScreen(s: Summary, contentPadding: PaddingValues, onPanels: () -> Unit) {
         item { HeroCard(s) }
         // what this PVS can't measure is left out (Sources): home and grid, the panels
         if (s.sources.showHome) item { FlowRow(s) }
+        if (s.onlyLive) {                          // read from the PVS itself: it knows nothing else
+            if (s.panels.isNotEmpty()) item { PanelsCard(s, onPanels) }
+            item { OnlyLiveCard(s) }
+            return@LazyColumn
+        }
         item { TodayCard(s) }
         if (s.sources.showPanels) item { PanelsCard(s, onPanels) }
         item { TotalsCard(s) }
@@ -106,6 +111,14 @@ private fun HeroCard(s: Summary) {
             Spacer(Modifier.height(12.dp))
             Text(headline(s.live, s.sources), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
+    }
+}
+
+/** All that the PVS itself adds to the values right now: solar's counter. */
+@Composable
+private fun OnlyLiveCard(s: Summary) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) { TotalColumn("Solar produced since install", s.lifetimeSolarKwh, Modifier.weight(1f)) }
     }
 }
 
@@ -216,6 +229,7 @@ fun Legend(text: String, color: Color, dashed: Boolean = false) {
 private fun PanelsCard(s: Summary, onPanels: () -> Unit) {
     val all = s.panelsExpected
     val ok = s.panelsReporting
+    val quiet = s.onlyLive && ok == 0        // night: without pvsapp nothing says whether it is
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onPanels),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -224,9 +238,10 @@ private fun PanelsCard(s: Summary, onPanels: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Panels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    if (ok >= all) "All $all reporting" else "$ok of $all reporting",
+                    // the PVS itself doesn't list a dead panel: never "all"
+                    if (ok >= all) (if (s.onlyLive) "$all reporting" else "All $all reporting") else if (quiet) "Not producing" else "$ok of $all reporting",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                    color = if (ok >= all) MaterialTheme.colorScheme.onSurface else Pal.warning,
+                    color = if (ok >= all || quiet) MaterialTheme.colorScheme.onSurface else Pal.warning,
                 )
             }
             // one dot per panel: amber = reporting, outlined red = silent
@@ -234,7 +249,7 @@ private fun PanelsCard(s: Summary, onPanels: () -> Unit) {
                 repeat(all.coerceAtMost(40)) { i ->
                     Box(
                         Modifier.size(8.dp).clip(CircleShape)
-                            .background(if (i < ok) Pal.solar else Pal.critical.copy(alpha = 0.7f)),
+                            .background(if (i < ok) Pal.solar else if (quiet) MaterialTheme.colorScheme.outlineVariant else Pal.critical.copy(alpha = 0.7f)),
                     )
                 }
             }

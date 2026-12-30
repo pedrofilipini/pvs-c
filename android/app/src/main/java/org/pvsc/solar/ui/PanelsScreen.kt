@@ -44,6 +44,7 @@ import org.pvsc.solar.data.middle
 
 @Composable
 fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
+    if (s.onlyLive) return LivePanelsScreen(s, contentPadding)
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val map = roofRows(s.layout, s.panels.map { RoofPanel(it.serial, it.todayKwh, it.reporting) })
     val placed = map.flatten().mapNotNull { it?.panel?.serial }.toSet()
@@ -153,6 +154,77 @@ fun PanelsScreen(s: Summary, contentPadding: PaddingValues) {
                     Fact("Power at last report", p.kw?.let { "${num(it * 1000, 0)} W" } ?: "–")
                     Fact("Energy today", kwh(p.todayKwh))
                     Fact("Last report", p.lastReport?.let { ago(s.now - it) } ?: "none since the PVS started")
+                    Fact("Serial number", p.serial)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * The panels as the PVS itself tells them, without pvsapp: each one's power at its last report.
+ * The PVS knows no energy per day, no roof, and leaves out a panel that stopped working.
+ */
+@Composable
+private fun LivePanelsScreen(s: Summary, contentPadding: PaddingValues) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val (on, off) = s.panels.partition { it.reporting }
+    val sorted = on.sortedByDescending { it.kw ?: 0.0 }
+    val max = (sorted.firstOrNull()?.kw ?: 0.0).coerceAtLeast(0.001)
+    val mid = middle(on.mapNotNull { it.kw })
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 4.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("Reporting", if (off.isEmpty()) "${on.size}" else "${on.size} of ${s.panels.size}", if (on.isEmpty()) MaterialTheme.colorScheme.outline else Pal.good, Modifier.weight(1f))
+                StatTile("Panels added up", kw(on.sumOf { it.kw ?: 0.0 }) + " kW", Pal.solar, Modifier.weight(1f))
+            }
+        }
+        item { Text(if (on.isEmpty()) "No panel has reported in the last 30 minutes. That is normal at night." else "Power at the last report, highest first", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
+        items(sorted.size + off.size) { i ->
+            val p = if (i < sorted.size) sorted[i] else off[i - sorted.size]
+            val w = p.kw?.takeIf { p.reporting }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { selected = p.serial }.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(shortSerial(p.serial), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(70.dp))
+                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Box(Modifier.fillMaxWidth(((w ?: 0.0) / max).toFloat().coerceIn(0f, 1f)).height(8.dp).background(Pal.solar))
+                }
+                Text(w?.let { num(it * 1000, 0) + " W" } ?: "–", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = Modifier.width(80.dp))
+                Text(
+                    if (w != null && mid != null && mid > 0.02) pct(w / mid) else "",
+                    style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(44.dp), color = muted,
+                )
+            }
+        }
+        item {
+            Text(
+                "Each panel reports every 5 to 10 minutes. The % compares it with the middle panel at that moment, so a passing " +
+                    "shadow shows too. A panel that stopped working may be missing here: the PVS leaves it out of its list. " +
+                    "Energy per day, the roof map and alerts need pvsapp.",
+                style = MaterialTheme.typography.bodySmall, color = muted,
+            )
+        }
+    }
+    s.panels.firstOrNull { it.serial == selected }?.let { p ->
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } },
+            title = { Text("Panel ${shortSerial(p.serial)}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Fact("Power at last report", p.kw?.let { "${num(it * 1000, 0)} W" } ?: "–")
+                    Fact("Last report", p.lastReport?.let { ago(s.now - it) } ?: "–")
+                    Fact("Energy since install", kwh(p.lifetimeKwh))
                     Fact("Serial number", p.serial)
                 }
             },

@@ -75,6 +75,18 @@ class ScreenshotTest {
         SetupScreen(null, PaddingValues(), connect = { null }, onDone = null, appVersion = "0.2.0",
             discover = { flowOf(Found("pvsapp on raspberrypi", "http://192.168.1.20:8080")) })
     }
+    /** Without pvsapp: the live values from the PVS itself, and History's message */
+    @org.robolectric.annotation.Config(qualifiers = "w400dp-h560dp-xxhdpi")
+    @Test fun pvsNow() = shot("pvs-now") {
+        NowScreen(summary.copy(onlyLive = true, alerts = emptyList(), capacityKw = null, panelsExpected = summary.panelsReporting), PaddingValues(), onPanels = {})
+    }
+    @org.robolectric.annotation.Config(qualifiers = "w400dp-h800dp-xxhdpi")
+    @Test fun pvsPanels() = shot("pvs-panels") {
+        val listed = summary.panels.filter { it.reporting }          // the PVS leaves out a silent one
+        PanelsScreen(summary.copy(onlyLive = true, panels = listed, panelsExpected = listed.size, panelsReporting = listed.size), PaddingValues())
+    }
+    @org.robolectric.annotation.Config(qualifiers = "w400dp-h500dp-xxhdpi")
+    @Test fun pvsHistory() = shot("pvs-history") { org.pvsc.solar.ui.NoHistoryScreen(PaddingValues(), pvsappHere = false) }
     /** Settings once this phone is paired for use away from home */
     @Test fun settingsRemote() = shot("settings-remote") {
         SetupScreen("http://192.168.1.20:8080", PaddingValues(), connect = { null }, onDone = {}, appVersion = "0.3.0",

@@ -39,7 +39,7 @@ Linux version also comes as a **Docker image**, for a Linux server that already 
 | **libpvs** | C library: a port of SunStrong's [pypvs](https://github.com/SunStrong-Management/pypvs) 0.2.9 with the same API and behaviour, plus access to the PVS's full device list. | [docs/LIBRARY.md](docs/LIBRARY.md) |
 | **Protocol notes** | The PVS local API request by request, with `curl` examples. | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | **Porting notes** | How each Windows-specific part was replaced on Linux and macOS. | [docs/PORTING.md](docs/PORTING.md) |
-| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts (and notifications for them), today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. | [android/README.md](android/README.md) |
+| **Android app** | "Solar": the data on a phone, with screens of its own: what's happening now, alerts (and notifications for them), today vs yesterday, history, roof map, and two home-screen widgets. At home, and away from home with remote access. Without pvsapp it shows the live values, each panel included, straight from the PVS. | [android/README.md](android/README.md) |
 | **Away from home** (remote access) | The Solar phone app reaches pvsapp from anywhere through WireGuard built into pvsapp and the app: self-hosted, free, no separate VPN app or account. Turned on in Settings (Windows) or `pvsapp.ini` (Linux, macOS). | [docs/APP.md](docs/APP.md#remote-access) (setup), [docs/REMOTE.md](docs/REMOTE.md) (design) |
 
 ## Features
@@ -95,7 +95,9 @@ demo data, not a real system.
   **Away from home** turned on it also works over mobile data, through WireGuard built into
   pvsapp: no VPN app, account or cloud service. The router forward is set up by itself (UPnP,
   PCP or NAT-PMP), and over IPv6 none is needed. The app can also notify about problems (the
-  PVS offline, panels silent), checked every 15 minutes, without a push service.
+  PVS offline, panels silent), checked every 15 minutes, without a push service. On the home
+  Wi-Fi it can also show the live values without pvsapp, straight from the PVS
+  ([how](android/README.md#without-pvsapp)).
 * **Follows the PVS.** If the router gives the PVS a new address, pvsapp finds the same PVS
   (checked by serial number) on the local network after a few minutes and carries on.
 

@@ -53,7 +53,9 @@ import org.pvsc.solar.MainActivity
 import org.pvsc.solar.R
 import org.pvsc.solar.data.CurvePoint
 import org.pvsc.solar.data.Summary
+import org.pvsc.solar.data.loadForWidget
 import org.pvsc.solar.data.parseSummary
+import org.pvsc.solar.data.pvsOnly
 import org.pvsc.solar.ui.Pal
 import org.pvsc.solar.ui.ThemeMode
 import org.pvsc.solar.ui.homeMeasured
@@ -83,15 +85,20 @@ internal class WidgetData(
     val error: String?,
     val refreshing: Boolean,
     val theme: ThemeMode,
+    /** the place reads its PVS without pvsapp */
+    val pvsOnly: Boolean = false,
 ) {
     companion object {
         fun load(ctx: Context): WidgetData {
             val p = ctx.getSharedPreferences(Widgets.PREFS, Context.MODE_PRIVATE)
             val since = p.getLong("widget_refreshing_at", 0L)
+            val direct = pvsOnly(p) != null          // the PVS without pvsapp: solar and home use, no more
+            val pvs = if (direct) loadForWidget(p) else null
             return WidgetData(
-                connected = p.getString("address", null) != null,
-                summary = p.getString("summary_json", null)?.let { runCatching { parseSummary(it) }.getOrNull() },
-                at = p.getLong("summary_at", 0L),
+                connected = direct || p.getString("address", null) != null,
+                pvsOnly = direct,
+                summary = if (direct) pvs?.first else p.getString("summary_json", null)?.let { runCatching { parseSummary(it) }.getOrNull() },
+                at = if (direct) pvs?.second ?: 0L else p.getLong("summary_at", 0L),
                 error = p.getString("widget_error", null),
                 refreshing = p.getBoolean("widget_refreshing", false) && System.currentTimeMillis() - since < UPDATING_MAX_MS,
                 theme = runCatching { ThemeMode.valueOf(p.getString("theme", "System")!!) }.getOrDefault(ThemeMode.System),
@@ -212,6 +219,7 @@ internal fun SmallContent(d: WidgetData) {
     if (!d.connected) return NotConnected(col)
     val s = d.summary
     val tall = LocalSize.current.height >= SMALL_TALL.height
+    if (d.pvsOnly) return PvsSmall(d, col, tall)
     if (isNight(s)) return SmallNight(d, col, tall)
     val today = s?.today?.solarKwh?.let { "${kwh(it)} today" } ?: ""
     Column(
@@ -229,6 +237,48 @@ internal fun SmallContent(d: WidgetData) {
                 modifier = GlanceModifier.defaultWeight(),
             )
             RefreshButton(col, touch = 26)
+        }
+    }
+}
+
+/** The small widget without pvsapp: solar and home use right now. */
+@Composable
+private fun PvsSmall(d: WidgetData, col: Colors, tall: Boolean) {
+    val ctx = LocalContext.current
+    val home = d.summary?.takeIf { it.sources.showHome }?.let { "Home ${kw(it.live?.homeKw)} kW" } ?: ""
+    Column(
+        GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 2.dp).clickable(openApp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PowerNow(d.summary, col, big = 24, unit = 13)
+        if (tall) Text(home, style = TextStyle(color = col.home, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (tall) statusText(ctx, d) else listOf(home, statusText(ctx, d)).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = TextStyle(color = statusColor(d, col), fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight(),
+            )
+            RefreshButton(col, touch = 26)
+        }
+    }
+}
+
+/** The larger widget without pvsapp: the same two numbers; the PVS knows no curve and no "today". */
+@Composable
+private fun PvsLarge(d: WidgetData, col: Colors) {
+    val ctx = LocalContext.current
+    Column(GlanceModifier.fillMaxSize().background(col.bg).padding(start = 14.dp, top = 10.dp, bottom = 2.dp).clickable(openApp)) {
+        Column(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            PowerNow(d.summary, col, big = 32, unit = 15)
+            Text("Solar now", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            if (d.summary?.sources?.showHome == true) {
+                Spacer(GlanceModifier.height(6.dp))
+                HomeNow(d.summary, col, big = 32, unit = " kW", unitSize = 15, dot = false)
+                Text("Home is using", style = TextStyle(color = col.muted, fontSize = 11.sp), maxLines = 1)
+            }
+        }
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(statusText(ctx, d), style = TextStyle(color = statusColor(d, col), fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            RefreshButton(col)
         }
     }
 }
@@ -251,6 +301,7 @@ internal fun CurveContent(d: WidgetData) {
     val size = LocalSize.current
     val col = Colors(d.theme)
     if (!d.connected) return NotConnected(col)
+    if (d.pvsOnly) return PvsLarge(d, col)
     val s = d.summary
     val l = s?.live
     if (isNight(s)) return CurveNight(d, col)

@@ -98,6 +98,19 @@ class WidgetPreviewTest {
         save(v, "build/widget-curve-narrow.png")
     }
 
+    /** A place that reads its PVS without pvsapp: solar and home use now, docs/screenshots/widget-*-pvs*.png */
+    private fun pvs(theme: ThemeMode) {
+        val s = data(theme).summary!!.copy(onlyLive = true, alerts = emptyList())
+        val d = WidgetData(connected = true, summary = s, at = s.now * 1000, error = null, refreshing = false, theme = theme, pvsOnly = true)
+        val doc = if (theme == ThemeMode.Dark) "-night" else ""
+        save(render(small) { SmallContent(d) }, "../docs/screenshots/widget-small-pvs$doc.png")
+        save(render(curve) { CurveContent(d) }, "../docs/screenshots/widget-curve-pvs$doc.png")
+        save(render(DpSize(190.dp, 178.dp)) { CurveContent(d) }, "build/widget-curve-pvs-narrow$doc.png")
+    }
+
+    @Test fun pvsDay() = pvs(ThemeMode.Light)
+    @Test fun pvsNight() = pvs(ThemeMode.Dark)
+
     @Test fun noSunDay() = noSun(ThemeMode.Light)
     @Test fun noSunNight() = noSun(ThemeMode.Dark)
 }

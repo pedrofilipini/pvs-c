@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import org.pvsc.solar.data.Found
 import org.pvsc.solar.data.PairingProblem
 import org.pvsc.solar.data.Money
+import org.pvsc.solar.data.PvsConfig
 import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.normalizeAddress
 import kotlinx.coroutines.flow.Flow
@@ -103,6 +104,11 @@ fun SetupScreen(
     onPrice: (String) -> Unit = {},
     changingPrice: Boolean = false,
     priceError: String? = null,
+    /** reading the PVS itself, without pvsapp */
+    pvs: PvsInfo = PvsInfo(),
+    findPvs: suspend () -> List<PvsConfig> = { emptyList() },
+    connectPvs: suspend (host: String, chosen: Boolean) -> String? = { _, _ -> null },
+    onUsePvsapp: () -> Unit = {},
 ) {
     var text by rememberSaveable { mutableStateOf(current?.removePrefix("http://") ?: "") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,6 +153,7 @@ fun SetupScreen(
         Text(
             when {
                 current != null -> "Collector"
+                pvs.inUse -> "Your PVS"
                 placeName != null -> "Connect to the collector at $placeName"
                 else -> "Connect to your solar collector"
             },
@@ -204,7 +211,7 @@ fun SetupScreen(
             }
         }
 
-        Text("Or type the address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("Or type pvsapp's address", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
             value = text,
             onValueChange = { text = it; error = null },
@@ -223,7 +230,7 @@ fun SetupScreen(
                 Spacer(Modifier.width(14.dp))
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
-            if (onDone != null && current != null) {
+            if (onDone != null) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDone) { Text("Cancel") }
             } else if (onCancelNewPlace != null) {
@@ -231,6 +238,10 @@ fun SetupScreen(
                 TextButton(onClick = onCancelNewPlace) { Text("Cancel") }
             }
         }
+        PvsCard(
+            pvs, pvsappSet = current != null, pvsappHere = current != null || found.isNotEmpty(),
+            find = findPvs, connect = connectPvs, onUsePvsapp = onUsePvsapp, onConnected = { onDone?.invoke() },
+        )
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

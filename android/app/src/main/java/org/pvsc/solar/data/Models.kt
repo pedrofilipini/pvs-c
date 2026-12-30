@@ -47,6 +47,8 @@ fun middle(l: List<Double>): Double? = l.sorted().let { if (it.isEmpty()) null e
 data class Panel(
     val serial: String, val state: String?, val reporting: Boolean,
     val kw: Double?, val todayKwh: Double?, val lastReport: Long?,
+    /** since install; only when read from the PVS itself */
+    val lifetimeKwh: Double? = null,
 )
 
 /**
@@ -110,6 +112,8 @@ data class Summary(
     val groups: PanelGroups? = null,
     /** What the solar is worth and the price behind it; null from an older pvsapp. */
     val money: Money? = null,
+    /** Read from the PVS itself, without pvsapp: only [live], [lifetimeSolarKwh], [panels] (power now, no energy today) and [sources] say anything. */
+    val onlyLive: Boolean = false,
 )
 
 /** This month's bill so far, estimated from the price list; [carry]: credit left for later months. */

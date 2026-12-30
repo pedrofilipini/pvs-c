@@ -657,6 +657,10 @@ There are three ways to get it there, and none involves anything outside the hom
 Give the computer and the PVS fixed addresses in the router (DHCP reservation), or the phone
 may lose the collector after a router restart.
 
+Without pvsapp the app can read the PVS itself, for the live values only; it switches to pvsapp
+once it finds one that collects from the same PVS. See
+[Without pvsapp](../android/README.md#without-pvsapp).
+
 ## Remote access
 
 The phone app can reach pvsapp away from home through WireGuard built into pvsapp
@@ -665,7 +669,7 @@ The phone app can reach pvsapp away from home through WireGuard built into pvsap
 It must be built in: the Windows download has it; a copy you build yourself has it only if
 [Go](https://go.dev/dl/) 1.26 or newer was installed when you built it (how to install Go:
 [Windows](../windows/README.md#build), [Linux](../linux/README.md#build-and-install-it-yourself),
-[macOS](../macos/README.md#install)). Without it, the dashboard's *Away from home* card
+[macOS](../macos/README.md#install-the-download-easiest)). Without it, the dashboard's *Away from home* card
 says this copy was built without remote access. To turn it on:
 
 1. Set `remote_access = 1` in `pvsapp.ini` (on Windows: Settings > *Away from home*) and

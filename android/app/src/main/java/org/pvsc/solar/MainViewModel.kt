@@ -37,6 +37,17 @@ import org.pvsc.solar.data.parsePairAnswer
 import org.pvsc.solar.data.saveRemote
 import org.pvsc.solar.data.Profile
 import org.pvsc.solar.data.Profiles
+import org.pvsc.solar.data.OtherPvsException
+import org.pvsc.solar.data.PvsConfig
+import org.pvsc.solar.data.PvsClient
+import org.pvsc.solar.data.Source
+import org.pvsc.solar.data.discoverCollectors
+import org.pvsc.solar.data.loadPvs
+import org.pvsc.solar.data.saveForWidget
+import org.pvsc.solar.data.savePvs
+import org.pvsc.solar.data.sourceOrder
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +69,9 @@ import org.json.JSONException
  *
  * Several places ("Home", "Dad's house") can be set up, each with its own collector and pairing;
  * one is active at a time ([place], see data/Profiles.kt) and the widgets and alerts follow it.
+ *
+ * Without pvsapp, a place can read its PVS directly ([pvs], data/Pvs.kt): the live values only,
+ * every 5 seconds while the app is on screen, never saved. [sourceOrder] says which is used.
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     init { HomeLink.appContext = app.applicationContext }
@@ -154,6 +168,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** At the last check, another collector answered at [address]: the phone is somewhere else. */
     var otherCollectorHere by mutableStateOf(false)
         private set
+    /** The place's PVS, for reading it without pvsapp; null if none was set up. */
+    var pvs by mutableStateOf(loadPvs(prefs))
+        private set
+    /** The user chose the PVS although there is a pvsapp: then only the PVS is read. */
+    var pvsChosen by mutableStateOf(prefs.getBoolean("pvs_chosen", false))
+        private set
+    /** The data on screen came from the PVS itself. */
+    var direct by mutableStateOf(false)
+        private set
+    private var pvsClient: PvsClient? = null
+    /** While the PVS stands in for pvsapp, pvsapp is tried again every twelfth time (a minute). */
+    private var standInReads = 0
+    private var watchJob: Job? = null
+
+    private val sources get() = sourceOrder(address, remote != null, pvs, pvsChosen)
+    /** This place has something to read. */
+    val ready: Boolean get() = sources.isNotEmpty()
+    /** The PVS is what this place reads, not a stand-in: live values only, no history. */
+    val pvsOnly: Boolean get() = sources.firstOrNull() == Source.Pvs
+
     /** Counts place switches: an answer that arrives after a switch belongs to the old place. */
     private var generation = 0
 
@@ -247,7 +281,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val text = withContext(Dispatchers.IO) { Client(o.base).get(pairPath(pub, phone, mac)) }
                 val c = withContext(Dispatchers.Default) { parsePairAnswer(text, priv, System.currentTimeMillis()) }
                 if (o.placeId == null) addPlace(name) else { switchPlace(o.placeId); renamePlace(o.placeId, name) }
-                if (address != o.base) connect(o.base)?.let { throw IOException(it) }
+                if (address != o.base || pvsChosen) connect(o.base)?.let { throw IOException(it) }
                 withContext(Dispatchers.IO) { stopTunnel() }
                 viaInternet = false
                 otherCollectorHere = false
@@ -294,6 +328,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the phone kept for the active place: shown at once, before the first refresh. */
     private fun loadSaved() {
+        direct = false
+        if (pvsOnly) {                             // nothing is kept from a PVS
+            summary = null
+            summaryAt = 0L
+            history = null
+            return
+        }
         summary = prefs.getString("summary_json", null)?.let { text -> runCatching { parseSummary(text) }.getOrNull() }
         summaryAt = if (summary != null) prefs.getLong("summary_at", 0L) else 0L
         history = prefs.getString("history_json", null)?.let { text -> runCatching { parseHistory(text) }.getOrNull() }
@@ -326,7 +367,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A place was just added (its setup screen is open) and the user changed their mind. */
     fun cancelNewPlace() {
-        if (address == null && places.size > 1) removePlace(place.id)
+        if (!ready && places.size > 1) removePlace(place.id)
     }
 
     private fun reloadPlace() {
@@ -336,9 +377,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         place = Profiles.active(prefs)
         address = prefs.getString("address", null)
         remote = loadRemote(prefs)
+        pvs = loadPvs(prefs)
+        pvsChosen = prefs.getBoolean("pvs_chosen", false)
         pairingProblem = prefs.getString("pairing_problem", null)?.let { n -> PairingProblem.entries.firstOrNull { it.name == n } }
+        sourceChanged()
         loadSaved()
-        problem = null
         historyProblem = null
         refreshing = false
         viaInternet = false
@@ -351,7 +394,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dayProblems = emptyMap()
         offeredAddress = null
         viewModelScope.launch { Widgets.redrawAll(getApplication()) }
-        if (address != null && pollJob?.isActive == true) refreshNow()
+        if (ready && pollJob?.isActive == true) { refreshNow(); watchForPvsapp() }
+    }
+
+    /** Another place or another source: nothing of the last one's connection stays. */
+    private fun sourceChanged() {
+        watchJob?.cancel()
+        watchJob = null
+        pvsClient = null
+        standInReads = 0
+        problem = null
     }
 
     /** Alert notifications (Settings), off by default. */
@@ -422,28 +474,149 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = viewModelScope.launch {
             while (isActive) {
                 refresh()
-                delay(10_000)
+                delay(if (direct || pvsOnly) 5_000 else 10_000)
             }
         }
+        watchForPvsapp()
     }
 
     fun stopPolling() {
         pollJob?.cancel()
         pollJob = null
+        watchJob?.cancel()
+        watchJob = null
+        pvsClient = null                           // back on screen, the phone may be at another place
+        standInReads = 0
         HomeLink.screensActive = false
         // the tunnel stops with the app (a widget update opens it again only for its request)
         viewModelScope.launch(Dispatchers.IO) { stopTunnel() }
         endpointsChecked = false
         directChecked = false                      // back on screen, the phone may be somewhere else
-        // home-screen widgets show what the app just saw
-        viewModelScope.launch { Widgets.redrawAll(getApplication()) }
+        updateWidgets()
+    }
+
+    /** Home-screen widgets show what the app just saw; from a PVS, only that is saved, and only for them. */
+    private fun updateWidgets() {
+        val s = summary?.takeIf { pvsOnly && it.onlyLive }
+        val at = summaryAt
+        val p = pvs
+        viewModelScope.launch {
+            if (s != null && Widgets.anyPlaced(getApplication()) && pvsOnly && pvs == p) saveForWidget(prefs, s, at)
+            Widgets.redrawAll(getApplication())
+        }
     }
 
     fun refreshNow() {
         viewModelScope.launch { refresh(); loadHistory() }
     }
 
+    /**
+     * Reads the PVS itself. Returns false when that didn't work and it is only a stand-in for
+     * pvsapp: then pvsapp's problem is the one to show.
+     */
+    private suspend fun refreshFromPvs(p: PvsConfig, standIn: Boolean): Boolean {
+        val gen = generation
+        val client = pvsClient ?: PvsClient(p.host).also { pvsClient = it }
+        try {
+            val s = withContext(Dispatchers.IO) { client.read(p.serial) }
+            if (gen != generation || pvs != p) return true
+            summary = s                            // only on screen: never saved
+            summaryAt = System.currentTimeMillis()
+            direct = true
+            viaInternet = false
+            problem = null
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (pvsClient === client) pvsClient = null
+            if (standIn) return false
+            if (gen != generation || pvs != p) return true
+            problem = when {
+                e is OtherPvsException -> "The PVS at ${p.host} isn't ${place.name}'s: the phone may be on another network."
+                !isOnline(getApplication()) -> "This phone isn't connected to a network."
+                else -> "Can't read your PVS at ${p.host}. It answers only on the home Wi‑Fi."
+            }
+            return true
+        }
+    }
+
+    /**
+     * While a PVS is read only because there is no pvsapp (or it doesn't answer), a pvsapp that
+     * shows up on the network takes over, if it reads the same PVS.
+     */
+    private fun watchForPvsapp() {
+        if (watchJob?.isActive == true || pvs == null || pvsChosen || remote != null) return
+        watchJob = viewModelScope.launch {
+            try {
+                discoverCollectors(getApplication()).collect { f ->
+                    val p = pvs ?: return@collect
+                    if (pvsChosen || remote != null || !(address == null || direct) || f.address == address) return@collect
+                    val same = runCatching {
+                        withContext(Dispatchers.IO) { JSONObject(Client(f.address).get("/api/state")).getJSONObject("pvs").optString("serial") == p.serial }
+                    }.getOrDefault(false)
+                    if (same && !pvsChosen && remote == null && pvs == p) connect(f.address)
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { /* no discovery on this network */ }
+        }
+    }
+
+    /**
+     * Reads the PVS at [host] from now on; returns null when it worked, else the reason.
+     * [chosen]: there is a pvsapp, and the user wants the PVS anyway.
+     */
+    suspend fun connectPvs(host: String, chosen: Boolean): String? {
+        val client = PvsClient(host)
+        val (p, s) = try {
+            withContext(Dispatchers.IO) { client.serial().let { sn -> PvsConfig(host, sn) to client.read(sn) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: org.pvsc.solar.data.PvsAnswerException) {
+            return "Something answered at $host, but ${e.message}."
+        } catch (e: Exception) {
+            return "No PVS answered at $host. Check the address and that this phone is on the same Wi‑Fi."
+        }
+        generation++                               // an answer still on its way is pvsapp's
+        refreshing = false
+        savePvs(prefs, p)
+        prefs.edit { putBoolean("pvs_chosen", chosen); remove("widget_error"); remove("pvs_widget") }
+        pvs = p
+        pvsChosen = chosen
+        sourceChanged()
+        pvsClient = client
+        history = null
+        summary = s
+        summaryAt = System.currentTimeMillis()
+        direct = true
+        viaInternet = false
+        updateWidgets()
+        withContext(Dispatchers.IO) { stopTunnel() }
+        watchForPvsapp()
+        return null
+    }
+
+    /** Back to this place's pvsapp after [connectPvs] with chosen. */
+    fun usePvsapp() {
+        prefs.edit { putBoolean("pvs_chosen", false); remove("widget_error"); remove("pvs_widget") }
+        pvsChosen = false
+        generation++
+        refreshing = false
+        sourceChanged()
+        loadSaved()
+        updateWidgets()
+        refreshNow()
+        watchForPvsapp()
+    }
+
     private suspend fun refresh() {
+        val order = sources
+        val p = pvs
+        if (order.firstOrNull() == Source.Pvs || (order.size > 1 && direct && ++standInReads % 12 != 0)) {
+            refreshing = summary == null
+            val done = refreshFromPvs(p!!, standIn = order.size > 1)
+            refreshing = false
+            if (done) return
+        }
         val base = address ?: return
         val gen = generation
         refreshing = true
@@ -452,6 +625,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val s = withContext(Dispatchers.Default) { parseSummary(text) }
             if (gen != generation) return
             summary = s
+            direct = false
             AlertNotifier.markSeen(getApplication(), s.alerts)   // on screen now: no notification later
             if (!endpointsChecked && remote != null) { endpointsChecked = true; checkEndpoints() }
             summaryAt = System.currentTimeMillis()
@@ -463,8 +637,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: JSONException) {
             if (gen != generation) return
             problem = "Unexpected answer from $base. Is this the address of pvsapp?"
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (gen != generation) return
+            if (order.size > 1 && refreshFromPvs(p!!, standIn = true)) return
+            if (direct) loadSaved()                // the stand-in stopped too: pvsapp's last data
             problem = when {
                 !isOnline(getApplication()) -> "This phone has no internet connection: Wi-Fi is off or not connected, and there's no mobile data."
                 remote == null -> "Can't reach your collector at ${base.removePrefix("http://")}."
@@ -480,7 +658,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHistory() {
-        if (address == null) return
+        if (address == null || pvsOnly) return
         val gen = generation
         viewModelScope.launch {
             try {
@@ -558,12 +736,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             history = null
             prefs.edit { remove("history_json") }
         }
+        if (direct || pvsOnly) { generation++; refreshing = false }   // an answer still on its way is the PVS's
         address = base
+        pvsChosen = false                          // the user picked pvsapp, or it took over by itself
+        direct = false
+        sourceChanged()
         offeredAddress = null
         summary = s
         summaryAt = System.currentTimeMillis()
         problem = null
-        prefs.edit { putString("address", base); putString("summary_json", text); putLong("summary_at", summaryAt) }
+        prefs.edit { putBoolean("pvs_chosen", false); remove("pvs_widget"); remove("widget_error"); putString("address", base); putString("summary_json", text); putLong("summary_at", summaryAt) }
         loadHistory()
         viewModelScope.launch { Widgets.redrawAll(getApplication()) }
         return null

@@ -23,9 +23,9 @@ object Profiles {
     private const val STASH = "place_"
 
     /** What belongs to one place. */
-    private val STRINGS = listOf("address", "remote_json", "summary_json", "history_json", "pairing_problem", "widget_error")
+    private val STRINGS = listOf("address", "remote_json", "summary_json", "history_json", "pairing_problem", "widget_error", "pvs_json", "pvs_widget")
     private val LONGS = listOf("summary_at")
-    private val BOOLS = listOf("widget_via_internet")
+    private val BOOLS = listOf("widget_via_internet", "pvs_chosen")
     private val SETS = listOf("alerts_seen")
 
     fun list(prefs: SharedPreferences): List<Profile> {

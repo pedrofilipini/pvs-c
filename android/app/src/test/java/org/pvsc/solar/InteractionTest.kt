@@ -70,6 +70,7 @@ class InteractionTest {
     @Before fun start() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ctx.getSharedPreferences("pvsc", Context.MODE_PRIVATE).edit().putString("address", "http://127.0.0.1:${server.localPort}").commit()
+        forgetLastApp()
         app = ActivityScenario.launch(MainActivity::class.java)
         waitFor("History")
         rule.onNodeWithText("History").performClick()

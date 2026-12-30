@@ -71,13 +71,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.pvsc.solar.data.Sources
 import org.pvsc.solar.data.Found
 import org.pvsc.solar.data.discoverCollectors
+import org.pvsc.solar.data.findPvs
 import org.pvsc.solar.data.normalizeAddress
 import org.pvsc.solar.ui.DayScreen
 import org.pvsc.solar.ui.HistoryScreen
+import org.pvsc.solar.ui.NoHistoryScreen
 import org.pvsc.solar.ui.NowScreen
 import org.pvsc.solar.ui.Pal
 import org.pvsc.solar.ui.PanelsScreen
 import org.pvsc.solar.ui.PlacePicker
+import org.pvsc.solar.ui.PvsInfo
+import org.pvsc.solar.ui.PvsWaiting
 import org.pvsc.solar.ui.PvscTheme
 import org.pvsc.solar.ui.RemoteInfo
 import org.pvsc.solar.ui.SetupScreen
@@ -146,6 +150,7 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
     var tab by rememberSaveable { mutableStateOf(Tab.Now) }
     var settings by rememberSaveable { mutableStateOf(false) }
     val s = vm.summary
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     // keeps each tab as it was left (History's dates, the scroll position) while a day, Settings or another tab is shown
     val tabState = rememberSaveableStateHolder()
 
@@ -154,21 +159,22 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
         vm.startPolling()
         onStopOrDispose { vm.stopPolling() }
     }
-    LaunchedEffect(vm.address) { if (vm.address != null && vm.history == null) vm.loadHistory() }
+    LaunchedEffect(vm.address, vm.pvsOnly) { if (vm.address != null && vm.history == null) vm.loadHistory() }
     // ticks once a second so "updated 5 s ago" stays true between refreshes
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
 
     PairDialogs(vm)
 
-    if (vm.address == null || s == null || settings || vm.offeredAddress != null) {
-        BackHandler(enabled = settings || (vm.offeredAddress != null && s != null)) { settings = false; vm.clearOffer() }
+    // a PVS read directly has nothing saved to show while it is asked the first time
+    if (!vm.ready || (s == null && !vm.pvsOnly) || settings || vm.offeredAddress != null) {
+        BackHandler(enabled = settings || (vm.offeredAddress != null && vm.ready)) { settings = false; vm.clearOffer() }
         Scaffold { pad ->
             SetupScreen(
                 current = vm.address,
                 contentPadding = pad,
                 connect = { vm.connect(it) },
-                onDone = if (vm.address != null && s != null) ({ settings = false; vm.clearOffer() }) else null,
+                onDone = if (vm.ready && (s != null || vm.pvsOnly)) ({ settings = false; vm.clearOffer() }) else null,
                 appVersion = version,
                 discover = discover,
                 themeMode = vm.themeMode,
@@ -180,8 +186,12 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
                 notifyAlerts = vm.notifyAlerts,
                 onNotifyAlerts = { vm.changeNotifyAlerts(it) },
                 placeName = vm.place.name.takeIf { vm.places.size > 1 },
-                onCancelNewPlace = if (vm.address == null && vm.places.size > 1) ({ vm.cancelNewPlace() }) else null,
-                sources = s?.sources,
+                onCancelNewPlace = if (!vm.ready && vm.places.size > 1) ({ vm.cancelNewPlace() }) else null,
+                sources = s?.sources?.takeIf { !vm.direct },
+                pvs = PvsInfo(vm.pvs?.host, vm.pvsOnly, vm.pvsChosen, standIn = vm.direct && !vm.pvsOnly),
+                findPvs = { findPvs(context) },
+                connectPvs = { host, chosen -> vm.connectPvs(host, chosen) },
+                onUsePvsapp = { vm.usePvsapp(); settings = false },
                 onShowEverything = { vm.setShowEverything(it) },
                 changingShowEverything = vm.changingShowEverything,
                 showEverythingError = vm.showEverythingError,
@@ -226,7 +236,7 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
         bottomBar = {
             NavigationBar {
                 // no per-panel data (a central inverter): no Panels tab (Sources)
-                Tab.entries.filter { it != Tab.Panels || s.sources.showPanels }.forEach { t ->
+                Tab.entries.filter { it != Tab.Panels || s?.sources?.showPanels == true }.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { tab = t; if (t == Tab.History) vm.loadHistory() },
@@ -245,7 +255,9 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
         PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refreshNow() }, modifier = Modifier.fillMaxSize()) {
             val inner = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding())
             tabState.SaveableStateProvider("${vm.place.id}/$tab") {
-                when (tab) {
+                if (vm.pvsOnly && tab == Tab.History) NoHistoryScreen(inner, pvsappHere = vm.address != null)
+                else if (s == null) PvsWaiting(vm.problem, inner)
+                else when (tab) {
                     Tab.Now -> NowScreen(s, inner, onPanels = { tab = Tab.Panels })
                     Tab.History -> HistoryScreen(vm.history?.forSources(s.sources), vm.historyProblem, inner, onOpenDay = { vm.openDay(it) }, src = s.sources)
                     Tab.Panels -> if (s.sources.showPanels) PanelsScreen(s, inner) else NowScreen(s, inner, onPanels = {})
@@ -312,8 +324,10 @@ private fun StatusLine(vm: MainViewModel, nowMs: Long) {
     val (color, text) = when {
         vm.problem != null -> Pal.warning to "${vm.problem} Data from ${ago(ageS)}."
         s.state != "ok" -> Pal.critical to "Collector can't reach the PVS"
-        vm.remote != null && vm.pairingProblem != null ->
+        !vm.direct && vm.remote != null && vm.pairingProblem != null ->
             Pal.warning to "Live · updated ${if (ageS < 5) "now" else "${ageS}s ago"}. Away from home won't work: see Settings."
+        vm.direct -> (if (vm.pvsOnly) Pal.good else Pal.warning) to
+            (if (vm.pvsOnly) "Live from your PVS" else "pvsapp doesn't answer: live from your PVS") + " · updated ${if (ageS < 5) "now" else "${ageS}s ago"}"
         else -> Pal.good to "Live${if (vm.viaInternet) " via internet" else ""} · updated ${if (ageS < 5) "now" else "${ageS}s ago"}"
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

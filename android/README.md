@@ -1,10 +1,11 @@
 # Solar: the Android app
 
-A phone app for pvsapp. It shows what matters at a glance: how much the panels are producing
+A phone app for pvsapp, which can also show the live values [straight from the PVS](#without-pvsapp),
+without pvsapp. It shows what matters at a glance: how much the panels are producing
 right now, whether anything is wrong, how today compares with yesterday, and the history. It
 draws its own screens for a phone instead of showing the web dashboard.
 
-Status: **version 0.8.0.** Works on the home network, and away from home once the phone is
+Status: **version 0.9.0.** Works on the home network, and away from home once the phone is
 paired with the collector (WireGuard built into pvsapp and into this app; no separate VPN app):
 see [Away from home](#away-from-home). Two [home-screen widgets](#home-screen-widgets) show
 solar power at a glance, and the app can [notify](#notifications) about problems. One phone can
@@ -72,12 +73,56 @@ panel ([Roof faces](../docs/APP.md#roof-faces-panel_groups)).
 The top bar shows whether the data is live (refreshed every 10 seconds) or, when the collector
 can't be reached, how old the data on screen is. Pull down to refresh.
 
-**Settings** (the gear): the collector, and **Appearance**: *Auto* follows the phone's dark
+**Settings** (the gear): the collector (or [the PVS itself](#without-pvsapp)), and **Appearance**: *Auto* follows the phone's dark
 mode, *Day* and *Night* stay as chosen. The choice is saved on the phone, so the app opens the
 same way next time.
 
 **Only what the PVS measures:** some systems lack a meter, and then the app leaves parts out.
 See [When your PVS doesn't measure everything](#when-your-pvs-doesnt-measure-everything).
+
+## Without pvsapp
+
+No computer running pvsapp? On the home Wi‑Fi the app can read the **PVS itself** and show what is
+happening right now.
+
+| Now | Panels | History |
+|---|---|---|
+| <img src="docs/screenshots/pvs-now.png" width="260"> | <img src="docs/screenshots/pvs-panels.png" width="260"> | <img src="docs/screenshots/pvs-history.png" width="260"> |
+
+To set it up: on the first screen (or in *Settings*), under **Read the PVS directly**, tap
+**Find my PVS** and then **Use**, or type the PVS's IP address. There is no password to type:
+the PVS's local login comes from its serial number, which the app asks it for.
+
+| | With pvsapp | PVS only |
+|---|---|---|
+| Solar, home use and grid right now | yes | yes, about every 5 seconds |
+| Solar produced since install | yes | yes |
+| Today, yesterday, History, money | yes | no |
+| Each panel | energy today, history, roof map | power at its last report (every 5 to 10 minutes) and energy since install |
+| Panel that stopped working | shown, with an alert | not shown: the PVS leaves it out of its list |
+| [Widgets](#home-screen-widgets) | the day, with the curve | solar and home use right now |
+| Alerts, notifications | yes | no |
+| Away from home | yes, once paired | no: only on the home Wi‑Fi |
+
+The PVS is read while the app is on screen and, with a widget on the home screen, for the widget's
+update. Nothing is saved but the one reading the widget shows, replaced each time. For history,
+install [pvsapp](../README.md) on a computer that stays on.
+
+**pvsapp comes first.** The app reads the PVS only when there is a reason to:
+
+| This place has | The app reads |
+|---|---|
+| only the PVS | the PVS. When a pvsapp that collects from the same PVS (checked by serial number) shows up on the Wi‑Fi, the app switches to it and stays with it |
+| the PVS, then a pvsapp | pvsapp. If it stops answering, the PVS fills in, the status line says so, and pvsapp is tried again every minute |
+| a pvsapp paired for [Away from home](#away-from-home) | pvsapp only. The PVS is never contacted by itself |
+| a pvsapp (set up, or seen on the Wi‑Fi), but you chose the PVS yourself | the PVS only, until you tap **Use pvsapp again** or connect to a pvsapp in *Settings*. The widgets follow; notifications keep using pvsapp |
+
+* **Fixed address:** reserve the PVS's address in the router (DHCP reservation). If it changes, use
+  **Find my PVS** again.
+* **At another place** a different PVS may have the same address: the app compares the serial
+  number before logging in, and says so if it isn't yours.
+* **Certificate:** the PVS signs its own, so the app can't check it. That applies only to this
+  connection.
 
 ## When your PVS doesn't measure everything
 
@@ -125,7 +170,7 @@ or the price list, when the collector has one. The list itself is written on the
 otherwise a file), because it has more to it. Each charge of a bill is on the dashboard too: see
 [docs/APP.md](../docs/APP.md#electricity-price-electricity_price). Like Show everything, the price is
 kept **on the collector**, so the dashboard and other phones follow, and only a phone paired for
-[away from home](#away-from-home) can change it. A collector whose pvsapp doesn't have it yet
+[away from home](#away-from-home) can change it. A collector older than pvsapp 0.4.10
 shows no money, and Settings says so.
 
 ## Home-screen widgets
@@ -155,6 +200,15 @@ and drag the widget onto the screen. Both can be resized.
 * **Solar today** (3x2): solar power now and the energy produced today; today's curve (solar as
   an amber area, home use as a blue line, yesterday's solar dashed for comparison); home use
   now; the time of the data and **⟳**.
+
+**Reading the PVS without pvsapp** ([how](#without-pvsapp)), both widgets show solar and home use
+right now, and nothing else: the PVS has no energy per day and no curve. They change when you
+switch between the PVS and pvsapp in *Settings*, and away from home they say *Can't reach*.
+
+| Day | Night mode |
+|---|---|
+| <img src="docs/screenshots/widget-small-pvs.png" width="255" alt="Solar now widget without pvsapp, day"> | <img src="docs/screenshots/widget-small-pvs-night.png" width="255" alt="Solar now widget without pvsapp, night"> |
+| <img src="docs/screenshots/widget-curve-pvs.png" width="375" alt="Solar today widget without pvsapp, day"> | <img src="docs/screenshots/widget-curve-pvs-night.png" width="375" alt="Solar today widget without pvsapp, night"> |
 
 **Day and night:** the widgets use the collector's own rule for daylight: the sun is up while
 the panels report (some panel reported in the last hour) or solar is producing. After sunset
@@ -220,7 +274,8 @@ works.
    your network**: tap **Connect**. Or scan the QR code on the dashboard's System tab with the
    phone's camera and tap *Open in the Solar app*, or type the address (for example
    `192.168.1.20:8080`; `:8080` is added if you leave it out). See
-   [docs/APP.md](../docs/APP.md#phone-app).
+   [docs/APP.md](../docs/APP.md#phone-app). No pvsapp? Tap **Find my PVS** further down that
+   screen instead: [Without pvsapp](#without-pvsapp).
 
    **If the phone doesn't connect, pair it with the QR code:** on the dashboard, *System › Away
    from home › **Add a phone***, scan the code with the phone's camera and tap **Set up in the
@@ -363,12 +418,16 @@ doesn't say its key).
   ~8 KB). History uses `GET /api/energy/monthly`, and an open day `GET /api/mobile/day`, also
   for the days next to it, so they are there when you slide. All are described in
   [docs/APP.md](../docs/APP.md#json-api).
-* **Only while open:** it refreshes every 10 seconds while the app is on screen and stops when
+* **Only while open:** it refreshes every 10 seconds (5 when reading the PVS itself) while the app is on screen and stops when
   it isn't. Nothing runs in the background.
 * **Last data kept:** the last answers are stored on the phone, so the app opens with data even
-  when the collector can't be reached, marked with its age.
+  when the collector can't be reached, marked with its age. Values read from the PVS itself are
+  not stored, except the one reading a widget shows.
+* **Without pvsapp** (`data/Pvs.kt`): the PVS's local HTTPS interface, as described in
+  [docs/PROTOCOL.md](../docs/PROTOCOL.md): the serial number, a login, then `/sys/livedata` over one
+  connection that is kept open; the meters and panels once a minute.
 * **No accounts, no analytics, no outside servers:** the app talks only to your pvsapp, at home
-  or through the WireGuard tunnel to it. Its only permission is Internet access.
+  or through the WireGuard tunnel to it, or to your PVS. Its only permission is Internet access.
 * **Compatibility:** the summary carries `"api": 1`. pvsapp raises it only for changes an older
   app can't handle; the app tells the user to update when it sees a higher number.
 
@@ -413,6 +472,7 @@ Runs on the PC, no phone needed: parses pvsapp answers for a made-up site (`Fixt
 `/api/mobile/summary` and `/api/energy/monthly`, no real data) and checks address handling, and
 draws every screen once. `InteractionTest.kt` runs the whole app against a stand-in pvsapp on the
 PC, with the same made-up site: picking days and months, sliding between days, holding a curve.
+`DirectPvsTest.kt` does the same with a stand-in PVS (`FakePvs.kt`) and no pvsapp.
 
 ### Screenshots
 
@@ -446,12 +506,13 @@ android/
       data/Models.kt             the API's data and how it's read (summary, history, one day)
       data/Client.kt             HTTP GET to pvsapp; turns what the user typed into an address
       data/Discovery.kt          finds pvsapp on the network (Android's NsdManager, _pvsapp._tcp)
+      data/Pvs.kt                reads the PVS itself, without pvsapp; which of the two is used; finding a PVS
       data/Remote.kt             remote access: the pairing kept on the phone, starting the tunnel
       data/Profiles.kt           several places: each one's address, pairing and saved data, one active
       data/HomeLink.kt           the one tunnel per app, shared by the screens and the widgets
       data/Online.kt             is the phone online; its network (IPv4, IPv6, NAT64) for the tunnel
       widget/Widgets.kt          widget updates: every 15 minutes (WorkManager) and the ⟳ button
-      widget/RefreshWorker.kt    one widget update: home first, then the tunnel; saves the summary
+      widget/RefreshWorker.kt    one widget update: home first, then the tunnel (or the PVS itself); saves it
       widget/WidgetUi.kt         the two widgets (Jetpack Glance) and the curve image
       ui/NowScreen.kt            Now tab
       ui/HistoryScreen.kt        History tab, with the range picker
@@ -459,6 +520,7 @@ android/
       ui/PanelsScreen.kt         Panels tab (roof map, ranking, panel details)
       ui/Roof.kt                 the roof map, shared by the Panels tab and the day screen
       ui/SetupScreen.kt          first start and Settings: the collector, appearance
+      ui/PvsScreens.kt           without pvsapp: its part of Settings, the message on History
       ui/Places.kt               the place name at the top and its menu (switch, add, rename, remove)
       ui/Charts.kt               day curve, panel curves, history bars, reading them by touch (drawn directly, no chart library)
       ui/Format.kt               numbers, dates, the plain-language sentences
@@ -477,6 +539,8 @@ and the tunnel library (64-bit ARM and x86 phones; 32-bit-only phones can't use 
 
 ## Limits
 
+* **[Without pvsapp](#without-pvsapp)** the values are a few seconds old: the PVS renews the ones the app
+  reads about every 5 seconds.
 * **Widgets follow the place shown:** a widget can't be set to one place while the app shows
   another, and notifications come only from the place shown.
 * **Away from home over IPv6** is built but not yet tried over a real IPv6 connection
