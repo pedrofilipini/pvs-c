@@ -33,24 +33,32 @@ follow [several places](#several-places), such as your home and a relative's.
 * **Home** and **grid** (sending or buying) right now.
 * **Today:** energy produced and used, compared with yesterday *up to the same time of day*, and
   a chart of today's production and home use with yesterday's production as a dashed line.
+  Hold a finger on the chart and slide it to read the values at any time of the day.
 * **Panels:** how many are reporting, one dot per panel. Tap for the Panels tab.
 * **Solar produced this month, this year and since install**, each with its unit (kWh, or MWh
   from 10,000 kWh up).
 
-**History:** 30 days, 24 months or every year as bars (solar) with a blue mark for home use.
-It opens on the latest days or months; **‹ ›** step back and forward a whole range, and tapping
-the dates opens a picker for the **first** and the **last** day (up to 366 days) or month to show.
-The range stays while you look at a day or another tab. Tap a bar, or hold and slide over the
-bars, for their numbers; the list below gives every period, with the best one marked. Months combine SunStrong's export with pvsapp's own readings, the same way
-the dashboard does. Days the collector wasn't running stay empty.
+**History:** days, months or every year as bars (solar) with a blue mark for home use. It opens
+on the latest 30 days or 24 months. Tap the dates to pick the **first** and the **last** day (up
+to 366 days) or month to show; **‹ ›** step back and forward by the length shown. The range stays
+while you look at a day or another tab. Tap a bar, or hold and slide over the bars, for their
+numbers; the list below gives every period, with the best one marked. Months combine SunStrong's
+export with pvsapp's own readings, the same way the dashboard does. Days the collector wasn't
+running stay empty.
 
 **One day** (tap a day in the list, or *Each panel on this day* under a selected bar): the
 day's totals and curve, then every panel: its power through the day as one line per panel, the
-roof map coloured by that day's energy, and the panels ranked. Tap a line, a panel on the roof
-or in the list to pick it out: its line turns bold and its energy and peak are shown. **Hold and
-slide** on a curve to read its values at that time (also on the Now screen's curve). Slide the
-page sideways for the next or previous day with data; a picked panel stays picked. Needs
-pvsapp with `/api/mobile/day` (December 2026 or later).
+roof map coloured by that day's energy, and the panels ranked.
+
+* **Another day:** slide the page sideways for the next or previous day with data.
+* **Pick out a panel:** tap a line, a panel on the roof or in the list. Its line turns bold, its
+  energy and peak are shown, and it stays picked from day to day.
+* **Read a curve:** hold a finger on it (half as long as the phone's usual touch and hold) and
+  slide. *Each panel* reads the picked panel, or the line closest to the finger when none is.
+* **Days added from hourly files** ([Adding history](../docs/APP.md#adding-history)) are drawn
+  too, with straight lines from hour to hour.
+
+Needs pvsapp with `/api/mobile/day` (December 2026 or later).
 
 **Panels:** the roof map from `panel_layout` (see [docs/PANEL_LAYOUT.md](../docs/PANEL_LAYOUT.md)),
 each panel coloured by today's energy, silent panels outlined in red. Tap a panel for its
@@ -331,7 +339,8 @@ doesn't say its key).
 
 * **One request for the Now screen:** `GET /api/mobile/summary` (live power, energy for today,
   yesterday, this month and year, today's and yesterday's curves, every panel and the alerts,
-  ~8 KB). History uses `GET /api/energy/monthly`. Both are described in
+  ~8 KB). History uses `GET /api/energy/monthly`, and an open day `GET /api/mobile/day`, also
+  for the days next to it, so they are there when you slide. All are described in
   [docs/APP.md](../docs/APP.md#json-api).
 * **Only while open:** it refreshes every 10 seconds while the app is on screen and stops when
   it isn't. Nothing runs in the background.
@@ -381,7 +390,8 @@ gradlew testDebugUnitTest
 
 Runs on the PC, no phone needed: parses pvsapp answers for a made-up site (`Fixtures.kt`: the same format as
 `/api/mobile/summary` and `/api/energy/monthly`, no real data) and checks address handling, and
-draws every screen once.
+draws every screen once. `InteractionTest.kt` runs the whole app against a stand-in pvsapp on the
+PC, with the same made-up site: picking days and months, sliding between days, holding a curve.
 
 ### Screenshots
 
@@ -424,19 +434,19 @@ android/
       widget/WidgetUi.kt         the two widgets (Jetpack Glance) and the curve image
       ui/NowScreen.kt            Now tab
       ui/HistoryScreen.kt        History tab, with the range picker
-      ui/DayScreen.kt            one day: curve, each panel's power, roof, ranking
+      ui/DayScreen.kt            one day: curve, each panel's power, roof, ranking; a page per day to slide through
       ui/PanelsScreen.kt         Panels tab (roof map, ranking, panel details)
       ui/Roof.kt                 the roof map, shared by the Panels tab and the day screen
       ui/SetupScreen.kt          first start and Settings: the collector, appearance
       ui/Places.kt               the place name at the top and its menu (switch, add, rename, remove)
-      ui/Charts.kt               day curve, panel curves, history bars (drawn directly, no chart library)
+      ui/Charts.kt               day curve, panel curves, history bars, reading them by touch (drawn directly, no chart library)
       ui/Format.kt               numbers, dates, the plain-language sentences
       ui/Theme.kt                colours (amber = solar, blue = home, green = sent, violet = bought)
     res/                         icon (pvsapp's sunrise), theme, network security config,
                                  widget definitions (xml/widget_*.xml), backgrounds, and the
                                  widget-picker previews (drawable-nodpi, drawable-night-nodpi)
   app/libs/solar-remote.aar      the WireGuard tunnel (Go, built from ../remote/mobile, see ../remote/README.md)
-  app/src/test/                  unit and screenshot tests, made-up test data (Fixtures.kt)
+  app/src/test/                  unit, interaction and screenshot tests, made-up test data (Fixtures.kt)
   docs/screenshots/              images used in this README
 ```
 
