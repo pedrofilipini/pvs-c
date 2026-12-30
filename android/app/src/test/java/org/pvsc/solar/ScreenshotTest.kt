@@ -80,7 +80,7 @@ class ScreenshotTest {
             discover = { flowOf() },
             remote = RemoteInfo("pvsapp on raspberrypi", 0L, listOf("203.0.113.7"), viaInternet = true))
     }
-    @Test fun day() = shot("day") { DayScreen("2026-06-14", day, null, onBack = {}, onRetry = {}) }
+    @Test fun day() = shot("day") { DayScreen("2026-06-14", listOf("2026-06-14"), { day }, { null }, onDay = {}, onBack = {}, onRetry = {}) }
 
     /** the launcher icon, as a round launcher shows it */
     @Test fun icon() = captureRoboImage("../docs/screenshots/icon.png") {
@@ -95,6 +95,6 @@ class ScreenshotTest {
 
     /** night mode chosen in the app's Settings, whatever the phone is set to */
     @Test fun dayNight() = captureRoboImage("../docs/screenshots/day-night.png") {
-        PvscTheme(ThemeMode.Dark) { Surface { DayScreen("2026-06-14", day, null, onBack = {}, onRetry = {}) } }
+        PvscTheme(ThemeMode.Dark) { Surface { DayScreen("2026-06-14", listOf("2026-06-14"), { day }, { null }, onDay = {}, onBack = {}, onRetry = {}) } }
     }
 }

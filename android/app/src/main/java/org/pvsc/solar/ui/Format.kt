@@ -92,6 +92,8 @@ private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault(
 private val dayShort = DateTimeFormatter.ofPattern("d", Locale.getDefault())
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
 private val monthShort = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+private val dayLong = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+private val monthLong = DateTimeFormatter.ofPattern("MMM yy", Locale.getDefault())
 private val dateFmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 /** Long label for a history key: "Fri 5 Dec", "December 2026", "2026". */
@@ -103,11 +105,11 @@ fun periodLabel(key: String): String = runCatching {
     }
 }.getOrDefault(key)
 
-/** Short axis label: day of month, month name, or year. */
-fun periodShort(key: String): String = runCatching {
+/** Short axis label: day of month, month name, or year; with the month or the year too when [long]. */
+fun periodShort(key: String, long: Boolean = false): String = runCatching {
     when (key.length) {
-        10 -> LocalDate.parse(key).format(dayShort)
-        7 -> YearMonth.parse(key).format(monthShort)
+        10 -> LocalDate.parse(key).format(if (long) dayLong else dayShort)
+        7 -> YearMonth.parse(key).format(if (long) monthLong else monthShort)
         else -> key
     }
 }.getOrDefault(key)

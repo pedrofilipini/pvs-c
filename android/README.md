@@ -39,15 +39,17 @@ follow [several places](#several-places), such as your home and a relative's.
 
 **History:** 30 days, 24 months or every year as bars (solar) with a blue mark for home use.
 It opens on the latest days or months; **‹ ›** step back and forward a whole range, and tapping
-the dates opens a picker where you choose a day (or month) and whether it is the **first** or
-the **last** of the range. Tap a bar for its numbers; the list below gives every period, with
-the best one marked. Months combine SunStrong's export with pvsapp's own readings, the same way
+the dates opens a picker for the **first** and the **last** day (up to 366 days) or month to show.
+The range stays while you look at a day or another tab. Tap a bar, or hold and slide over the
+bars, for their numbers; the list below gives every period, with the best one marked. Months combine SunStrong's export with pvsapp's own readings, the same way
 the dashboard does. Days the collector wasn't running stay empty.
 
 **One day** (tap a day in the list, or *Each panel on this day* under a selected bar): the
 day's totals and curve, then every panel: its power through the day as one line per panel, the
 roof map coloured by that day's energy, and the panels ranked. Tap a line, a panel on the roof
-or in the list to pick it out: its line turns bold and its energy and peak are shown. Needs
+or in the list to pick it out: its line turns bold and its energy and peak are shown. **Hold and
+slide** on a curve to read its values at that time (also on the Now screen's curve). Slide the
+page sideways for the next or previous day with data; a picked panel stays picked. Needs
 pvsapp with `/api/mobile/day` (December 2026 or later).
 
 **Panels:** the roof map from `panel_layout` (see [docs/PANEL_LAYOUT.md](../docs/PANEL_LAYOUT.md)),

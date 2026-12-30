@@ -99,12 +99,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var offeredAddress by mutableStateOf<String?>(null)
         private set
 
-    /** The day open in the day screen ("2026-12-05"), its data, and why it couldn't load. */
+    /** The day open in the day screen ("2026-12-05"). */
     var dayKey by mutableStateOf<String?>(null)
         private set
-    var day by mutableStateOf<DayDetail?>(null)
+    /** That day and the ones next to it, by date, and why a day couldn't load. */
+    var days by mutableStateOf<Map<String, DayDetail>>(emptyMap())
         private set
-    var dayProblem by mutableStateOf<String?>(null)
+    var dayProblems by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
     private var pollJob: Job? = null
@@ -346,7 +347,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         endpointsChecked = false
         directSkips = 0
         dayKey = null
-        day = null
+        days = emptyMap()
+        dayProblems = emptyMap()
         offeredAddress = null
         viewModelScope.launch { Widgets.redrawAll(getApplication()) }
         if (address != null && pollJob?.isActive == true) refreshNow()
@@ -477,20 +479,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun offer(base: String) { offeredAddress = base }
     fun clearOffer() { offeredAddress = null }
 
+    /** Every day the day screen can show, oldest first: the ones with data, and the open one. */
+    fun dayKeys(): List<String> {
+        val withData = history?.days.orEmpty().filter { it.solarKwh != null || it.homeKwh != null }.map { it.key }
+        return (withData + listOfNotNull(dayKey)).distinct().sorted()
+    }
+
+    /** Opens [key], and gets the days next to it ready for sliding to them. */
     fun openDay(key: String) {
         dayKey = key
-        if (day?.date != key) day = null
-        dayProblem = null
+        val all = dayKeys()
+        val at = all.indexOf(key)
+        val near = all.subList((at - 2).coerceAtLeast(0), (at + 3).coerceAtMost(all.size))
+        days = days.filterKeys { it in near }
+        dayProblems = dayProblems.filterKeys { it in near }
+        loadDay(key)
+        listOfNotNull(all.getOrNull(at - 1), all.getOrNull(at + 1)).filter { it !in days }.forEach { loadDay(it) }
+    }
+
+    private fun loadDay(key: String) {
+        dayProblems = dayProblems - key
         if (address == null) return
+        val gen = generation
         viewModelScope.launch {
             try {
                 val text = fetch("/api/mobile/day?date=$key")
                 val d = withContext(Dispatchers.Default) { parseDay(text) }
-                if (dayKey == key) day = d
+                if (gen == generation) days = days + (key to d)
             } catch (e: TooOldException) {
-                if (dayKey == key) dayProblem = "The collector's pvsapp is too old to show single days. Update pvsapp on the collector."
+                if (gen == generation) dayProblems = dayProblems + (key to "The collector's pvsapp is too old to show single days. Update pvsapp on the collector.")
             } catch (e: Exception) {
-                if (dayKey == key) dayProblem = "Can't load this day right now."
+                if (gen == generation) dayProblems = dayProblems + (key to "Can't load this day right now.")
             }
         }
     }

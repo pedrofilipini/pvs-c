@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -145,6 +146,8 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
     var tab by rememberSaveable { mutableStateOf(Tab.Now) }
     var settings by rememberSaveable { mutableStateOf(false) }
     val s = vm.summary
+    // keeps each tab as it was left (History's dates, the scroll position) while a day, Settings or another tab is shown
+    val tabState = rememberSaveableStateHolder()
 
     // refresh every 10 s while the app is on screen, never in the background
     LifecycleStartEffect(vm) {
@@ -190,7 +193,10 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
     vm.dayKey?.let { key ->
         BackHandler { vm.closeDay() }
         val src = s?.sources ?: Sources()
-        DayScreen(key, vm.day?.forSources(src), vm.dayProblem, onBack = { vm.closeDay() }, onRetry = { vm.openDay(key) }, src = src)
+        DayScreen(
+            key, vm.dayKeys(), dayOf = { vm.days[it]?.forSources(src) }, problemOf = { vm.dayProblems[it] },
+            onDay = { vm.openDay(it) }, onBack = { vm.closeDay() }, onRetry = { vm.openDay(it) }, src = src,
+        )
         return
     }
 
@@ -234,10 +240,12 @@ private fun App(version: String, discover: () -> Flow<Found>, vm: MainViewModel 
     ) { pad ->
         PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refreshNow() }, modifier = Modifier.fillMaxSize()) {
             val inner = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding())
-            when (tab) {
-                Tab.Now -> NowScreen(s, inner, onPanels = { tab = Tab.Panels })
-                Tab.History -> HistoryScreen(vm.history?.forSources(s.sources), vm.historyProblem, inner, onOpenDay = { vm.openDay(it) }, src = s.sources)
-                Tab.Panels -> if (s.sources.showPanels) PanelsScreen(s, inner) else NowScreen(s, inner, onPanels = {})
+            tabState.SaveableStateProvider("${vm.place.id}/$tab") {
+                when (tab) {
+                    Tab.Now -> NowScreen(s, inner, onPanels = { tab = Tab.Panels })
+                    Tab.History -> HistoryScreen(vm.history?.forSources(s.sources), vm.historyProblem, inner, onOpenDay = { vm.openDay(it) }, src = s.sources)
+                    Tab.Panels -> if (s.sources.showPanels) PanelsScreen(s, inner) else NowScreen(s, inner, onPanels = {})
+                }
             }
         }
     }

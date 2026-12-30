@@ -23,8 +23,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -36,10 +36,11 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,26 +73,27 @@ private fun dayKey(i: Long): String = LocalDate.ofEpochDay(i).toString()
 private fun monthIdx(key: String): Long? = runCatching { YearMonth.parse(key).let { it.year * 12L + it.monthValue - 1 } }.getOrNull()
 private fun monthKey(i: Long): String = YearMonth.of((i / 12).toInt(), (i % 12).toInt() + 1).toString()
 
-/**
- * The range shown: [n] periods ending on [anchor] ("end"), or up to [n] starting on it
- * ("start", cut at the newest data so no empty future periods are drawn).
- */
-private data class Window(val first: Long, val last: Long)
+/** The periods shown, first and last included. */
+private data class Window(val first: Long, val last: Long) { val count: Long get() = last - first + 1 }
 
-private fun window(anchor: Long?, fromStart: Boolean, n: Int, earliest: Long, latest: Long): Window {
-    val a = (anchor ?: latest).coerceIn(earliest, latest)
-    return if (fromStart) Window(a, minOf(a + n - 1, latest)) else Window(a - n + 1, a)
+/** [count] periods ending on [last], or on the newest one when nothing (or something newer) was chosen. */
+private fun window(last: Long?, count: Int, earliest: Long, latest: Long): Window {
+    val b = (last ?: latest).coerceIn(earliest, latest)
+    return Window(b - count + 1, b)
 }
+
+/** More days than this at once and the bars are too thin to see or tap. */
+private const val MAX_DAYS = 366L
 
 @Composable
 fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, onOpenDay: (String) -> Unit = {}, src: Sources = Sources()) {
     var range by rememberSaveable { mutableStateOf(Range.Days) }
     var selKey by rememberSaveable { mutableStateOf<String?>(null) }
-    // the chosen range for days and for months: an anchor key and whether it is the first or the last period
-    var dayAnchor by rememberSaveable { mutableStateOf<String?>(null) }
-    var dayFromStart by rememberSaveable { mutableStateOf(false) }
-    var monthAnchor by rememberSaveable { mutableStateOf<String?>(null) }
-    var monthFromStart by rememberSaveable { mutableStateOf(false) }
+    // the chosen range for days and for months: its last period (null = the newest) and its length
+    var dayLast by rememberSaveable { mutableStateOf<String?>(null) }
+    var dayCount by rememberSaveable { mutableIntStateOf(Range.Days.bars) }
+    var monthLast by rememberSaveable { mutableStateOf<String?>(null) }
+    var monthCount by rememberSaveable { mutableIntStateOf(Range.Months.bars) }
     var picking by rememberSaveable { mutableStateOf(false) }
 
     if (h == null) {
@@ -108,8 +110,8 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
     val mLatest = h.months.lastOrNull()?.key?.let(::monthIdx) ?: mEarliest
 
     val win: Window? = when (range) {
-        Range.Days -> window(dayAnchor?.let(::dayIdx), dayFromStart, range.bars, dEarliest, dLatest)
-        Range.Months -> window(monthAnchor?.let(::monthIdx), monthFromStart, range.bars, mEarliest, mLatest)
+        Range.Days -> window(dayLast?.let(::dayIdx), dayCount, dEarliest, dLatest)
+        Range.Months -> window(monthLast?.let(::monthIdx), monthCount, mEarliest, mLatest)
         Range.Years -> null
     }
     val periods: List<Period> = when (range) {
@@ -124,10 +126,11 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
     val sel = selIdx?.let { periods[it] }
     val best = periods.maxByOrNull { it.solarKwh ?: -1.0 }
 
-    fun show(anchor: Long, fromStart: Boolean) {
+    /** Shows [count] periods up to [last]; a range that ends on the newest period moves along with it. */
+    fun show(last: Long, count: Long) {
         when (range) {
-            Range.Days -> { dayAnchor = dayKey(anchor); dayFromStart = fromStart }
-            Range.Months -> { monthAnchor = monthKey(anchor); monthFromStart = fromStart }
+            Range.Days -> { dayLast = if (last >= dLatest) null else dayKey(last); dayCount = count.toInt() }
+            Range.Months -> { monthLast = if (last >= mLatest) null else monthKey(last); monthCount = count.toInt() }
             Range.Years -> {}
         }
         selKey = null
@@ -155,16 +158,12 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
         if (win != null) {
             item {
                 val earliest = if (range == Range.Days) dEarliest else mEarliest
-                val n = range.bars
                 RangeBar(
                     label = rangeLabel(range, win),
                     canBack = win.first > earliest,
                     canForward = win.last < latestIdx,
-                    onBack = { show(win.first - 1, fromStart = false) },
-                    onForward = {
-                        // the next periods; once they reach the newest data, the usual "latest" view
-                        if (win.last + n >= latestIdx) show(latestIdx, fromStart = false) else show(win.last + 1, fromStart = true)
-                    },
+                    onBack = { show(win.first - 1, win.count) },
+                    onForward = { show(minOf(win.last + win.count, latestIdx), win.count) },
                     onPick = { picking = true },
                 )
             }
@@ -173,9 +172,10 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp)) {
                     if (sel != null) SelectedPeriod(sel, soFar = isNewest && selIdx == periods.lastIndex && range != Range.Years, showHome = src.showHome)
-                    if (sel != null && range == Range.Days && sel.solarKwh != null) {
+                    if (sel != null && range == Range.Days) {
                         Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(onClick = { onOpenDay(sel.key) }) { Text(if (src.showPanels) "Each panel on this day  ›" else "This day in detail  ›") }
+                        // off, not gone, on a day without data: the chart below must not jump while a finger slides over it
+                        FilledTonalButton(onClick = { onOpenDay(sel.key) }, enabled = sel.solarKwh != null) { Text(if (src.showPanels) "Each panel on this day  ›" else "This day in detail  ›") }
                     }
                     Spacer(Modifier.height(12.dp))
                     BarChart(periods, selIdx, onSelect = { selKey = periods[it].key })
@@ -185,8 +185,8 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
                         if (src.showHome) Legend("Home used", Pal.home)
                     }
                     Text(
-                        if (range == Range.Days) "Tap a bar to see its numbers, or a day in the list to see " + (if (src.showPanels) "each panel." else "it in detail.")
-                        else "Tap a bar to see its numbers.",
+                        if (range == Range.Days) "Tap a bar, or hold and slide, to see its numbers. Tap a day in the list to see " + (if (src.showPanels) "each panel." else "it in detail.")
+                        else "Tap a bar, or hold and slide, to see its numbers.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -211,12 +211,9 @@ fun HistoryScreen(h: History?, problem: String?, contentPadding: PaddingValues, 
     }
 
     if (picking && win != null) {
-        if (range == Range.Days) DayRangePicker(win, dEarliest, dLatest, dayFromStart, onDismiss = { picking = false }) { idx, fromStart ->
-            show(idx, fromStart); picking = false
-        }
-        else MonthRangePicker(win, mEarliest, mLatest, monthFromStart, onDismiss = { picking = false }) { idx, fromStart ->
-            show(idx, fromStart); picking = false
-        }
+        val shown = { first: Long, last: Long -> show(last, last - first + 1); picking = false }
+        if (range == Range.Days) DayRangePicker(win, dEarliest, dLatest, onDismiss = { picking = false }, onPick = shown)
+        else MonthRangePicker(win, mEarliest, mLatest, onDismiss = { picking = false }, onPick = shown)
     }
 }
 
@@ -255,65 +252,76 @@ private fun RangeBar(label: String, canBack: Boolean, canForward: Boolean, onBac
     }
 }
 
-/** "Starts on" / "Ends on": what the date chosen in the picker means. */
-@Composable
-private fun StartOrEnd(fromStart: Boolean, what: String, onChange: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        SegmentedButton(selected = fromStart, onClick = { onChange(true) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("First $what") }
-        SegmentedButton(selected = !fromStart, onClick = { onChange(false) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Last $what") }
-    }
-}
+private const val DAY_MS = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayRangePicker(w: Window, earliest: Long, latest: Long, wasFromStart: Boolean, onDismiss: () -> Unit, onPick: (Long, Boolean) -> Unit) {
-    var fromStart by remember { mutableStateOf(wasFromStart) }
-    val ms = { day: Long -> day * 86_400_000L }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = ms(if (fromStart) w.first else w.last),
+private fun DayRangePicker(w: Window, earliest: Long, latest: Long, onDismiss: () -> Unit, onPick: (Long, Long) -> Unit) {
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = w.first.coerceAtLeast(earliest) * DAY_MS,
+        initialSelectedEndDateMillis = w.last * DAY_MS,
+        initialDisplayedMonthMillis = w.last * DAY_MS,
         yearRange = LocalDate.ofEpochDay(earliest).year..LocalDate.ofEpochDay(latest).year,
         selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = Math.floorDiv(utcTimeMillis, 86_400_000L) in earliest..latest
+            override fun isSelectableDate(utcTimeMillis: Long) = Math.floorDiv(utcTimeMillis, DAY_MS) in earliest..latest
         },
     )
+    val first = state.selectedStartDateMillis?.let { Math.floorDiv(it, DAY_MS) }
+    val last = state.selectedEndDateMillis?.let { Math.floorDiv(it, DAY_MS) }
+    val tooLong = first != null && last != null && last - first + 1 > MAX_DAYS
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { state.selectedDateMillis?.let { onPick(Math.floorDiv(it, 86_400_000L), fromStart) } }, enabled = state.selectedDateMillis != null) { Text("Show") }
+            TextButton(onClick = { if (first != null && last != null) onPick(first, last) }, enabled = first != null && last != null && !tooLong) { Text("Show") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     ) {
-        Column {
-            Text("Show 30 days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp))
-            Text(
-                if (fromStart) "Pick the first day: the 30 days from it are shown." else "Pick the last day: the 30 days up to it are shown.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 10.dp),
-            )
-            Box(Modifier.padding(horizontal = 24.dp)) { StartOrEnd(fromStart, "day") { fromStart = it } }
-            DatePicker(state, title = null, headline = null, showModeToggle = false)
-        }
+        DateRangePicker(
+            state, modifier = Modifier.weight(1f), showModeToggle = false,
+            title = { Text("Days to show", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) },
+            headline = {
+                PickHint(
+                    when {
+                        tooLong -> "That's more than a year. Pick up to $MAX_DAYS days."
+                        first != null && last != null -> rangeLabel(Range.Days, Window(first, last)) + ". Tap a day to start over."
+                        first != null -> LocalDate.ofEpochDay(first).format(dayRangeYearFmt) + " – … Now tap the last day."
+                        else -> "Tap the first day, then the last."
+                    },
+                    Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+                )
+            },
+        )
     }
 }
 
-/** Months have no system picker: a year with ‹ › and its twelve months. */
 @Composable
-private fun MonthRangePicker(w: Window, earliest: Long, latest: Long, wasFromStart: Boolean, onDismiss: () -> Unit, onPick: (Long, Boolean) -> Unit) {
-    var fromStart by remember { mutableStateOf(wasFromStart) }
-    var picked by remember { mutableStateOf(if (wasFromStart) w.first else w.last) }
-    var year by remember { mutableIntStateOf((picked / 12).toInt()) }
+private fun PickHint(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** Months have no system picker: a year with ‹ › and its twelve months. Tap the first, then the last. */
+@Composable
+private fun MonthRangePicker(w: Window, earliest: Long, latest: Long, onDismiss: () -> Unit, onPick: (Long, Long) -> Unit) {
+    var first by remember { mutableLongStateOf(w.first.coerceAtLeast(earliest)) }
+    var last by remember { mutableStateOf<Long?>(w.last) }
+    var year by remember { mutableIntStateOf((w.last / 12).toInt()) }
+    fun tap(idx: Long) {
+        when {
+            last != null -> { first = idx; last = null }   // a whole range was picked: start over
+            idx < first -> first = idx
+            else -> last = idx
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onPick(picked, fromStart) }) { Text("Show") } },
+        confirmButton = { TextButton(onClick = { last?.let { onPick(first, it) } }, enabled = last != null) { Text("Show") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        title = { Text("Show 24 months") },
+        title = { Text("Months to show") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (fromStart) "Pick the first month: the 24 months from it are shown." else "Pick the last month: the 24 months up to it are shown.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                PickHint(
+                    last?.let { rangeLabel(Range.Months, Window(first, it)) + ". Tap a month to start over." }
+                        ?: (YearMonth.parse(monthKey(first)).format(monthRangeFmt) + " – … Now tap the last month."),
                 )
-                StartOrEnd(fromStart, "month") { fromStart = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { year-- }, enabled = year > earliest / 12) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous year") }
                     Text("$year", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -325,18 +333,19 @@ private fun MonthRangePicker(w: Window, earliest: Long, latest: Long, wasFromSta
                             val m = r * 4 + c
                             val idx = year * 12L + m
                             val ok = idx in earliest..latest
-                            val isSel = idx == picked
+                            val isEnd = idx == first || idx == last
+                            val inside = last?.let { idx in first..it } == true
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) Pal.solar else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .clickable(enabled = ok) { picked = idx }.padding(vertical = 10.dp),
+                                    .background(if (isEnd) Pal.solar else if (inside) Pal.solar.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable(enabled = ok) { tap(idx) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     java.time.Month.of(m + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = when {
-                                        isSel -> androidx.compose.ui.graphics.Color(0xFF1C1917)
+                                        isEnd -> androidx.compose.ui.graphics.Color(0xFF1C1917)
                                         ok -> MaterialTheme.colorScheme.onSurface
                                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                                     },

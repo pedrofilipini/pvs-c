@@ -1,26 +1,41 @@
 package org.pvsc.solar.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import org.pvsc.solar.data.CurvePoint
@@ -43,9 +58,96 @@ private fun DrawScope.label(tm: TextMeasurer, text: String, style: TextStyle, x:
     drawText(r, topLeft = Offset(if (center) x - r.size.width / 2f else x, y))
 }
 
+/** A canvas where a hold counts after half the phone's usual time: reading a curve shouldn't need a wait. */
+@Composable
+private fun TouchCanvas(modifier: Modifier, onDraw: DrawScope.() -> Unit) {
+    val usual = LocalViewConfiguration.current
+    val quick = remember(usual) {
+        object : ViewConfiguration by usual {
+            override val longPressTimeoutMillis: Long get() = usual.longPressTimeoutMillis / 2
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides quick) { Canvas(modifier, onDraw) }
+}
+
+/**
+ * Holding a finger down and then sliding it: [onAt] gets each position, and null once the finger
+ * lifts. The hold keeps it apart from scrolling and from sliding to another day. Put it after a
+ * tap detector in the chain, so lifting after a hold isn't taken as a tap.
+ */
+@Composable
+private fun Modifier.holdAndSlide(onAt: (Offset?) -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val at by rememberUpdatedState(onAt)
+    return pointerInput(Unit) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); at(it) },
+            onDrag = { change, _ -> change.consume(); at(change.position) },
+            onDragEnd = { at(null) },
+            onDragCancel = { at(null) },
+        )
+    }
+}
+
+/**
+ * The longest step in seconds between a panel's points that still counts as one curve: 20 minutes,
+ * longer when they come further apart, so days added from hourly files are drawn too, also where
+ * they meet pvsapp's own readings. The dashboard's rule (gapFor in web/index.html).
+ */
+internal fun gapFor(times: List<Long>): Long {
+    val steps = times.zipWithNext { a, b -> b - a }.sorted()
+    val hourly = steps.count { it in 3000..4200 } >= 3
+    return maxOf(1200L, if (steps.isEmpty()) 0L else steps[steps.size / 2] * 3 / 2, if (hourly) 5400L else 0L)
+}
+
+/**
+ * A curve's height at [t], on the straight line between the points around it as it is drawn.
+ * Null before the first point, after the last, and in a gap longer than [maxGap] seconds
+ * (imported history can have a point an hour).
+ */
+internal fun valueAt(points: List<Pair<Long, Double>>, t: Long, maxGap: Long = 3900): Double? {
+    val i = points.indexOfFirst { it.first >= t }
+    if (i < 0) return points.lastOrNull()?.takeIf { t - it.first <= 300 }?.second   // the last bucket's second half
+    val (tb, vb) = points[i]
+    if (tb == t) return vb
+    if (i == 0) return vb.takeIf { tb - t <= 300 }
+    val (ta, va) = points[i - 1]
+    if (tb - ta > maxGap) return null
+    return va + (vb - va) * (t - ta) / (tb - ta)
+}
+
+/** Seconds into the day as "13:05". */
+private fun clock(sec: Long): String = sec.coerceIn(0, 86399).let { "%d:%02d".format(it / 3600, it % 3600 / 60) }
+
+/** The line under the finger and, beside it, a box with what the curves say there. */
+private fun DrawScope.reading(
+    tm: TextMeasurer, style: TextStyle, line: Color, box: Color, x: Float, top: Float, bottom: Float,
+    title: String, rows: List<Pair<String, Color>>,
+) {
+    drawLine(line, Offset(x, top), Offset(x, bottom), strokeWidth = 1.5.dp.toPx())
+    val head = tm.measure(title, style.copy(color = line, fontWeight = FontWeight.SemiBold))
+    val texts = rows.map { tm.measure(it.first, style.copy(color = line)) }
+    val pad = 8.dp.toPx()
+    val dot = 8.dp.toPx()
+    val w = max(head.size.width.toFloat(), texts.maxOfOrNull { it.size.width + dot + pad / 2 } ?: 0f) + 2 * pad
+    val h = head.size.height + texts.sumOf { it.size.height } + 2 * pad
+    // on the side with more room, so it doesn't cover the line
+    val left = (if (x > size.width / 2) x - w - pad else x + pad).coerceIn(0f, max(0f, size.width - w))
+    drawRoundRect(box, Offset(left, top), Size(w, h), CornerRadius(8.dp.toPx()))
+    drawRoundRect(line.copy(alpha = 0.25f), Offset(left, top), Size(w, h), CornerRadius(8.dp.toPx()), style = Stroke(1f))
+    var y = top + pad
+    drawText(head, topLeft = Offset(left + pad, y))
+    y += head.size.height
+    texts.forEachIndexed { i, t ->
+        drawCircle(rows[i].second, dot / 2, Offset(left + pad + dot / 2, y + t.size.height / 2f))
+        drawText(t, topLeft = Offset(left + pad + dot + pad / 2, y))
+        y += t.size.height
+    }
+}
+
 /**
  * Today's solar production (filled, amber) and home use (blue line) from midnight to midnight,
- * with yesterday's production as a dashed line to compare against.
+ * with yesterday's production as a dashed line to compare against. Hold and slide to read it.
  */
 @Composable
 fun DayChart(
@@ -58,7 +160,11 @@ fun DayChart(
     val tm = rememberTextMeasurer()
     val axis = MaterialTheme.colorScheme.outlineVariant
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Canvas(modifier.fillMaxWidth().height(190.dp)) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val box = MaterialTheme.colorScheme.surfaceContainerHigh
+    val read = MaterialTheme.typography.labelMedium
+    var finger by remember { mutableStateOf<Float?>(null) }
+    TouchCanvas(modifier.fillMaxWidth().height(190.dp).holdAndSlide { finger = it?.x }) {
         val bottom = size.height - 18.dp.toPx()
         val top = 14.dp.toPx()
         val w = size.width
@@ -107,14 +213,30 @@ fun DayChart(
         // today's home use
         drawPath(line(today, todayStart) { it.homeKw }, Pal.home, style = Stroke(1.75.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
         // now
-        if (!showNow) return@Canvas
-        val nx = x(nowS - todayStart)
-        drawLine(Pal.solar.copy(alpha = 0.6f), Offset(nx, top), Offset(nx, bottom), strokeWidth = 1.dp.toPx())
+        if (showNow) {
+            val nx = x(nowS - todayStart)
+            drawLine(Pal.solar.copy(alpha = 0.6f), Offset(nx, top), Offset(nx, bottom), strokeWidth = 1.dp.toPx())
+        }
+        // under the finger
+        finger?.let { f ->
+            val fx = f.coerceIn(0f, w)
+            val sec = (fx / w * 86400).toLong()
+            fun at(points: List<CurvePoint>, start: Long, v: (CurvePoint) -> Double?) =
+                valueAt(points.mapNotNull { p -> v(p)?.let { p.t - start + 300 to it } }, sec)
+            val rows = listOfNotNull(
+                at(today, todayStart) { it.solarKw }?.let { Triple("Solar", it, Pal.solar) },
+                at(today, todayStart) { it.homeKw }?.let { Triple("Home", it, Pal.home) },
+                at(yesterday, yesterdayStart) { it.solarKw }?.let { Triple("Solar yesterday", it, Pal.solar.copy(alpha = 0.55f)) },
+            )
+            reading(tm, read, ink, box, fx, top, bottom, clock(sec) + if (rows.isEmpty()) "  no data" else "", rows.map { "${it.first} ${kw(it.second)} kW" to it.third })
+            rows.forEach { drawCircle(it.third, 4.dp.toPx(), Offset(fx, y(it.second))) }
+        }
     }
 }
 
 /**
- * Solar per period as bars, home use as a short blue mark on each bar. Tapping a bar selects it.
+ * Solar per period as bars, home use as a short blue mark on each bar. Tapping a bar selects it;
+ * holding and sliding selects each bar passed.
  */
 @Composable
 fun BarChart(
@@ -127,17 +249,17 @@ fun BarChart(
     val axis = MaterialTheme.colorScheme.outlineVariant
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val selColor = MaterialTheme.colorScheme.onSurface
-    Canvas(
+    var width by remember { mutableIntStateOf(1) }
+    fun select(x: Float) { if (periods.isNotEmpty()) onSelect((x / width * periods.size).toInt().coerceIn(0, periods.size - 1)) }
+    TouchCanvas(
         modifier
             .fillMaxWidth()
             .height(210.dp)
-            .pointerInput(periods) {
-                detectTapGestures { o ->
-                    if (periods.isNotEmpty()) onSelect((o.x / size.width * periods.size).toInt().coerceIn(0, periods.size - 1))
-                }
-            },
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(periods) { detectTapGestures { select(it.x) } }
+            .holdAndSlide { if (it != null) select(it.x) },
     ) {
-        if (periods.isEmpty()) return@Canvas
+        if (periods.isEmpty()) return@TouchCanvas
         val bottom = size.height - 18.dp.toPx()
         val top = 14.dp.toPx()
         val peak = periods.maxOf { max(it.solarKwh ?: 0.0, it.homeKwh ?: 0.0) }
@@ -150,7 +272,9 @@ fun BarChart(
         drawLine(axis, Offset(0f, (top + bottom) / 2), Offset(size.width, (top + bottom) / 2), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
         label(tm, kwh(yMax), style, 2.dp.toPx(), 0f)
 
-        val every = ceil(periods.size / 8.0).toInt().coerceAtLeast(1)
+        // a day number or a month name alone would come up twice in a longer range
+        val long = periods.size > (if (periods[0].key.length == 10) 31 else 24)
+        val every = ceil(periods.size / (if (long) 5.0 else 8.0)).toInt().coerceAtLeast(1)
         periods.forEachIndexed { i, p ->
             val cx = slot * i + slot / 2
             val isSel = i == selected
@@ -166,7 +290,7 @@ fun BarChart(
                 drawLine(Pal.home, Offset(cx - bw / 2 - 1.dp.toPx(), yy), Offset(cx + bw / 2 + 1.dp.toPx(), yy), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
             }
             if (isSel) drawRect(selColor, Offset(cx - bw / 2, bottom + 1.dp.toPx()), Size(bw, 2.dp.toPx()))
-            if ((periods.size - 1 - i) % every == 0) label(tm, periodShort(p.key), style, cx, bottom + 4.dp.toPx(), center = true)
+            if ((periods.size - 1 - i) % every == 0) label(tm, periodShort(p.key, long), style, cx, bottom + 4.dp.toPx(), center = true)
         }
         drawLine(axis, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.5f)
     }
@@ -174,7 +298,8 @@ fun BarChart(
 
 /**
  * Every panel's power through one day as thin lines, the selected one ([selected]) bold and in
- * colour. Tapping the chart selects the panel whose line is closest to the tap.
+ * colour. Tapping the chart selects the panel whose line is closest to the tap; hold and slide to
+ * read the selected panel, or the closest one when none is.
  */
 @Composable
 fun PanelCurves(
@@ -190,7 +315,12 @@ fun PanelCurves(
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val peakW = (panels.flatMap { p -> p.curve.map { it.kw * 1000 } }.maxOrNull() ?: 0.0)
     val yMax = niceMax(max(peakW, 50.0))
-    Canvas(
+    val gaps = remember(panels) { panels.associate { p -> p.serial to gapFor(p.curve.map { it.t }) } }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val box = MaterialTheme.colorScheme.surfaceContainerHigh
+    val read = MaterialTheme.typography.labelMedium
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    TouchCanvas(
         modifier
             .fillMaxWidth()
             .height(200.dp)
@@ -207,7 +337,8 @@ fun PanelCurves(
                         p.serial to kotlin.math.abs(y - o.y)
                     }.minByOrNull { it.second }?.let { onSelect(it.first) }
                 }
-            },
+            }
+            .holdAndSlide { finger = it },
     ) {
         val bottom = size.height - 18.dp.toPx()
         val top = 14.dp.toPx()
@@ -226,11 +357,12 @@ fun PanelCurves(
 
         fun path(p: PanelDay): Path {
             val path = Path()
+            val gap = gaps.getValue(p.serial)
             var prev: Long? = null
             for (pt in p.curve) {
                 val xx = x(pt.t - dayStart + 300)
                 val yy = y(pt.kw * 1000)
-                if (prev == null || pt.t - prev > 1200) path.moveTo(xx, yy) else path.lineTo(xx, yy)   // a gap: no data, no line
+                if (prev == null || pt.t - prev > gap) path.moveTo(xx, yy) else path.lineTo(xx, yy)   // a gap: no data, no line
                 prev = pt.t
             }
             return path
@@ -240,5 +372,19 @@ fun PanelCurves(
             drawPath(path(p), if (sel == null) Pal.solar.copy(alpha = 0.55f) else dim, style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
         }
         sel?.let { drawPath(path(it), Pal.solar, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)) }
+        // under the finger
+        finger?.let { f ->
+            val fx = f.x.coerceIn(0f, w)
+            val sec = (fx / w * 86400).toLong()
+            val at = (if (sel != null) listOf(sel) else panels)
+                .mapNotNull { p -> valueAt(p.curve.map { it.t - dayStart + 300 to it.kw * 1000 }, sec, gaps.getValue(p.serial))?.let { p to it } }
+                .minByOrNull { kotlin.math.abs(y(it.second) - f.y) }
+            if (at != null && sel == null) drawPath(path(at.first), Pal.solar, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
+            reading(
+                tm, read, ink, box, fx, top, bottom, clock(sec) + if (at == null) "  no data" else "",
+                listOfNotNull(at?.let { "Panel ${shortSerial(it.first.serial)}: ${num(it.second, 0)} W" to Pal.solar }),
+            )
+            at?.let { drawCircle(Pal.solar, 4.dp.toPx(), Offset(fx, y(it.second))) }
+        }
     }
 }
